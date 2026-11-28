@@ -441,6 +441,10 @@ It mounts password/session files without Docker auth env and checks anonymous
 Default-mode restart/state qualification still uses the same image. Publishing a
 new generic image alone does not update an existing publisher contract or Workspace.
 
+The default-mode check reads Framework fast App state on initial start and after
+reusing the volumes. Framework v2 uses the installed Studio bridge client to read
+`app.state.get` from the running daemon. Legacy carriers use the installed App CLI.
+
 Studio's existing entrypoint and auth ABI already accept `/usr/bin/env` before
 the original entrypoint; no mount discovery or new runtime configuration mechanism
 is required. Prefix handling and relative browser URLs use Studio's official

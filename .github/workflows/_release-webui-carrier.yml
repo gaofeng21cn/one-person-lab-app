@@ -575,18 +575,42 @@ jobs:
           docker exec "$container_name" sh -c \
             'printf "%s\n" "$1" > /projects/.opl-qualification-persistence-marker' \
             sh "$persistence_marker"
-          docker exec "$container_name" node --input-type=module -e '
-            const { resolveWebBindAddress } = await import("/app/src/host/dsh/host.mjs");
-            const host = resolveWebBindAddress(process.env.OPL_HEADLESS_HOST);
-            const base = `http://${host.includes(":") ? `[${host}]` : host}:3000`;
-            const ready = await fetch(`${base}/readyz`);
-            if (!ready.ok || (await ready.json()).status !== "ready") throw new Error(`WebUI readiness returned ${ready.status}`);
-            const response = await fetch(`${base}/api/opl/state?profile=fast`);
-            if (response.status !== 401) throw new Error(`Non-loopback anonymous API must return 401, received ${response.status}`);
-            const { execFileSync } = await import("node:child_process");
-            const state = JSON.parse(execFileSync("opl", ["app", "state", "--profile", "fast", "--json"], { encoding: "utf8", timeout: 120000 }));
-            if ((state.app_state ?? state).surface_kind !== "opl_app_state.v1") throw new Error("Framework returned no canonical App state");
-            console.log(JSON.stringify({ stage: "webui_runtime_state", anonymous_api_status: response.status, framework_app_state: "passed" }));'
+          qualify_runtime_state() {
+            docker exec -i "$container_name" node --input-type=module <<'NODE'
+          import { execFileSync, spawnSync } from 'node:child_process';
+          import { resolveWebBindAddress } from '/app/src/host/dsh/host.mjs';
+
+          const host = resolveWebBindAddress(process.env.OPL_HEADLESS_HOST);
+          const base = `http://${host.includes(':') ? `[${host}]` : host}:3000`;
+          const ready = await fetch(`${base}/readyz`);
+          if (!ready.ok || (await ready.json()).status !== 'ready') throw new Error(`WebUI readiness returned ${ready.status}`);
+          const response = await fetch(`${base}/api/opl/state?profile=fast`);
+          if (response.status !== 401) throw new Error(`Non-loopback anonymous API must return 401, received ${response.status}`);
+
+          const version = spawnSync('opl', ['--version', '--json'], { encoding: 'utf8', timeout: 15_000 });
+          if (version.error) throw version.error;
+          let apiVersion;
+          try { apiVersion = JSON.parse(version.stdout)?.api_version; } catch { /* Older carriers print plain text. */ }
+          if (version.status === 0 && apiVersion === '2.0') {
+            const { OpldClient } = await import('/app/plugins/core/opl-framework-bridge/src/opld-client.mjs');
+            const client = new OpldClient({ autoStart: false });
+            try {
+              const state = await client.call('app.state.get', { profile: 'fast' });
+              if (state.daemon?.api_version !== '2.0' || state.profile !== 'fast'
+                || !Array.isArray(state.app_state?.agent_packages?.directory?.entries)) {
+                throw new Error('opld returned no canonical fast App state and Agent directory');
+              }
+            } finally {
+              await client.close();
+            }
+          } else {
+            const state = JSON.parse(execFileSync('opl', ['app', 'state', '--profile', 'fast', '--json'], { encoding: 'utf8', timeout: 120_000 }));
+            if ((state.app_state ?? state).surface_kind !== 'opl_app_state.v1') throw new Error('Framework returned no canonical App state');
+          }
+          console.log(JSON.stringify({ stage: 'webui_runtime_state', anonymous_api_status: response.status, framework_app_state: 'passed' }));
+          NODE
+          }
+          qualify_runtime_state
           docker exec "$container_name" codex --version
           docker exec "$container_name" opl --version
 
@@ -600,18 +624,7 @@ jobs:
           wait_for_http
           test "$(docker exec "$container_name" cat /data/opl/qualification-persistence-marker.txt)" = "$persistence_marker"
           test "$(docker exec "$container_name" cat /projects/.opl-qualification-persistence-marker)" = "$persistence_marker"
-          docker exec "$container_name" node --input-type=module -e '
-            const { resolveWebBindAddress } = await import("/app/src/host/dsh/host.mjs");
-            const host = resolveWebBindAddress(process.env.OPL_HEADLESS_HOST);
-            const base = `http://${host.includes(":") ? `[${host}]` : host}:3000`;
-            const ready = await fetch(`${base}/readyz`);
-            if (!ready.ok || (await ready.json()).status !== "ready") throw new Error(`WebUI readiness returned ${ready.status}`);
-            const response = await fetch(`${base}/api/opl/state?profile=fast`);
-            if (response.status !== 401) throw new Error(`Non-loopback anonymous API must return 401, received ${response.status}`);
-            const { execFileSync } = await import("node:child_process");
-            const state = JSON.parse(execFileSync("opl", ["app", "state", "--profile", "fast", "--json"], { encoding: "utf8", timeout: 120000 }));
-            if ((state.app_state ?? state).surface_kind !== "opl_app_state.v1") throw new Error("Framework returned no canonical App state");
-            console.log(JSON.stringify({ stage: "webui_runtime_state", anonymous_api_status: response.status, framework_app_state: "passed" }));'
+          qualify_runtime_state
           docker exec "$container_name" codex --version
           docker exec "$container_name" opl --version
           printf '%s\n' passed > webui-carrier/persistence-restart.txt

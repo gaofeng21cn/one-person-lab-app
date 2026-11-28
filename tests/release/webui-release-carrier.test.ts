@@ -1069,6 +1069,9 @@ test('reusable WebUI workflow qualifies both architectures before the public ver
   assert.match(qualification.run, /docker inspect --format '\{\{\.State\.Running\}\}'/);
   assert.match(qualification.run, /qualification-persistence-marker/);
   assert.match(qualification.run, /persisted_restart/);
+  assert.match(qualification.run, /new OpldClient\(\{ autoStart: false \}\)/);
+  assert.match(qualification.run, /client\.call\('app\.state\.get', \{ profile: 'fast' \}\)/);
+  assert.match(qualification.run, /\nqualify_runtime_state\n[\s\S]+persisted_restart[\s\S]+\nqualify_runtime_state\n/);
   assert.match(qualification.run, /persistence_restart/);
   assert.equal(failureEvidence.if, "${{ failure() && steps.qualify.outcome == 'failure' }}");
   assert.equal(failureEvidence.uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
