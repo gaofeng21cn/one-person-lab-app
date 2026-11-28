@@ -272,7 +272,7 @@ test("fresh-runner release-boundary jobs install active Shell dependencies befor
   }
 });
 
-test("Bundle freeze gate installs frozen App and Framework dependencies before validation", () => {
+test("Bundle freeze gate builds frozen Framework workspaces before running their tests", () => {
   const workflow = fs.readFileSync(
     path.join(appRoot, ".github/workflows/_release-bundle.yml"),
     "utf8",
@@ -284,8 +284,9 @@ test("Bundle freeze gate installs frozen App and Framework dependencies before v
   const install = job.indexOf("npm --prefix app-executor ci --ignore-scripts");
   const installFramework = job.indexOf("npm --prefix framework-source ci --ignore-scripts");
   const validation = job.indexOf("- name: Validate Bundle contracts before paid work");
-  const frameworkSourceTest = job.indexOf(
-    "(cd ../framework-source && node --conditions=opl-source --experimental-strip-types --test packages/runway/tests/cross-engine-handoff.test.ts packages/runway/tests/reconcile-and-lease.test.ts packages/pack/tests/content-lock-and-build.test.ts)",
+  const frameworkBuild = job.indexOf("npm --prefix ../framework-source run build");
+  const frameworkTest = job.indexOf(
+    "(cd ../framework-source && node --experimental-strip-types --test packages/runway/tests/cross-engine-handoff.test.ts packages/runway/tests/reconcile-and-lease.test.ts packages/pack/tests/content-lock-and-build.test.ts)",
   );
 
   assert.ok(jobStart >= 0 && jobEnd > jobStart, "missing Bundle freeze job");
@@ -295,8 +296,8 @@ test("Bundle freeze gate installs frozen App and Framework dependencies before v
     "Bundle cold gate must install frozen App and Framework dependencies before validation",
   );
   assert.ok(
-    frameworkSourceTest > validation,
-    "Bundle cold gate must resolve Framework workspace packages through source exports",
+    frameworkBuild > validation && frameworkTest > frameworkBuild,
+    "Bundle cold gate must build frozen Framework workspaces before tests use their compiled exports",
   );
 });
 
