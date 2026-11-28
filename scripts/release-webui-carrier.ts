@@ -541,10 +541,15 @@ function platformEvidence(root: string): PlatformEvidence[] {
         fail(`platform build inputs must share the same ${field}`);
       }
     }
-    const stableInputs = (input: JsonRecord) => (input.inputs as JsonRecord[])
-      .filter((entry) => entry.id !== 'base_image');
-    if (canonicalJson(stableInputs(item.input)) !== canonicalJson(stableInputs(first.input))) {
-      fail('platform build inputs may differ only by platform and base_image');
+    const sharedInputs = (input: JsonRecord) => (input.inputs as JsonRecord[])
+      .filter((entry) => entry.id !== 'base_image' && entry.id !== 'codex_platform');
+    if (canonicalJson(sharedInputs(item.input)) !== canonicalJson(sharedInputs(first.input))) {
+      fail('platform build inputs must share the same architecture-independent inputs');
+    }
+    const hasNativeCodex = (input: JsonRecord) => (input.inputs as JsonRecord[])
+      .some((entry) => entry.id === 'codex_platform');
+    if (hasNativeCodex(item.input) !== hasNativeCodex(first.input)) {
+      fail('platform build inputs must agree on whether they seal a native Codex archive');
     }
   }
   return evidence;
