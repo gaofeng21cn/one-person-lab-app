@@ -33,6 +33,8 @@
 
 Stable controller 在签发授权前运行当前执行器的 Bundle 工作流合同测试。复用冻结产品源码的验证结果时，仍以当前执行器的同一组工作流测试核对本次执行路径。
 
+The Standard Bundle freeze job follows the canary setup. It builds the frozen Framework workspaces before running Runway and Pack checks. The standalone Runway Node probes resolve the compiled workspaces through the default package exports.
+
 Standard 冻结验证同一运行的 Apple 凭据回执后，把预检结论交给构建；构建仍在 macOS 执行 Developer ID 签名、公证和 Gatekeeper 验证。没有已核验回执的构建继续执行自己的凭据预检。
 
 Standard 和 Full 在准入阶段优先使用公开仓库的 GitHub 托管 `macos-latest` 池完成编译、签名、Apple 公证与大文件内网上传（详见 [公开仓混合 Runner 标准方案](public-repo-hybrid-runner-standard.md)）；仅当显式配置仓库变量 `OPL_MACOS_RELEASE_RUNNER=opl-release-macos-arm64` 时，才读取 GitHub runner 清单切换到在线的自有 macOS ARM64 容灾池（清单确认无在线机器或变量未配置时保持使用 `macos-latest`；配置为 `opl-release-macos-arm64` 且清单不可读时沿用配置）。普通账号 clean-VM 始终使用独立的自有 `opl-cert-mac-tart` 池。
