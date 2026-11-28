@@ -444,6 +444,8 @@ new generic image alone does not update an existing publisher contract or Worksp
 The default-mode check reads Framework fast App state on initial start and after
 reusing the volumes. Framework v2 uses the installed Studio bridge client to read
 `app.state.get` from the running daemon. Legacy carriers use the installed App CLI.
+The dual-platform receipt keeps shared build inputs identical and binds each base
+image and sealed native Codex archive to its own architecture.
 
 Studio's existing entrypoint and auth ABI already accept `/usr/bin/env` before
 the original entrypoint; no mount discovery or new runtime configuration mechanism

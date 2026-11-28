@@ -269,10 +269,20 @@ function platformFixture(root: string, architecture: Architecture, overrides: {
   imageArchitecture?: string;
   labels?: Record<string, string>;
   runtime?: Record<string, unknown>;
+  nativeCodex?: boolean;
 } = {}) {
   const platformRoot = path.join(root, architecture);
   fs.mkdirSync(platformRoot, { recursive: true });
-  const buildInputPath = sealBuildInput(platformRoot, draftBuildInput(architecture));
+  const buildInputDraft = draftBuildInput(architecture);
+  if (overrides.nativeCodex) {
+    buildInputDraft.inputs.push({
+      id: 'codex_platform',
+      ref: `@openai/codex@1.2.3-linux-${architecture === 'amd64' ? 'x64' : 'arm64'}`,
+      digest: digest(architecture === 'amd64' ? 'd' : 'e'),
+      size_bytes: architecture === 'amd64' ? 100 : 101,
+    });
+  }
+  const buildInputPath = sealBuildInput(platformRoot, buildInputDraft);
   const buildInput = JSON.parse(fs.readFileSync(buildInputPath, 'utf8'));
   const manifestDigest = sha256(fs.readFileSync(buildInputPath));
   const imageId = digest(architecture === 'amd64' ? 'a' : 'b');
@@ -326,13 +336,14 @@ function carrierFixture(root: string, overrides: {
   imageArchitecture?: string;
   labels?: Record<string, string>;
   runtime?: Record<string, unknown>;
+  nativeCodex?: boolean;
 } = {}) {
   const platformEvidenceRoot = path.join(root, 'platform-evidence');
   for (const architecture of ['amd64', 'arm64'] as const) {
     platformFixture(
       platformEvidenceRoot,
       architecture,
-      architecture === overrides.architecture ? overrides : {},
+      architecture === overrides.architecture ? overrides : { nativeCodex: overrides.nativeCodex },
     );
   }
   const registryReadbackPath = writeJson(root, 'registry-readback.json', {
@@ -468,7 +479,7 @@ test('WebUI runtime validation binds each native image to its Studio runtime', (
 
 test('WebUI carrier receipt binds one dual-platform OCI index and both native qualifications', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-webui-carrier-'));
-  const { platformEvidenceRoot, registryReadbackPath } = carrierFixture(root);
+  const { platformEvidenceRoot, registryReadbackPath } = carrierFixture(root, { nativeCodex: true });
   const receiptPath = path.join(root, 'carrier-receipt.json');
   const write = runCli([
     'write-carrier-receipt',
