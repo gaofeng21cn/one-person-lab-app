@@ -423,6 +423,12 @@ export function assertFullRuntimeCurrentness(
   try {
     const env = { ...runtimeProbeEnv(runtimeRoot), OPL_STATE_DIR: stateRoot };
     if (apiVersion === "2.0") {
+      const daemon = path.join(runtimeRoot, "bin", "opld");
+      try {
+        fs.accessSync(daemon, fs.constants.X_OK);
+      } catch (cause) {
+        throw new Error(`Full runtime currentness probe cannot execute packaged opld wrapper: ${daemon}`, { cause });
+      }
       const metadata = objectValue(JSON.parse(fs.readFileSync(path.join(options.frameworkRoot, "packages", "daemon", "package.json"), "utf8")), "selected Framework daemon manifest");
       const expectedVersion = stringValue(metadata.version, "selected Framework daemon version");
       runtimeEvidence = { framework_runtime: probeFullFrameworkDaemon(command, {
