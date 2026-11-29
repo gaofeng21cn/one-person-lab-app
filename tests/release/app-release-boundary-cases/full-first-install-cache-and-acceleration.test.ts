@@ -433,4 +433,5 @@ test("Full macOS build workflow enforces the open-file limit before packaging", 
   assert.doesNotMatch(runScript, /ulimit -n 65536 \|\| true/);
   assert.match(runScript, /ulimit -S -n 65536 \|\| \{/);
   assert.match(runScript, /macOS Full build open-file limit: \$\(ulimit -S -n\)/);
+  assert.match(runScript, /if \[ -z "\$OPL_FULL_STANDARD_BASE_DIR" \][\s\S]*?write-macos-build-fs-preload\.cjs[\s\S]*?export NODE_OPTIONS=.*--require/);
 });
