@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { directorySizeBytes } from './filesystem.ts';
+import { stageCatalogV2Seeds, verifyCatalogV2Seeds } from './catalog-v2-seeds.ts';
 import { readGitHead } from './git.ts';
 import { ensureFullRuntimeNativeTrust } from './runtime-native-trust.ts';
 import { assertFullRuntimeCurrentness } from './runtime-currentness.ts';
@@ -31,7 +32,7 @@ import {
   writeDomainMarkers,
 } from './runtime-layers.ts';
 
-export function prepareRuntime(options, sources, sourceResolutions = {}) {
+export async function prepareRuntime(options, sources, sourceResolutions = {}) {
   const masScholarSkillsSource = sourceResolutions.masScholarSkills
     ?? resolveMasScholarSkillsFullRuntimeSource(options);
   const resolvedSelectedBundleDescriptor = sourceResolutions.resolvedSelectedBundleDescriptor ?? null;
@@ -56,16 +57,19 @@ export function prepareRuntime(options, sources, sourceResolutions = {}) {
     flowCapabilityBuildLock,
   );
   const cacheEvents = [
-    runCachedLayer(options, 'toolchain', cacheKeys.toolchain, runtimeRoot, (layerRoot) => {
+    await runCachedLayer(options, 'toolchain', cacheKeys.toolchain, runtimeRoot, (layerRoot) => {
       buildToolchainLayer(layerRoot, sources, flowCapabilityBuildLock);
     }),
-    runCachedLayer(options, 'domain-runtime', cacheKeys['domain-runtime'], runtimeRoot, (layerRoot) => {
+    await runCachedLayer(options, 'domain-runtime', cacheKeys['domain-runtime'], runtimeRoot, (layerRoot) => {
       buildDomainLayer(layerRoot, options);
     }),
-    runCachedLayer(options, 'opl-runtime', cacheKeys['opl-runtime'], runtimeRoot, (layerRoot) => {
+    await runCachedLayer(options, 'opl-runtime', cacheKeys['opl-runtime'], runtimeRoot, async (layerRoot) => {
       buildOplLayer(layerRoot, options);
+      if (options.catalogIndexPath) {
+        await stageCatalogV2Seeds(layerRoot, options.catalogIndexPath, selectedPackageSet.packages);
+      }
     }),
-    runCachedLayer(options, 'skills', cacheKeys.skills, runtimeRoot, (layerRoot) => {
+    await runCachedLayer(options, 'skills', cacheKeys.skills, runtimeRoot, (layerRoot) => {
       buildSkillsLayer(layerRoot, options, resolvedSelectedBundleDescriptor);
     }),
   ];
@@ -73,6 +77,7 @@ export function prepareRuntime(options, sources, sourceResolutions = {}) {
   const frameworkApiVersion = fullFrameworkApiVersion(framework);
   assertOplRuntimeProductionDependencies(framework);
   writeDomainMarkers(runtimeRoot, options, packagedAt);
+  const mediaSeedBytes = await verifyCatalogV2Seeds(runtimeRoot, selectedPackageSet.packages);
   assertPackagedCatalogSeedPayloadsComplete(runtimeRoot, selectedPackageSet.packages);
   const nativeTrust = ensureFullRuntimeNativeTrust(runtimeRoot);
   const flowCapabilityAssembly = assertMaterializedFlowCapabilityBuildLock(runtimeRoot);
@@ -87,9 +92,9 @@ export function prepareRuntime(options, sources, sourceResolutions = {}) {
     assertOfficeCliBinaryMatchesRelease(officeCliVersion, options.officeCliRelease);
   }
   const components = {
-    ...(fs.existsSync(path.join(runtimeRoot, 'modules', 'mac-media-assets', 'opl-package.json')) ? {
+    ...(mediaSeedBytes !== null || fs.existsSync(path.join(runtimeRoot, 'modules', 'mac-media-assets', 'opl-package.json')) ? {
       mac_media_assets: { source_path: options.macMediaAssetsRoot, git_commit: readGitHead(options.macMediaAssetsRoot),
-        size_bytes: directorySizeBytes(path.join(runtimeRoot, 'modules', 'mac-media-assets')) },
+        size_bytes: mediaSeedBytes ?? directorySizeBytes(path.join(runtimeRoot, 'modules', 'mac-media-assets')) },
     } : {}),
     med_autocast: { source_path: options.macRoot, git_commit: readGitHead(options.macRoot), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'modules', 'med-autocast')) },
     opl: {

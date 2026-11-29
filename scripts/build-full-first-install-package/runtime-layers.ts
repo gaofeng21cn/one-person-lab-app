@@ -21,6 +21,7 @@ import {
 } from './filesystem.ts';
 import { readGitHead } from './git.ts';
 import { catalogPackageSeed, copyCatalogPackageSeed } from './catalog-package-seed.ts';
+import { catalogV2SeedInputs, stageCatalogV2Seeds } from './catalog-v2-seeds.ts';
 import { materializeSelectedLocalComponentSeeds } from './local-component-seeds.ts';
 import { stageOfficialSoftwareCatalog } from '../official-software-catalog.mjs';
 import { commandOutput } from './process.ts';
@@ -591,9 +592,12 @@ export function assertPackagedCatalogSeedPayloadsComplete(runtimeRoot: string, s
   }
   const selectedById = new Map(selectedPackages?.map(pkg => [pkg.package_id, pkg]));
   const checkedIds = new Set<string>();
+  // The Framework resolver verifies the v2 archives separately from legacy module payloads.
+  const v2Ids = new Set(catalogV2SeedInputs(index, selectedPackages ?? []).map(seed => seed.packageId));
   let checkedFiles = 0;
   const failures: string[] = [];
   for (const pkg of index.packages ?? []) {
+    if (v2Ids.has(pkg.package_id)) continue;
     if (typeof pkg.manifest_path !== 'string') continue;
     const ownerPath = path.join(catalogSeedRoot, pkg.manifest_path);
     if (!fs.existsSync(ownerPath)) continue;
@@ -636,7 +640,7 @@ export function assertPackagedCatalogSeedPayloadsComplete(runtimeRoot: string, s
     }
   }
   for (const packageId of selectedById.keys()) {
-    if (!checkedIds.has(packageId)) failures.push(`${packageId} (no catalog payload for the selected commit)`);
+    if (!checkedIds.has(packageId) && !v2Ids.has(packageId)) failures.push(`${packageId} (no catalog payload for the selected commit)`);
   }
   if (failures.length > 0) {
     throw new Error(`Packaged Full modules are missing catalog payload files:\n  - ${failures.join('\n  - ')}`);
@@ -714,6 +718,8 @@ export function buildRuntimeLayerImplementationHash(layerId: FullRuntimeCacheLay
       removeOplSourceCondition,
       removePackagedSourceExportConditions,
       stageOfficialSoftwareCatalog,
+      catalogV2SeedInputs,
+      stageCatalogV2Seeds,
       buildOplLayer,
     ],
     skills: [materializeResolvedSelectedBundleDescriptor, buildSkillsLayer],

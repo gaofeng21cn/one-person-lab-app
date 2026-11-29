@@ -9,6 +9,10 @@ export function prepareCatalogMediaSeed(root:string){
   const metadata=path.join(root,'catalog/media-storage.json');
   if(!fs.existsSync(metadata))return {status:'deferred',reason:'legacy_full_media_payload'};
   const manifest=JSON.parse(fs.readFileSync(path.join(root,'opl-package.json'),'utf8'));
+  if (manifest.schema_version === 'opl.package.v2') {
+    const seed = catalogPackageSeed(root)!;
+    return { status: 'deferred', reason: 'v2_source_archive', package_id: seed.packageId };
+  }
   const paths=manifest.content_lock?.paths;
   if(!Array.isArray(paths)||paths.some(p=>typeof p!=='string'||/[\r\n*?\[\]]/.test(p)||p.split('/').includes('..')))throw new Error('Invalid catalog media content-lock paths.');
   if(paths.some(p=>!fs.existsSync(path.join(root,p)))){
