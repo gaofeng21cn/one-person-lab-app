@@ -18,15 +18,34 @@ Machine boundary: 当前合同、源码和精确发布/安装证据。
 
 ![One Person Lab App 用户旅程](assets/branding/opl-app-user-journey-v2.png)
 
-## 当前应用架构
+## 下载与安装
 
-从 26.9.25 起，macOS Stable 使用基于 DSH/Cordis 的 Studio 应用 Host，原生接入
-Codex 会话，由 Framework 提供运行时与 Package 状态。产品仍是 **One Person Lab App**：
-Studio 是实现架构，Stable/Nightly 是发布渠道，Standard/Full 是安装包选择。
-OPL Studio 独立 Preview 桌面版已退休，最终更新源只供既有安装迁移；新安装统一使用
-One Person Lab App 发布入口。
-[9 月架构切换说明](https://github.com/gaofeng21cn/one-person-lab-app/releases/tag/v26.9.25-r1)
-说明了从 26.9.23 切换时的变化；当前分发与迁移边界统一维护在
+先阅读[安装指南](docs/delivery/install/README.zh-CN.md)，选择平台并完成可信下载、
+摘要校验、首次启动和更新。当前桌面资产位于
+[Latest Release](https://github.com/gaofeng21cn/one-person-lab-app/releases/latest)，
+该 Release 的平台 manifest 持有实际文件名和摘要。
+
+macOS arm64 首次安装优先选择当前 Release 已提供的 Full DMG，以减少在线下载。
+Standard 适合升级或网络条件良好的安装。两种密度使用同一个 Official Profile；
+Full 只增加离线 seed，模型服务仍需要所选账户或 provider 的连接。
+
+| 平台或部署 | 安装载体 | 教程 |
+| --- | --- | --- |
+| macOS arm64 桌面 | Full / Standard `.dmg`，或 Homebrew cask | [图文安装教程](https://gaofeng21cn.github.io/one-person-lab-app/latest/macos-app-install/macos-app-install.html) |
+| Windows x64 桌面 | `.exe` 安装包 | [下载、校验与 WSL2 边界](https://gaofeng21cn.github.io/one-person-lab-app/latest/windows-app-install/windows-app-install.html) |
+| Linux x64 桌面及内置浏览器模式 | `.deb` + `opl-install.sh` | [安装指南](docs/delivery/install/README.zh-CN.md) |
+| 服务器、NAS 或隔离宿主上的 Docker | `ghcr.io/gaofeng21cn/one-person-lab-webui:stable` | [容器安装教程](https://gaofeng21cn.github.io/one-person-lab-app/latest/docker-webui-install/docker-webui-install.html) |
+
+已使用 Homebrew 的用户可安装 Standard 桌面载体：
+
+```bash
+brew install --cask gaofeng21cn/one-person-lab/one-person-lab
+open -a "One Person Lab"
+```
+
+日常更新使用安装 App 的载体。Full seed 不是平行更新通道；Base、App 和 Packages
+保留各自生命周期 owner，用户数据和交付物属于独立存储边界。产品支持和公开资产
+存在本身不能证明实际安装运行已经验收。精确平台与交付模型见
 [分发与安装参考](docs/delivery/distribution-and-install-ssot.md)。
 
 ## 工作台
@@ -42,36 +61,6 @@ Runtime 展示 owner 提供的业务进度与执行状态，Settings 负责软�
 浏览器模式，也可在 headless host 上使用。Docker WebUI 是独立发布的容器产品。
 云端能力通过真实 owner 投影接入；实际可用范围取决于所选部署和对应证据。
 
-## 下载与安装
-
-先阅读[安装指南](docs/delivery/install/README.zh-CN.md)，选择平台并完成可信下载、
-摘要校验、首次启动和更新。当前桌面资产位于
-[Latest Release](https://github.com/gaofeng21cn/one-person-lab-app/releases/latest)，
-该 Release 的平台 manifest 持有实际文件名和摘要。
-
-macOS arm64 首次安装优先选择当前 Release 已提供的 Full DMG，以减少在线下载。
-Standard 适合升级或网络条件良好的安装。两种密度使用同一个 Official Profile；
-Full 只增加离线 seed，模型服务仍需要所选账户或 provider 的连接。
-
-| 平台或部署 | 教程 |
-| --- | --- |
-| macOS 桌面 | [图文安装教程](https://gaofeng21cn.github.io/one-person-lab-app/latest/macos-app-install/macos-app-install.html) |
-| Windows x64 桌面 | [下载、校验与 WSL2 边界](https://gaofeng21cn.github.io/one-person-lab-app/latest/windows-app-install/windows-app-install.html) |
-| Linux 桌面及内置浏览器模式 | [安装指南](docs/delivery/install/README.zh-CN.md) |
-| 服务器、NAS 或隔离宿主上的 Docker | [容器安装教程](https://gaofeng21cn.github.io/one-person-lab-app/latest/docker-webui-install/docker-webui-install.html) |
-
-已使用 Homebrew 的用户可安装 Standard 桌面载体：
-
-```bash
-brew install --cask gaofeng21cn/one-person-lab/one-person-lab
-open -a "One Person Lab"
-```
-
-日常更新使用安装 App 的载体。Full seed 不是平行更新通道；Base、App 和 Packages
-保留各自生命周期 owner，用户数据和交付物属于独立存储边界。产品支持和公开资产
-存在本身不能证明实际安装运行已经验收。精确平台与交付模型见
-[分发与安装参考](docs/delivery/distribution-and-install-ssot.md)。
-
 ## 隐私与信任
 
 请阅读[隐私政策](docs/security/privacy-policy.md)和
@@ -84,15 +73,26 @@ open -a "One Person Lab"
 
 本仓负责 App 产品行为、打包与发布验收。
 [One Person Lab Framework](https://github.com/gaofeng21cn/one-person-lab)
-负责运行与 Package 投影，领域 Packages 负责专业判断和交付物。当前 macOS Stable 的
-桌面 Shell 使用基于固定 DSH/Cordis Host 的 OPL Studio，沿用既有 OPL App
-身份和更新源；Studio Preview 在签名过渡版安装其声明的 Stable 目标前保持独立身份。
-迁移验收绑定具体来源和目标版本。包括 Docker WebUI
-在内的当前构建入口统一使用 Studio；Docker 在原生 amd64、arm64 runner 上独立验收发布。
-Studio 不依赖 AionCore（旧版 AionUI 已退役，历史源码保留在 Git 历史中）。
+负责运行与 Package 投影，领域 Packages 负责专业判断和交付物。产品仍是
+**One Person Lab App**：基于固定 DSH/Cordis Host、原生接入 Codex 会话的 Studio
+是 Desktop 与 Docker WebUI 的统一当前实现，Stable/Nightly 是发布渠道，
+Standard/Full 是安装包选择。Docker 在原生 amd64、arm64 runner 上独立验收发布。
 
 [App 白皮书](https://gaofeng21cn.github.io/one-person-lab/latest/whitepapers/opl-app-whitepaper.html)
 解释产品设计。维护者从[文档入口](docs/README.md)进入
 [命令参考](scripts/README.md)或[测试指南](docs/testing/README.md)。当前源码与证据
 入口见[状态页](docs/status.md)，已授权发布操作见
 [发布指南](docs/delivery/release/README.md)。
+
+<details>
+<summary>历史演进：26.9.25 架构切换与独立 Preview 退役说明</summary>
+
+从 `26.9.25` 起，macOS Stable 使用基于 DSH/Cordis 的 Studio 应用 Host，并沿用既有
+OPL App 身份和更新源（从 `26.9.23` 切换的变化见
+[9 月架构切换说明](https://github.com/gaofeng21cn/one-person-lab-app/releases/tag/v26.9.25-r1)）。
+OPL Studio 独立 Preview 桌面版已退休，最终更新源仅作为既有安装的迁移桥，在签名过渡版
+安装其声明的 Stable 目标前保持独立身份（迁移验收绑定具体来源和目标版本）。新安装统一
+使用 One Person Lab App 发布入口；当前分发与迁移边界统一维护在
+[分发与安装参考](docs/delivery/distribution-and-install-ssot.md)。
+
+</details>
