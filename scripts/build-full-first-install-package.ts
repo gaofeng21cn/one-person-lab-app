@@ -185,7 +185,7 @@ export function shellBuildEnvironmentWithoutRedundantNotarization(env = process.
   return shellBuildEnv;
 }
 
-function main() {
+async function main() {
   const options = parseArgs(process.argv.slice(2));
   const carrier = resolveFullCarrierProfile({ carrierId: options.carrierId });
   assertFullCarrierReleaseVersions(carrier, options.version, options.updaterVersion);
@@ -249,7 +249,7 @@ function main() {
   try {
     const buildStartedAt = monotonicSeconds();
     timing.start('runtime_materialize');
-    const prepared = prepareRuntime(options, sources, sourceResolutions);
+    const prepared = await prepareRuntime(options, sources, sourceResolutions);
     timing.metadata.resolved_refs = prepared.resolved_refs;
     const runtimePreparedAt = monotonicSeconds();
     timings.runtime_materialize = durationSeconds(buildStartedAt, runtimePreparedAt);
@@ -503,10 +503,8 @@ function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    main();
-  } catch (error) {
+  main().catch(error => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
-  }
+  });
 }

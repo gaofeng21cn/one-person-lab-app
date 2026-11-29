@@ -24,10 +24,14 @@ export function readOfficialSoftwareCatalog(bytes, source = OFFICIAL_SOFTWARE_CA
   return index;
 }
 
+export function catalogSourceCommit(manifest) {
+  return manifest?.v2_release?.source_commit ?? manifest?.codex_surface?.carrier_source_commit;
+}
+
 export function requireCatalogSourceSeed(index, id) {
   const entry = index.packages.find((candidate) => candidate.package_id === id);
   const manifest = entry?.manifest;
-  if (manifest?.package_id !== id || !/^[a-f0-9]{40}$/.test(manifest.codex_surface?.carrier_source_commit ?? '')) {
+  if (manifest?.package_id !== id || !/^[a-f0-9]{40}$/.test(catalogSourceCommit(manifest) ?? '')) {
     throw new Error(`Frozen software catalog has no exact source seed for ${id}.`);
   }
   return manifest;

@@ -444,7 +444,7 @@ jobs:
           }
           for (const id of [...FULL_RUNTIME_DEFAULT_DEPENDENCY_CLOSURE, 'mac-media-assets']) {
             const owner = sourceSeed(id);
-            const commit = owner.codex_surface?.carrier_source_commit;
+            const commit = owner.v2_release?.source_commit ?? owner.codex_surface?.carrier_source_commit;
             if (owner.package_id !== id || !/^[0-9a-f]{40}$/.test(commit ?? '')) {
               throw new Error(`Frozen software catalog has no exact source seed for ${id}.`);
             }
@@ -591,7 +591,7 @@ jobs:
             const owner = sourceSeed(id);
             const repo = path.basename(new URL(owner.source_repo).pathname.replace(/\.git$/, ''));
             const actual = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-            if (actual !== commit || commit !== owner.codex_surface?.carrier_source_commit) {
+            if (actual !== commit || commit !== (owner.v2_release?.source_commit ?? owner.codex_surface?.carrier_source_commit)) {
               throw new Error(`Full source seed ${id} resolved ${actual}; the frozen source requires ${commit}.`);
             }
           }

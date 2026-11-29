@@ -159,7 +159,8 @@ test("Full workflow binds selected seeds to the frozen catalog and rejects drift
         package_id: id,
         manifest: {
           package_id: id, version: "1.0.0", source_repo: `https://github.com/${step.with.repository}.git`,
-          codex_surface: { carrier_source_commit: pins[id] },
+          codex_surface: { carrier_source_commit: id === "mas" ? "b".repeat(40) : pins[id] },
+          ...(id === "mas" ? { v2_release: { source_commit: pins[id] } } : {}),
         },
       });
     }

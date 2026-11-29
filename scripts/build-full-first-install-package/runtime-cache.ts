@@ -108,7 +108,10 @@ export function buildRuntimeCacheKeyInputs(
     },
     'opl-runtime': {
         opl_commit: readGitHead(options.frameworkRoot),
-        ...(options.catalogIndexPath ? { software_catalog: OFFICIAL_SOFTWARE_CATALOG } : {}),
+        ...(options.catalogIndexPath ? {
+          software_catalog: OFFICIAL_SOFTWARE_CATALOG,
+          selected_package_set_identity: packageSet.identity,
+        } : {}),
         framework_runtime_fingerprint: directoryFingerprint(options.frameworkRoot, 'opl'),
         package_json_sha256: existingFileSha256(path.join(options.frameworkRoot, 'package.json')),
         package_lock_sha256: existingFileSha256(path.join(options.frameworkRoot, 'package-lock.json')),
@@ -289,7 +292,7 @@ export function pruneFullRuntimeLayerCache(
   return summary;
 }
 
-export function runCachedLayer(options, layerId, key, targetRoot, builder) {
+export async function runCachedLayer(options, layerId, key, targetRoot, builder) {
   const startedAt = monotonicSeconds();
   const archivePath = cacheLayerArchivePath(options, layerId, key);
   const cacheEvent = classifyFullRuntimeLayerCache({
@@ -310,7 +313,7 @@ export function runCachedLayer(options, layerId, key, targetRoot, builder) {
 
   const tempLayerRoot = fs.mkdtempSync(path.join(os.tmpdir(), `opl-full-${layerId}-`));
   try {
-    builder(tempLayerRoot);
+    await builder(tempLayerRoot);
     copyPathContents(tempLayerRoot, targetRoot);
     if (cacheEvent.write_archive) {
       archiveLayer(tempLayerRoot, archivePath);

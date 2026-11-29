@@ -413,7 +413,7 @@ test("real Full domain and prepareRuntime builders package the current MAS Schol
     process.env.OPL_STATE_DIR = hostStateFixture;
     process.env.TEST_FULL_PROBE_OBSERVATION_FILE = probeObservationFile;
     try {
-      prepared = prepareRuntime(
+      prepared = await prepareRuntime(
         fixture.options,
         fixture.sources,
         {

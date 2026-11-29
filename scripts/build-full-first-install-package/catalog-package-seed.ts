@@ -12,6 +12,13 @@ export function catalogPackageSeed(root: string | undefined) {
   const descriptor=JSON.parse(fs.readFileSync(descriptorPath,'utf8'));
   const ownerManifestPath=path.join(root,'contracts/opl_capability_package_manifest.json');
   const ownerManifest=JSON.parse(fs.readFileSync(ownerManifestPath,'utf8'));
+  if (descriptor.schema_version === 'opl.package.v2') {
+    if (storage.profile !== policy.default_profile || descriptor.identity?.id !== policy.package_id) {
+      throw new Error('Full accepts only the declared catalog media profile.');
+    }
+    return { packageId: policy.package_id, digest: 'sha256:' + crypto.createHash('sha256')
+      .update(fs.readFileSync(descriptorPath)).digest('hex'), bytes: 0, files: [], descriptorPath, usesSourceArchive: true };
+  }
   if(storage.profile!=='catalog'||descriptor.package_id!==policy.package_id)throw new Error('Full accepts only the declared catalog media profile.');
   if(ownerManifest.package_id!==descriptor.package_id||ownerManifest.version!==descriptor.version
     ||JSON.stringify(ownerManifest.content_lock)!==JSON.stringify(descriptor.content_lock)
@@ -35,11 +42,11 @@ export function catalogPackageSeed(root: string | undefined) {
   }
   const digest='sha256:'+hash.digest('hex');
   if(digest!==lock.digest)throw new Error('Catalog media seed differs from its content lock.');
-  return {packageId:policy.package_id,bytes,digest,files,descriptorPath};
+  return {packageId:policy.package_id,bytes,digest,files,descriptorPath,usesSourceArchive:false};
 }
 
 export function copyCatalogPackageSeed(root:string|undefined,destination:string){
-  const seed=catalogPackageSeed(root);if(!seed)return null;
+  const seed=catalogPackageSeed(root);if(!seed||seed.usesSourceArchive)return null;
   for(const item of seed.files){const target=path.join(destination,item.name);fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(item.absolute,target)}
   fs.copyFileSync(seed.descriptorPath,path.join(destination,'opl-package.json'));
   const ownerManifest=path.join(root!,'contracts/opl_capability_package_manifest.json');

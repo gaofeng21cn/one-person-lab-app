@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { OFFICIAL_SOFTWARE_CATALOG, officialSoftwareCatalogIndexUrl, readOfficialSoftwareCatalog, requireCatalogSourceSeed } from './official-software-catalog.mjs';
+import { OFFICIAL_SOFTWARE_CATALOG, catalogSourceCommit, officialSoftwareCatalogIndexUrl, readOfficialSoftwareCatalog, requireCatalogSourceSeed } from './official-software-catalog.mjs';
 
 import {
   inspectQualificationHarnessScope,
@@ -167,7 +167,7 @@ export function resolveFullScholarSkillsRef(
     if (result.status !== 0) throw new Error(`Read frozen software catalog: ${result.stderr.trim()}`);
     const catalog = readOfficialSoftwareCatalog(Buffer.from(result.stdout, 'utf8'), source);
     const owner = requireCatalogSourceSeed(catalog, 'mas-scholar-skills');
-    const ref = exactSha(owner.codex_surface.carrier_source_commit, 'frozen software catalog Scholar Skills ref');
+    const ref = exactSha(catalogSourceCommit(owner), 'frozen software catalog Scholar Skills ref');
     if (requested && requested !== ref) throw new Error('Requested Scholar Skills ref differs from the frozen software catalog source pin.');
     return ref;
   }
