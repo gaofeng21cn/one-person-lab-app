@@ -1,0 +1,137 @@
+{
+  "schema": "opl_release_chain_timings_record.v1",
+  "observed_at": "2026-11-29",
+  "release_tag": "v26.11.29",
+  "updater_version": "26.11.2991",
+  "repository": "gaofeng21cn/one-person-lab-app",
+  "source": "gh run view <id> -R gaofeng21cn/one-person-lab-app; gh api releases/latest",
+  "summary": {
+    "first_dispatch_at": "2026-11-28T23:18:40Z",
+    "standard_published_at": "2026-11-29T00:31:55Z",
+    "full_matrix_completed_at": "2026-11-29T03:18:24Z",
+    "first_dispatch_to_standard_public_minutes": 73.25,
+    "first_dispatch_to_full_matrix_complete_minutes": 239.73,
+    "clean_single_pass_standard_linux_windows_minutes": 50.73,
+    "clean_single_pass_webui_recovery_minutes": 3.73,
+    "clean_single_pass_full_minutes": 39.9
+  },
+  "runs": [
+    {
+      "run_id": 46200968511,
+      "scope": "standard_bundle_freeze",
+      "conclusion": "failure",
+      "started_at": "2026-11-28T23:18:40Z",
+      "completed_at": "2026-11-28T23:21:36Z",
+      "duration_minutes": 2.93,
+      "breakpoint": "Frozen Framework workspaces were not built before Runway/Pack bundle freeze checks.",
+      "resolution_pr": "gaofeng21cn/one-person-lab-app#434"
+    },
+    {
+      "run_id": 46202037178,
+      "scope": "standard_build_webui_and_vm",
+      "conclusion": "failure",
+      "started_at": "2026-11-28T23:31:48Z",
+      "completed_at": "2026-11-29T00:11:18Z",
+      "duration_minutes": 39.5,
+      "breakpoint": "WebUI v2 state query fallback and clean-VM preview-smoke selector race before Cordis mount.",
+      "resolution_prs": [
+        "gaofeng21cn/one-person-lab-app#435",
+        "gaofeng21cn/opl-studio#157"
+      ]
+    },
+    {
+      "run_id": 46203095428,
+      "scope": "webui_standalone_retry",
+      "conclusion": "failure",
+      "started_at": "2026-11-28T23:45:10Z",
+      "completed_at": "2026-11-28T23:52:09Z",
+      "duration_minutes": 6.98,
+      "breakpoint": "WebUI platformReceipt rejected per-architecture native Codex archive inputs alongside base_image.",
+      "resolution_pr": "gaofeng21cn/one-person-lab-app#436"
+    },
+    {
+      "run_id": 46204138750,
+      "scope": "webui_standalone_publish",
+      "conclusion": "success",
+      "started_at": "2026-11-28T23:58:41Z",
+      "completed_at": "2026-11-29T00:02:25Z",
+      "duration_minutes": 3.73,
+      "outcome": "Published WebUI 26.11.29/stable/latest reusing qualified ARM64/AMD64 artifacts."
+    },
+    {
+      "run_id": 46205902496,
+      "scope": "standard_reuse_with_completed_webui_plus_linux_windows",
+      "conclusion": "success",
+      "started_at": "2026-11-29T00:20:25Z",
+      "completed_at": "2026-11-29T01:11:09Z",
+      "duration_minutes": 50.73,
+      "outcome": "Published Standard Latest (00:31:55Z), Standard Homebrew Cask, Linux x64 DEB, and Windows x64 EXE using --reuse-standard-run-id + --completed-webui-run-id."
+    },
+    {
+      "run_id": 46206923721,
+      "scope": "append_full_first_attempt",
+      "conclusion": "failure",
+      "started_at": "2026-11-29T00:33:07Z",
+      "completed_at": "2026-11-29T01:05:30Z",
+      "duration_minutes": 32.38,
+      "breakpoint": "Full runtime wrappers omitted bin/opld needed by createDesktopHost on offline clean-VM launch.",
+      "resolution_pr": "gaofeng21cn/one-person-lab-app#437"
+    },
+    {
+      "run_id": 46209978572,
+      "scope": "stable_followups_coordinator",
+      "conclusion": "success",
+      "started_at": "2026-11-29T01:11:12Z",
+      "completed_at": "2026-11-29T01:11:38Z",
+      "duration_minutes": 0.43
+    },
+    {
+      "run_id": 46210135300,
+      "scope": "append_full_rebuild_after_opld_fix",
+      "conclusion": "failure",
+      "started_at": "2026-11-29T01:13:10Z",
+      "completed_at": "2026-11-29T01:24:07Z",
+      "duration_minutes": 10.95,
+      "breakpoint": "Full Electron rebuild hit macOS signing EMFILE without opl-macos-signing-fs.cjs preload.",
+      "resolution_pr": "gaofeng21cn/one-person-lab-app#438"
+    },
+    {
+      "run_id": 46211492131,
+      "scope": "append_full_after_emfile_fix",
+      "conclusion": "failure",
+      "started_at": "2026-11-29T01:30:28Z",
+      "completed_at": "2026-11-29T02:06:14Z",
+      "duration_minutes": 35.77,
+      "breakpoint": "Pinned pre-v2 opl-catalog 95a1b4f8 lacked v2_release payloads and Framework offline resolver lacked v2 archive staging for Official Profile packages.",
+      "resolution_prs": [
+        "gaofeng21cn/one-person-lab#526",
+        "gaofeng21cn/one-person-lab-app#439"
+      ]
+    },
+    {
+      "run_id": 46215938692,
+      "scope": "append_full_after_v2_seed_fix",
+      "conclusion": "failure",
+      "started_at": "2026-11-29T02:28:17Z",
+      "completed_at": "2026-11-29T02:30:58Z",
+      "duration_minutes": 2.68,
+      "breakpoint": "Validate Full source roots still checked legacy v1 plugin/package paths on bumped v2 repos.",
+      "resolution_pr": "gaofeng21cn/one-person-lab-app#440"
+    },
+    {
+      "run_id": 46216745687,
+      "scope": "append_full_clean_pass",
+      "conclusion": "success",
+      "started_at": "2026-11-29T02:38:30Z",
+      "completed_at": "2026-11-29T03:18:24Z",
+      "duration_minutes": 39.9,
+      "outcome": "Signed, Apple notarized, passed offline Official Profile v2 convergence + offline relaunch + online clean VM + Homebrew Full Cask readback."
+    }
+  ],
+  "efficiency_lessons": [
+    "Audit contracts/app-software-catalog-source.json against target opl-catalog v2 selections and locally validate all frozen closure repo paths + offline verifyCatalogV2Seeds before paying for a 35-40 minute macOS Full build.",
+    "Reusing --reuse-standard-run-id + --completed-webui-run-id together avoided repeating 20+ minute macOS builds and WebUI builds.",
+    "When gh run view --log-failed returns parent-run-in-progress, read gh api .../actions/jobs/<job_id>/logs, VM diagnostics artifacts, or local self-hosted runner artifacts directly for seconds-level triage.",
+    "When patching workflow/executor scripts on a pinned older app_ref, verify working-directory targets release-executor (main) before dispatch."
+  ]
+}

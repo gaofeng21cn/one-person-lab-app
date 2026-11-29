@@ -67,7 +67,9 @@ Standard 的构建工作流、Mac runner 选择和签名钥匙串脚本参与 op
 
 重复失败时，先读取对应 run 的首个失败步骤和诊断产物，修复其实现或调用方，再用隔离状态在本机重放受影响的真实入口。桌面交互可复用 Studio 的 `build:desktop` 和 `smoke:preview`，从首启进入 Settings、Runtime 和任务详情。容器问题用相同架构的本地镜像和空卷重放，再用原卷重启确认持久化。涉及 Profile 时，用隔离的 Codex Home 安装准确 Package，并从 App 的恢复动作回读实际写入的 `AGENTS.md`。对应本地验证通过后进入正式派发，签名、公证和普通账号 clean-VM 验收仍由正式流程执行。
 
-source gate 在 Framework CLI、Shell consumer、typecheck 和测试前，先检查本机准备情况：用冻结 carrier 的 `node_host_runtime` adapter 校验 PATH 中实际执行脚本的 Node，再用离线 `npm ls --depth=0 --include=dev` 检查已安装的 Shell 直接依赖。失败沿用 `pre_admission` blocker，先修本机环境再继续；App 不复制 Node 安全版本表，也不把直接依赖检查当作完整 lockfile 验证。依赖陈旧时按冻结 lockfile 执行 `npm ci`；Node 不合格时选择已接纳的运行时并核对 Node、npm／npx 的实际来源，不自动改全局 Node。只有 Node 二进制的工具目录不能作为完整 Full 打包工具链。
+source gate 在 Framework CLI、Shell consumer、typecheck 和测试前，先检查本机准备情况：用冻结 carrier 的 `node_host_runtime` adapter 校验 PATH 中实际执行脚本的 Node，再用离线 `npm ls --depth=0 --include=dev` 检查已安装的 Shell 直接依赖。失败沿用 `pre_admission` blocker，先修本机环境再继续；App 不复制 Node 安全版本表，也不把直接依赖检查当作完整 lockfile 验证。依赖陈旧时按冻结 lockfile 执行 `npm ci`；Node 不合格时选择已接纳的运行时并核对 Node、npm／npx 的实际来源（例如在 PATH 前置已验证的 `$HOME/Library/Application Support/OPL/runtime/current/node/bin`），不自动改全局 Node。只有 Node 二进制的工具目录不能作为完整 Full 打包工具链。
+
+`opl-catalog` 发生版本轮替或包迁移到 `opl.package.v2` 后，正式派发 Stable／Full 前先核对 `contracts/app-software-catalog-source.json` 是否已固定到目标 `opl-catalog` 提交，并确认 starter Official Profile 的全部根包与必选依赖均已具备准确 `v2_release` facet；变更冻结包提交或工作流源校验时，先用这组冻结 checkout 在本地一次性走完 `Validate Full source roots`、`manifest-checksum`、`runtime-layers` 与离线 `verifyCatalogV2Seeds` 验证，再进入约 35–40 分钟的 macOS Full 构建。若在沿用旧冻结 `app_ref` 恢复时只修工作流或执行器脚本，务必确认目标 step 的 `working-directory` 指向 `release-executor`（`main`）而非旧提交的 `one-person-lab-app`。
 
 In a managed executor, establish GitHub capability with a sanitized read of the actual
 repository or owner run. `gh auth status` can reject a proxy credential placeholder even
@@ -142,7 +144,7 @@ npm run --silent release:incident-status -- --run-id <owner-run-id>
 
 读取精确 job／step、step 开始时间、最后可证变化、已完成产物和下一生产性动作。运行中 job 的业务 step 已失败时，立即定位该 step；后续上传诊断、回收 VM 或 cleanup 不表示业务验收成功。已明确容错的 step 和最终成功的 job 不自动升级为阻断失败。向用户只报告有意义的变化。请求持续跟进时沿用现有 owner；需要跨执行轮次的定时跟进则使用宿主原生自动化并复用已有任务，不另造轮询 daemon，也不擅自恢复用户已暂停的自动化。
 
-失败 job 已结束而父 run 仍在运行时，先按 job ID 从 Actions Jobs API 的 `/logs` 读取该 job 的日志。需要绑定诊断时，将日志保存到本地临时文件，再传给 `release:incident-status`。
+失败 job 已结束而父 run 仍在运行时，先按 job ID 从 Actions Jobs API 的 `/logs` 读取该 job 的日志（若 `gh run view --log-failed` 因父 run 未结束返回提示，直接调用 `gh api repos/gaofeng21cn/one-person-lab-app/actions/jobs/<job-id>/logs`），并立即下载 `opl-first-run-vm-critical-diagnostics-*` 与 `opl-first-run-vm-*` 工件；当该 VM job 运行在本机自托管 `opl-cert-mac-tart` runner 上时，可直接读取工作区 `artifacts/opl-first-run-vm/studio-clean-vm-qualification.json` 的 `checks.guestLog` 与 `app-wrapper-smoke.stderr.log` 做秒级首故障定界，无需等整条父 run 收尾。需要绑定诊断时，将日志保存到本地临时文件，再传给 `release:incident-status`。
 
 运行结束后，若失败或取消的 job 没有分配 runner，也没有执行步骤，诊断会读取对应 check run 的注释。GitHub 确认托管 runner 未领取任务时，按实际发生时间定位首个失败，并返回 `fallback_owned_runner`。普通容量提示只说明排队可能变长。
 
@@ -224,6 +226,7 @@ Docker 已独立完成时，给 `publish-qualified-standard` 传入 `--completed
 只读校验其回执、双架构和版本／Stable／Latest 公开摘要，不再次构建或 promote。
 该参数也适用于 `new-product-release --reuse-standard-run-id` 的同字节验收恢复；
 保留冻结产品 cohort，workflow executor 的 `head_sha` 不要求等于产品 App SHA。
+对于可独立运行的渠道（如已产出合格双架构包体的 Docker WebUI），先单独修复并发布该渠道后，在桌面 Standard 恢复中同时复用 `--reuse-standard-run-id` 与 `--completed-webui-run-id`，避免串行等待或重复构建与签名。若 PR CI 仅因与当前改动无关的共享 runner 性能波动（如毫秒级接口延迟阈值偶发超限）失败，且本地受影响构建与单测已通过，优先对单个失败 job 触发定向重跑，不重跑整条工作流。
 
 ```bash
 npm run release:stable-dispatch -- publish-qualified-standard \
