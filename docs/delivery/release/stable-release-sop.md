@@ -445,6 +445,7 @@ seed 身份进入 domain-runtime cache key，既有 packaged-module marker 保�
 仍验证 payload 和 content lock。可独立安装的公开 App 插件可以使用 Framework 明确声明的在线载荷；无声明的附属组件继续随父产品交付。
 
 Full stages the pinned public v2 payload and OCI source archive for each selected v2 Package. The packaging gate resolves each Package with network access disabled using the Framework bundled in the installer. The MAC media seed keeps its catalog profile and unpacked size limit.
+Full reads the required MAS Scholar Skills dependency from the MAS v2 descriptor and verifies the Scholar Skills checkout and packaged files against the frozen source.
 
 旧版 MAC catalog 的部分克隆只取回 content lock 所选路径的缺失 Git 对象，并将这些对象合并为
 一次 fetch，再读取大小、恢复文件并验证原有大小预算和摘要。不得遍历全仓 blob 大小或
