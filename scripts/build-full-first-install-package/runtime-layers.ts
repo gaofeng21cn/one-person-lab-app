@@ -214,10 +214,22 @@ const FULL_RUNTIME_DOMAIN_PLUGIN_PAYLOADS = [
 ];
 
 function domainPluginPayloadStatuses(runtimeRoot) {
-  return FULL_RUNTIME_DOMAIN_PLUGIN_PAYLOADS.flatMap(({ modulePath, pluginId, skillId }) => [
-    runtimePayloadStatus(runtimeRoot, `${modulePath}/plugins/${pluginId}/.codex-plugin/plugin.json`),
-    runtimePayloadStatus(runtimeRoot, `${modulePath}/plugins/${pluginId}/skills/${skillId}/SKILL.md`),
-  ]);
+  return FULL_RUNTIME_DOMAIN_PLUGIN_PAYLOADS.flatMap(({ modulePath, pluginId, skillId }) => {
+    const descriptor = v2DescriptorPayloadStatus(runtimeRoot, modulePath);
+    if (descriptor) return [descriptor];
+    return [
+      runtimePayloadStatus(runtimeRoot, `${modulePath}/plugins/${pluginId}/.codex-plugin/plugin.json`),
+      runtimePayloadStatus(runtimeRoot, `${modulePath}/plugins/${pluginId}/skills/${skillId}/SKILL.md`),
+    ];
+  });
+}
+
+function v2DescriptorPayloadStatus(runtimeRoot, modulePath) {
+  const relativePath = `${modulePath}/opl-package.json`;
+  const absolutePath = path.join(runtimeRoot, relativePath);
+  if (!fs.existsSync(absolutePath)) return null;
+  const descriptor = JSON.parse(fs.readFileSync(absolutePath, 'utf8'));
+  return descriptor.schema_version === 'opl.package.v2' ? runtimePayloadStatus(runtimeRoot, relativePath) : null;
 }
 
 function oplFlowPluginPayloadStatuses(runtimeRoot) {
@@ -260,6 +272,8 @@ function masScholarSkillsPayloadStatuses(runtimeRoot) {
   const modulePath = 'modules/mas-scholar-skills';
   const pluginManifestPath = `${modulePath}/.codex-plugin/plugin.json`;
   const capabilityManifestPath = `${modulePath}/contracts/opl_capability_package_manifest.json`;
+  const descriptor = v2DescriptorPayloadStatus(runtimeRoot, modulePath);
+  if (descriptor) return [descriptor, runtimePayloadStatus(runtimeRoot, capabilityManifestPath)];
   const payloads = [
     runtimePayloadStatus(runtimeRoot, pluginManifestPath),
     runtimePayloadStatus(runtimeRoot, capabilityManifestPath),

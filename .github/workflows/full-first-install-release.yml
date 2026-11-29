@@ -551,9 +551,7 @@ jobs:
             one-person-lab/package.json
             one-person-lab-app/${{ steps.shell_profile.outputs.shell_root }}/package.json
             med-autoscience/pyproject.toml
-            mas-scholar-skills/.codex-plugin/plugin.json
             mas-scholar-skills/contracts/opl_capability_package_manifest.json
-            med-autocast/plugins/med-autocast/opl-package.json
             mac-media-assets/opl-package.json
             med-autogrant/pyproject.toml
             redcube-ai/package.json
@@ -593,6 +591,20 @@ jobs:
             const actual = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
             if (actual !== commit || commit !== (owner.v2_release?.source_commit ?? owner.codex_surface?.carrier_source_commit)) {
               throw new Error(`Full source seed ${id} resolved ${actual}; the frozen source requires ${commit}.`);
+            }
+            if (owner.v2_release) {
+              const descriptor = JSON.parse(fs.readFileSync(path.join(repo, 'opl-package.json'), 'utf8'));
+              if (descriptor.schema_version !== 'opl.package.v2' || descriptor.identity?.id !== id) {
+                throw new Error(`Full source seed ${id} is missing its v2 Package descriptor.`);
+              }
+            } else {
+              const legacyDescriptors = {
+                'mas-scholar-skills': '.codex-plugin/plugin.json',
+                'med-autocast': 'plugins/med-autocast/opl-package.json',
+              };
+              if (legacyDescriptors[id] && !fs.statSync(path.join(repo, legacyDescriptors[id])).isFile()) {
+                throw new Error(`Full source seed ${id} is missing its legacy Package descriptor.`);
+              }
             }
           }
           NODE

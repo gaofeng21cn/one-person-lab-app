@@ -151,33 +151,33 @@ export function resolveMasScholarSkillsFullRuntimeSource(options) {
     );
   }
 
+  const descriptorRef = 'opl-package.json';
+  const descriptorPath = path.join(options.masRoot, descriptorRef);
+  const descriptor = fs.existsSync(descriptorPath) ? readJsonFile(descriptorPath, 'MAS Package descriptor') : null;
+  const isV2 = descriptor?.schema_version === 'opl.package.v2';
+  const masManifestRef = isV2 ? descriptorRef : MAS_SOURCE_MANIFEST_REF;
   const masManifestPath = requireFile(
-    path.join(options.masRoot, ...MAS_SOURCE_MANIFEST_REF.split('/')),
+    path.join(options.masRoot, ...masManifestRef.split('/')),
     'MAS owner package manifest',
   );
   const masManifest = readJsonFile(masManifestPath, 'MAS owner package manifest');
-  for (const [field, expected] of [
-    ['surface_kind', 'opl_agent_package_manifest.v1'],
-    ['package_id', MAS_PACKAGE_ID],
-  ]) {
-    if (masManifest[field] !== expected) {
-      throw new Error(
-        `Full runtime MAS owner package manifest ${field} drifted: expected ${expected}, found ${String(masManifest[field])}.`,
-      );
-    }
+  if (isV2 ? masManifest.identity?.id !== MAS_PACKAGE_ID
+    : masManifest.surface_kind !== 'opl_agent_package_manifest.v1' || masManifest.package_id !== MAS_PACKAGE_ID) {
+    throw new Error('Full runtime MAS owner package manifest identity drifted.');
   }
-  if (!Array.isArray(masManifest.capability_dependencies)) {
-    throw new Error('Full runtime MAS package manifest declares no capability_dependencies.');
+  const dependencies = isV2 ? masManifest.dependencies?.packages : masManifest.capability_dependencies;
+  if (!Array.isArray(dependencies)) {
+    throw new Error('Full runtime MAS package manifest declares no Package dependencies.');
   }
-  const masScholarDependencies = masManifest.capability_dependencies.filter(
-    (dependency) => dependency?.package_id === MAS_SCHOLAR_SKILLS_PACKAGE_ID,
+  const masScholarDependencies = dependencies.filter(
+    (dependency) => (isV2 ? dependency?.id : dependency?.package_id) === MAS_SCHOLAR_SKILLS_PACKAGE_ID,
   );
   const [masScholarDependency] = masScholarDependencies;
   if (
     masScholarDependencies.length !== 1
     || !masScholarDependency
     || typeof masScholarDependency !== 'object'
-    || masScholarDependency.required !== true
+    || (isV2 ? masScholarDependency.optional === true : masScholarDependency.required !== true)
   ) {
     throw new Error(
       'Full runtime MAS package manifest must require MAS Scholar Skills exactly once.',
@@ -197,21 +197,30 @@ export function resolveMasScholarSkillsFullRuntimeSource(options) {
   if (sourceManifest.package_id !== MAS_SCHOLAR_SKILLS_PACKAGE_ID) {
     throw new Error(`Full runtime MAS Scholar Skills owner manifest package_id drifted: ${String(sourceManifest.package_id)}.`);
   }
-  const packageVersion = stringValue(sourceManifest.version, 'MAS Scholar Skills owner manifest version');
+  let packageVersion = stringValue(sourceManifest.version, 'MAS Scholar Skills owner manifest version');
   if (sourceManifest.package_role !== 'capability_package') {
     throw new Error(
       `Full runtime MAS Scholar Skills owner manifest package_role drifted: ${String(sourceManifest.package_role)}.`,
     );
   }
-  const capabilityAbi = objectValue(sourceManifest.capability_abi, 'MAS Scholar Skills capability_abi');
-  if (capabilityAbi.id !== masScholarDependency.capability_abi) {
-    throw new Error('Full runtime MAS Scholar Skills ABI does not satisfy the MAS owner manifest.');
+  if (isV2) {
+    const scholarDescriptor = readJsonFile(requireFile(path.join(sourceRoot, descriptorRef), 'MAS Scholar Skills Package descriptor'), 'MAS Scholar Skills Package descriptor');
+    if (scholarDescriptor.schema_version !== 'opl.package.v2' || scholarDescriptor.identity?.id !== MAS_SCHOLAR_SKILLS_PACKAGE_ID) {
+      throw new Error('Full runtime MAS Scholar Skills v2 Package identity drifted.');
+    }
+    packageVersion = stringValue(scholarDescriptor.identity.version, 'MAS Scholar Skills Package descriptor version');
+  } else {
+    const capabilityAbi = objectValue(sourceManifest.capability_abi, 'MAS Scholar Skills capability_abi');
+    if (capabilityAbi.id !== masScholarDependency.capability_abi) {
+      throw new Error('Full runtime MAS Scholar Skills ABI does not satisfy the MAS owner manifest.');
+    }
   }
   const contentLock = objectValue(sourceManifest.content_lock, 'MAS Scholar Skills owner manifest content_lock');
   if (!Array.isArray(contentLock.paths) || contentLock.paths.length === 0) {
     throw new Error('Full runtime MAS Scholar Skills owner content_lock declares no paths.');
   }
-  const payloadFiles = contentLock.paths.map((relativePath, index) => {
+  const payloadPaths = isV2 ? [...new Set([descriptorRef, ...contentLock.paths])] : contentLock.paths;
+  const payloadFiles = payloadPaths.map((relativePath, index) => {
     const safePath = safeRelativePath(
       relativePath,
       `MAS Scholar Skills owner content_lock.paths[${index}]`,
@@ -233,7 +242,7 @@ export function resolveMasScholarSkillsFullRuntimeSource(options) {
     requested_ref_commit: requestedRefCommit,
     owner_source_commit: sourceCommit,
     runtime_module_relative_path: MAS_SCHOLAR_SKILLS_RUNTIME_MODULE_PATH,
-    mas_manifest_ref: MAS_SOURCE_MANIFEST_REF,
+    mas_manifest_ref: masManifestRef,
     mas_manifest_sha256: sha256RefForFile(masManifestPath, 'MAS owner package manifest'),
     source_manifest_ref: MAS_SCHOLAR_SKILLS_SOURCE_MANIFEST_REF,
     source_manifest_sha256: sha256RefForFile(sourceManifestPath, 'MAS Scholar Skills owner capability manifest'),

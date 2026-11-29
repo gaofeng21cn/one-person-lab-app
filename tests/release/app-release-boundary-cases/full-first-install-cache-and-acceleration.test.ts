@@ -107,7 +107,7 @@ test("Full workflow checks out MAS Scholar Skills and binds both runtime assembl
   );
   assert.match(
     workflow,
-    /name: Validate Full source roots[\s\S]*mas-scholar-skills\/\.codex-plugin\/plugin\.json[\s\S]*mas-scholar-skills\/contracts\/opl_capability_package_manifest\.json/,
+    /name: Validate Full source roots[\s\S]*mas-scholar-skills\/contracts\/opl_capability_package_manifest\.json[\s\S]*descriptor\.schema_version !== 'opl\.package\.v2'/,
   );
   assert.equal(
     workflow.match(/export OPL_FULL_MAS_SCHOLAR_SKILLS_ROOT="\$GITHUB_WORKSPACE\/mas-scholar-skills"/g)?.length,
@@ -152,6 +152,14 @@ test("Full workflow binds selected seeds to the frozen catalog and rejects drift
       fs.mkdirSync(root, { recursive: true });
       git(root, ["init", "-q"]);
       fs.writeFileSync(path.join(root, "payload.txt"), `${id}\n`);
+      if (id === "mas") {
+        fs.writeFileSync(path.join(root, "opl-package.json"), JSON.stringify({ schema_version: "opl.package.v2", identity: { id } }));
+      }
+      if (id === "mas-scholar-skills" || id === "med-autocast") {
+        const legacyDescriptor = id === "mas-scholar-skills" ? ".codex-plugin/plugin.json" : "plugins/med-autocast/opl-package.json";
+        fs.mkdirSync(path.dirname(path.join(root, legacyDescriptor)), { recursive: true });
+        fs.writeFileSync(path.join(root, legacyDescriptor), "{}");
+      }
       git(root, ["add", "."]);
       git(root, ["commit", "-qm", "Pinned package source"]);
       pins[id] = git(root, ["rev-parse", "HEAD"]);
