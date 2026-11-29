@@ -8,7 +8,7 @@ function writeExecutable(filePath, content) {
 }
 
 export function writeRuntimeWrappers(runtimeRoot) {
-  writeExecutable(path.join(runtimeRoot, 'bin', 'opl'), `#!/bin/bash
+  const preamble = `#!/bin/bash
 set -euo pipefail
 SYSTEM_PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PATH="$SYSTEM_PATH:$PATH"
@@ -63,6 +63,7 @@ if [[ -n "$PYTHON_BIN" ]]; then
 else
   export PATH="$RUNTIME_HOME/bin:$RUNTIME_HOME/node/bin:$RUNTIME_HOME/uv/bin:$PATH"
 fi
-exec "$RUNTIME_HOME/opl/bin/opl" "$@"
-`);
+`;
+  writeExecutable(path.join(runtimeRoot, 'bin', 'opl'), `${preamble}exec "$RUNTIME_HOME/opl/bin/opl" "$@"\n`);
+  writeExecutable(path.join(runtimeRoot, 'bin', 'opld'), `${preamble}exec "$RUNTIME_HOME/opl/packages/daemon/bin/opld" "$@"\n`);
 }

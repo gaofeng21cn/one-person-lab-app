@@ -110,6 +110,33 @@ test("Full runtime wrapper preserves Shell Codex without injecting legacy provid
   }
 });
 
+test("Full runtime exposes the Framework v2 daemon alongside the CLI", async () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "opl-full-daemon-wrapper-"));
+  const runtimeRoot = path.join(tempRoot, "runtime with spaces");
+  const entryPoint = path.join(runtimeRoot, "opl", "packages", "daemon", "bin", "opld");
+  try {
+    writeExecutable(
+      entryPoint,
+      '#!/bin/bash\nprintf "%s\\n" "$OPL_FULL_RUNTIME_HOME" "${PATH%%:*}" "${PATH#*:}" "$@"\n',
+    );
+    const { writeRuntimeWrappers } =
+      await import("../../../scripts/full-first-install-runtime-wrappers.ts");
+    writeRuntimeWrappers(runtimeRoot);
+    const result = spawnSync(path.join(runtimeRoot, "bin", "opld"), ["--argument", "with spaces"], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: "/usr/bin:/bin", OPL_STATE_DIR: path.join(tempRoot, "state") },
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const [reportedRoot, wrapperBin, remainingPath, ...args] = result.stdout.trim().split("\n");
+    assert.equal(fs.realpathSync(reportedRoot), fs.realpathSync(runtimeRoot));
+    assert.equal(wrapperBin, path.join(reportedRoot, "bin"));
+    assert.equal(remainingPath.split(":")[0], path.join(reportedRoot, "node", "bin"));
+    assert.deepEqual(args, ["--argument", "with spaces"]);
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test("Full runtime currentness probes cannot inherit developer source overrides", async () => {
   const runtimeRoot = path.join(os.tmpdir(), "opl-full-runtime-probe-env");
   const keys = [
