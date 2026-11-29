@@ -19,18 +19,39 @@ Machine boundary: Current contracts, source and exact release/installed evidence
 
 ![One Person Lab App user journey](assets/branding/opl-app-user-journey-v2.png)
 
-## Current Application Architecture
+## Download And Install
 
-Since 26.9.25, macOS Stable uses the Studio application Host built on DSH/Cordis,
-with native Codex conversations and Framework-owned runtime and Package state.
-The product remains **One Person Lab App**. Studio is its implementation;
-Stable/Nightly are release channels, and Standard/Full are installation choices.
-Standalone OPL Studio Preview releases are retired. The final Preview feed is
-kept only as a migration bridge for existing installations; new installs use
-the One Person Lab App release channel.
-The [September architecture-transition notes](https://github.com/gaofeng21cn/one-person-lab-app/releases/tag/v26.9.25-r1)
-describe the original cutover from 26.9.23. Current distribution and migration
-boundaries are maintained in the [distribution reference](docs/delivery/distribution-and-install-ssot.md).
+Start with the [installation guide](docs/delivery/install/README.md) for platform
+selection, trusted download, digest verification, first launch and updates.
+Current desktop assets are on the
+[Latest Release](https://github.com/gaofeng21cn/one-person-lab-app/releases/latest).
+The exact platform manifest identifies available files and their digests.
+
+For a new macOS arm64 installation, prefer the Full DMG when available on that
+release. It includes offline seed bytes; Standard is suitable for upgrades or
+well-connected installations. Full and Standard use the same Official Profile.
+Model service access still requires the selected account/provider connection.
+
+| Platform or deployment | Install carrier | Guide |
+| --- | --- | --- |
+| macOS arm64 desktop | Full / Standard `.dmg`, or Homebrew cask | [Illustrated installation](https://gaofeng21cn.github.io/one-person-lab-app/latest/macos-app-install/macos-app-install.html) |
+| Windows x64 desktop | `.exe` installer | [Download, verification and WSL2 boundary](https://gaofeng21cn.github.io/one-person-lab-app/latest/windows-app-install/windows-app-install.html) |
+| Linux x64 desktop / built-in browser mode | `.deb` + `opl-install.sh` | [Installation guide](docs/delivery/install/README.md) |
+| Docker on a server, NAS or isolated host | `ghcr.io/gaofeng21cn/one-person-lab-webui:stable` | [Container installation](https://gaofeng21cn.github.io/one-person-lab-app/latest/docker-webui-install/docker-webui-install.html) |
+
+Homebrew users can install the Standard desktop carrier:
+
+```bash
+brew install --cask gaofeng21cn/one-person-lab/one-person-lab
+open -a "One Person Lab"
+```
+
+Update with the carrier that installed the App. Full seed contents are not a
+parallel update channel. Base, App and Packages keep separate lifecycle owners;
+user data and artifacts are a separate storage boundary. Product support and
+public asset presence do not by themselves prove installed runtime acceptance.
+The [distribution reference](docs/delivery/distribution-and-install-ssot.md)
+owns the precise platform and delivery model.
 
 ## Workbench
 
@@ -50,40 +71,6 @@ Docker WebUI is an independently published container product. Cloud capabilities
 appear through their actual owner projections; availability is determined by
 the selected deployment and its evidence.
 
-## Download And Install
-
-Start with the [installation guide](docs/delivery/install/README.md) for platform
-selection, trusted download, digest verification, first launch and updates.
-Current desktop assets are on the
-[Latest Release](https://github.com/gaofeng21cn/one-person-lab-app/releases/latest).
-The exact platform manifest identifies available files and their digests.
-
-For a new macOS arm64 installation, prefer the Full DMG when available on that
-release. It includes offline seed bytes; Standard is suitable for upgrades or
-well-connected installations. Full and Standard use the same Official Profile.
-Model service access still requires the selected account/provider connection.
-
-| Platform or deployment | Guide |
-| --- | --- |
-| macOS desktop | [Illustrated installation](https://gaofeng21cn.github.io/one-person-lab-app/latest/macos-app-install/macos-app-install.html) |
-| Windows x64 desktop | [Download, verification and WSL2 boundary](https://gaofeng21cn.github.io/one-person-lab-app/latest/windows-app-install/windows-app-install.html) |
-| Linux desktop / built-in browser mode | [Installation guide](docs/delivery/install/README.md) |
-| Docker on a server, NAS or isolated host | [Container installation](https://gaofeng21cn.github.io/one-person-lab-app/latest/docker-webui-install/docker-webui-install.html) |
-
-Homebrew users can install the Standard desktop carrier:
-
-```bash
-brew install --cask gaofeng21cn/one-person-lab/one-person-lab
-open -a "One Person Lab"
-```
-
-Update with the carrier that installed the App. Full seed contents are not a
-parallel update channel. Base, App and Packages keep separate lifecycle owners;
-user data and artifacts are a separate storage boundary. Product support and
-public asset presence do not by themselves prove installed runtime acceptance.
-The [distribution reference](docs/delivery/distribution-and-install-ssot.md)
-owns the precise platform and delivery model.
-
 ## Privacy And Trust
 
 Read the [privacy policy](docs/security/privacy-policy.md) and
@@ -99,14 +86,11 @@ release-integrity checks.
 This repository owns App product behavior, packaging and release qualification.
 [One Person Lab Framework](https://github.com/gaofeng21cn/one-person-lab) owns
 runtime and Package projections; domain Packages own professional decisions and
-artifacts. OPL Studio, based on the pinned DSH/Cordis Host, is the current
-macOS Stable Desktop Shell. Stable preserves the OPL App identity
-and update feed; Studio Preview keeps its own identity until a signed terminal
-handoff installs its declared Stable target. Qualification is specific to that
-source and target version. All current carrier source paths, including Docker WebUI,
-use Studio. The Docker release is qualified independently on native amd64 and arm64
-runners. Studio has no AionCore dependency (legacy AionUI is retired; historical
-source remains in Git).
+artifacts. The product remains **One Person Lab App**: Studio (built on the
+pinned DSH/Cordis Host with native Codex conversations) is the active
+implementation across Desktop and Docker WebUI, `Stable`/`Nightly` are release
+channels, and `Standard`/`Full` are installation choices. The Docker release is
+qualified independently on native amd64 and arm64 runners.
 
 The [App whitepaper](https://gaofeng21cn.github.io/one-person-lab/latest/whitepapers/opl-app-whitepaper.html)
 explains the product rationale. Maintainers start at the
@@ -114,3 +98,19 @@ explains the product rationale. Maintainers start at the
 [command reference](scripts/README.md) or [testing guide](docs/testing/README.md).
 Current source/evidence routing is in [status](docs/status.md), and authorized
 release operations are documented in the [release guide](docs/delivery/release/README.md).
+
+<details>
+<summary>Architecture history: 26.9.25 cutover and standalone Preview retirement</summary>
+
+Since `26.9.25`, macOS Stable uses the Studio application Host on DSH/Cordis,
+preserving the OPL App identity and update feed (see the
+[September architecture-transition notes](https://github.com/gaofeng21cn/one-person-lab-app/releases/tag/v26.9.25-r1)
+for the original cutover from `26.9.23`). Standalone OPL Studio Preview releases
+are retired: the final Preview feed stays open only as a migration bridge for
+existing Preview installations until a signed terminal handoff installs its
+declared Stable target (qualification is specific to that source and target
+version). New installs use the One Person Lab App release channel; current
+distribution and migration boundaries are maintained in the
+[distribution reference](docs/delivery/distribution-and-install-ssot.md).
+
+</details>
