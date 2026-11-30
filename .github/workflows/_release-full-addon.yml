@@ -993,11 +993,22 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Mint read-only Ops GitHub App token
+        id: ops_app_token
+        if: ${{ steps.identity.outputs.completed_stage != 'full_qualified' && vars.OPL_OPS_READONLY_APP_ID != '' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.OPL_OPS_READONLY_APP_ID }}
+          private-key: ${{ secrets.OPL_OPS_READONLY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+
       - name: Select available macOS release capacity
         id: macos-runner
         if: ${{ steps.identity.outputs.completed_stage != 'full_qualified' }}
         env:
-          GH_TOKEN: ${{ secrets.OPL_RUNNER_INVENTORY_TOKEN }}
+          GH_TOKEN: ${{ steps.ops_app_token.outputs.token || secrets.OPL_RUNNER_INVENTORY_TOKEN }}
           OPL_MACOS_RELEASE_RUNNER: ${{ vars.OPL_MACOS_RELEASE_RUNNER }}
         run: node --experimental-strip-types app-source/scripts/macos-release-runner.ts
 
