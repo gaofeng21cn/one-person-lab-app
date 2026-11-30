@@ -21,9 +21,11 @@ function fakeRuntimePath(): { binDir: string; env: NodeJS.ProcessEnv; cleanup: (
     const executable = path.join(binDir, name);
     fs.writeFileSync(executable, `#!/bin/sh\nprintf '%s\\n' '${version}'\n`, { mode: 0o755 });
   }
+  const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}` };
+  delete env.OPL_APP_SHELL_ROOT;
   return {
     binDir,
-    env: { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}` },
+    env,
     cleanup: () => fs.rmSync(root, { recursive: true, force: true }),
   };
 }
