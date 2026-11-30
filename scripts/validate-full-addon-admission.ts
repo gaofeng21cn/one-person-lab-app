@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { OFFICIAL_SOFTWARE_CATALOG, catalogSourceCommit, officialSoftwareCatalogIndexUrl, readOfficialSoftwareCatalog, requireCatalogSourceSeed } from './official-software-catalog.mjs';
+import { oplFamilyOwner } from './opl-family-owner.ts';
 
 import {
   inspectQualificationHarnessScope,
@@ -87,7 +88,7 @@ function readExactAppSource(
 ): string {
   const result = runner('gh', [
     'api',
-    `repos/gaofeng21cn/one-person-lab-app/contents/${filePath}?ref=${appSha}`,
+    `repos/${process.env.GITHUB_REPOSITORY || 'gaofeng21cn/one-person-lab-app'}/contents/${filePath}?ref=${appSha}`,
     '-H',
     'Accept: application/vnd.github.raw+json',
   ]);
@@ -156,7 +157,7 @@ export function resolveFullScholarSkillsRef(
   if (input.appRef) {
     const appRef = exactSha(input.appRef, 'fresh Full App ref');
     const pin = runner('gh', ['api',
-      `repos/gaofeng21cn/one-person-lab-app/contents/contracts/app-software-catalog-source.json?ref=${appRef}`,
+      `repos/${process.env.GITHUB_REPOSITORY || 'gaofeng21cn/one-person-lab-app'}/contents/contracts/app-software-catalog-source.json?ref=${appRef}`,
       '-H', 'Accept: application/vnd.github.raw+json']);
     if (pin.status === 0) source = JSON.parse(pin.stdout);
     else if (/HTTP 404\b/.test(pin.stderr)) source = null;
@@ -174,7 +175,7 @@ export function resolveFullScholarSkillsRef(
   // Only an older immutable App cohort without the catalog contract uses its original source authority.
   const frameworkRef = exactSha(input.frameworkRef ?? '', 'fresh Full Framework ref');
   const result = runner('gh', ['api',
-    `repos/gaofeng21cn/one-person-lab/contents/contracts/opl-framework/packages/mas-scholar-skills.json?ref=${frameworkRef}`,
+    `repos/${oplFamilyOwner()}/one-person-lab/contents/contracts/opl-framework/packages/mas-scholar-skills.json?ref=${frameworkRef}`,
     '-H', 'Accept: application/vnd.github.raw+json']);
   if (result.status !== 0) throw new Error(`Read frozen Framework Scholar Skills source: ${result.stderr.trim()}`);
   const owner = JSON.parse(result.stdout);
@@ -194,7 +195,7 @@ export function runFullAddonAdmissionPreflight(
   const artifactShellSha = exactSha(input.artifactShellSha, 'artifact Shell SHA');
   const verificationShellSha = exactSha(input.verificationShellSha, 'verification Shell SHA');
 
-  commitReachable(runner, 'gaofeng21cn/mas-scholar-skills', masScholarSkillsRef);
+  commitReachable(runner, `${oplFamilyOwner()}/mas-scholar-skills`, masScholarSkillsRef);
 
   if (input.freshBuild) {
     validateFreshFullSeedContract(runner, artifactAppSha);

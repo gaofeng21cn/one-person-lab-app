@@ -293,10 +293,10 @@ jobs:
             test -z "$REQUESTED_PLATFORM"
           fi
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > source-run.json
-          jq -e --arg run "$SOURCE_RUN_ID" --arg head "$SOURCE_HEAD_SHA" '
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$SOURCE_RUN_ID" --arg head "$SOURCE_HEAD_SHA" '
             (.id | tostring) == $run
-            and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-            and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+            and .repository.full_name == $repo
+            and .head_repository.full_name == $repo
             and .path == ".github/workflows/release-stable.yml"
             and .event == "workflow_dispatch"
             and .head_branch == "main"
@@ -511,10 +511,10 @@ jobs:
           test "$(jq -er .commit.sha main-branch.json)" = "$REPAIR_SOURCE_COMMIT"
 
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > source-run.json
-          jq -e --arg run "$SOURCE_RUN_ID" '
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$SOURCE_RUN_ID" '
             (.id | tostring) == $run
-            and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-            and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+            and .repository.full_name == $repo
+            and .head_repository.full_name == $repo
             and .path == ".github/workflows/release-stable.yml"
             and .event == "workflow_dispatch"
             and .head_branch == "main"
@@ -545,9 +545,9 @@ jobs:
           app="$(jq -er .sources.app.source_commit "$bundle")"
           shell="$(jq -er .sources.shell.source_commit "$bundle")"
           framework="$(jq -er .sources.framework.source_commit "$bundle")"
-          jq -e --arg tag "$tag" --arg target "$app" '
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg tag "$tag" --arg target "$app" '
             .surface_kind == "opl_app_github_release_inspection.v1"
-            and .repository == "gaofeng21cn/one-person-lab-app"
+            and .repository == $repo
             and .tag == $tag
             and .release.exists == true
             and .release.draft == false
@@ -636,6 +636,7 @@ jobs:
           persist-credentials: false
       - name: Generate exact same-cohort repaired universal installer
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           VERSION: ${{ needs.repair-admit.outputs.version }}
           APP_REF: ${{ needs.repair-admit.outputs.app_ref }}
           SHELL_REF: ${{ needs.repair-admit.outputs.shell_ref }}

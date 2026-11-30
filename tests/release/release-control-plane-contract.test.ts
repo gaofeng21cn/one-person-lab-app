@@ -364,7 +364,7 @@ test('release operations are one-shot, deadline-bound, and fail closed before pu
 test('source-validation sparse checkout includes nested active-shell files without resources', () => {
   const workflow = fs.readFileSync(path.join(appRoot, '.github/workflows/non-release-validation.yml'), 'utf8');
   const packageJson = readJson('package.json');
-  assert.match(workflow, /https:\/\/github\.com\/gaofeng21cn\/opl-studio\.git/);
+  assert.match(workflow, /https:\/\/github\.com\/\$OPL_FAMILY_OWNER\/opl-studio\.git/);
   assert.match(workflow, /sparse-checkout set --cone contracts desktop scripts\/desktop/);
   assert.match(workflow, /OPL_APP_SHELL_ROOT: \$\{\{ runner\.temp \}\}\/opl-studio/);
   assert.doesNotMatch(workflow, /https:\/\/github\.com\/gaofeng21cn\/opl-aion-shell\.git/);

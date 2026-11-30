@@ -52,6 +52,7 @@ jobs:
       - name: Decode and validate same-tag Full handoff
         id: identity
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           HANDOFF_BASE64: ${{ inputs.handoff_base64 }}
           HANDOFF_SHA256: ${{ inputs.handoff_sha256 }}
           AUTHORITY_RUN_ID: ${{ inputs.authority_run_id }}
@@ -175,7 +176,7 @@ jobs:
           binding_artifact="opl-homebrew-full-observational-binding-${GITHUB_RUN_ID}"
           candidate_artifact="opl-homebrew-full-candidate-${GITHUB_RUN_ID}"
           prior_operation_id="$(jq -er .operation_control.operation_id handoff.json)"
-          jq -n --arg source_run "$AUTHORITY_RUN_ID" --arg handoff_sha "$HANDOFF_SHA256" \
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg source_run "$AUTHORITY_RUN_ID" --arg handoff_sha "$HANDOFF_SHA256" \
             --arg follower_run "$GITHUB_RUN_ID" --arg follower_sha "$GITHUB_SHA" \
             --arg bundle "$(jq -er .build_provenance.bundle_digest handoff.json)" \
             --arg version "$version" --arg standard_tag "$standard_tag" --arg base_target "$base_target_commitish" \
@@ -186,7 +187,7 @@ jobs:
             --arg started "$operation_started_at" --arg deadline "$operation_deadline_at" --arg prior "$prior_operation_id" '
             {schema:"opl_homebrew_full_observational_binding.v2",authority_model:"workflow_cas_and_unified_attestation_observer",github_release_immutable_claim:false,release_mutation_authority_imported:false,
              source:{append_full_run_id:$source_run,handoff_sha256:$handoff_sha,prior_append_full_operation_id:$prior},
-             follower:{repository:"gaofeng21cn/one-person-lab-app",run_id:$follower_run,run_attempt:1,executor_sha:$follower_sha},
+             follower:{repository:$repo,run_id:$follower_run,run_attempt:1,executor_sha:$follower_sha},
              operation:{operation_id:$operation_id,started_at:$started,deadline_at:$deadline},
              release:{version:$version,standard_tag:$standard_tag,target_standard:{tag:$standard_tag,target_commitish:$base_target,immutable:false}},
              build_provenance:{bundle_digest:$bundle,app_sha:$app,shell_sha:$shell,framework_sha:$framework},

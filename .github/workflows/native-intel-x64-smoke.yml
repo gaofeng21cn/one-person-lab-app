@@ -35,10 +35,12 @@ jobs:
     steps:
       - name: Admit the dedicated Intel host
         shell: bash
+        env:
+          CANONICAL_APP_REPOSITORY: ${{ format('{0}/one-person-lab-app', vars.OPL_FAMILY_OWNER || 'gaofeng21cn') }}
         run: |
           set -euo pipefail
           test "$GITHUB_EVENT_NAME" = workflow_dispatch
-          test "$GITHUB_REPOSITORY" = gaofeng21cn/one-person-lab-app
+          test "$GITHUB_REPOSITORY" = "$CANONICAL_APP_REPOSITORY"
           test "$(uname -m)" = x86_64
           test "$(sysctl -n hw.memsize)" -ge 68719476736
           test "$(pmset -g batt | head -1)" = "Now drawing from 'AC Power'"
@@ -62,6 +64,8 @@ jobs:
 
       - name: Resolve active Shell paths
         id: profile
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: node --experimental-strip-types scripts/active-shell-build-profile.ts --github-output "$GITHUB_OUTPUT"
 
       - name: Setup active Shell dependencies

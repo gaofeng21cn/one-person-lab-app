@@ -25,7 +25,7 @@ on:
       image:
         description: Docker/WebUI image to validate in a clean Windows runner.
         required: false
-        default: ghcr.io/gaofeng21cn/one-person-lab-webui:latest
+        default: ''
         type: string
       artifact_name:
         description: Evidence artifact name; use the platform-specific default expected by desktop release intake.
@@ -70,13 +70,16 @@ jobs:
           node-version: '24'
       - name: Run clean Linux VM Docker/WebUI smoke gate
         shell: bash
+        env:
+          # GHCR requires lowercase owners. Both gaofeng21cn and gflab are lowercase.
+          WEBUI_IMAGE: ${{ inputs.image || format('ghcr.io/{0}/one-person-lab-webui:latest', vars.OPL_FAMILY_OWNER || github.repository_owner) }}
         run: |
           set -euo pipefail
           mkdir -p docker-webui-clean-linux-vm
           node --experimental-strip-types scripts/docker-webui-smoke-gate.ts \
             --gate clean_linux_vm \
             --artifacts docker-webui-clean-linux-vm \
-            --image "${{ inputs.image }}" \
+            --image "$WEBUI_IMAGE" \
             --port "${{ inputs.port }}" \
             --health-timeout "${{ inputs.health_timeout }}" \
             --json | tee docker-webui-clean-linux-vm-output.json
@@ -260,13 +263,16 @@ jobs:
 
       - name: Run clean Windows VM Docker/WebUI installer
         shell: pwsh
+        env:
+          # GHCR requires lowercase owners. Both gaofeng21cn and gflab are lowercase.
+          WEBUI_IMAGE: ${{ inputs.image || format('ghcr.io/{0}/one-person-lab-webui:latest', vars.OPL_FAMILY_OWNER || github.repository_owner) }}
         run: |
           $ErrorActionPreference = "Stop"
           powershell -ExecutionPolicy Bypass `
             -File scripts/install-docker-webui.ps1 `
             -Yes `
             -NoOpen `
-            -Image "${{ inputs.image }}" `
+            -Image "$env:WEBUI_IMAGE" `
             -Port ${{ inputs.port }} `
             -HealthTimeoutSeconds ${{ inputs.health_timeout }} `
             -EvidenceDir windows-clean-evidence `

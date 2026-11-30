@@ -401,6 +401,8 @@ jobs:
       - name: Resolve frozen active Shell build profile
         id: shell_profile
         shell: bash
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: node --experimental-strip-types app-source/scripts/active-shell-build-profile.ts --app-root app-source --github-output "$GITHUB_OUTPUT"
 
       - name: Checkout Shell source
@@ -413,7 +415,7 @@ jobs:
       - name: Checkout Framework source and executor
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/one-person-lab
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
           ref: ${{ inputs.framework_ref || 'main' }}
           path: framework-source
 
@@ -689,6 +691,7 @@ jobs:
         if: ${{ inputs.prior_standard_artifact_run_id == '' }}
         continue-on-error: true
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
         run: node app-executor/scripts/prepare-shared-release-note-writer.mjs
 
@@ -696,6 +699,7 @@ jobs:
         if: ${{ inputs.prior_standard_artifact_run_id == '' }}
         working-directory: app-source
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           OPL_RELEASE_NOTES_MODE: ai
@@ -791,6 +795,7 @@ jobs:
       - name: Freeze canonical Framework Bundle
         id: bundle
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
@@ -892,6 +897,8 @@ jobs:
       - name: Bind Docker WebUI to the exact frozen Stable cohort
         id: authority
         shell: bash
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: |
           set -euo pipefail
           version='${{ needs.freeze.outputs.version }}'
@@ -1101,6 +1108,8 @@ jobs:
       - name: Generate the frozen universal installer asset
         if: ${{ inputs.prior_standard_artifact_run_id == '' || steps.prior-build.outputs.stage == 'signed' }}
         shell: bash
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: |
           set -euo pipefail
           node --experimental-strip-types app-source/scripts/generate-frozen-universal-installer.ts \
@@ -1222,6 +1231,7 @@ jobs:
         if: ${{ steps.prior-build.outputs.stage == 'sealed' }}
         id: reuse
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           PRIOR_RUN_ID: ${{ inputs.prior_standard_artifact_run_id }}
           EXPECTED_VERSION: ${{ needs.freeze.outputs.version }}
@@ -1685,7 +1695,7 @@ jobs:
       - name: Checkout Framework checkpoint authority
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/one-person-lab
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
           ref: ${{ needs.freeze.outputs.framework_sha }}
           path: framework-source
 
@@ -1727,6 +1737,7 @@ jobs:
 
       - name: Bind Desktop bytes and export one portable checkpoint
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           BUNDLE_DIGEST: ${{ needs.freeze.outputs.bundle_digest }}
         shell: bash
         run: |

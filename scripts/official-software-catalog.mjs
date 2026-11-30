@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { oplFamilyOwner } from './opl-family-owner.ts';
 
 export const OFFICIAL_SOFTWARE_CATALOG = Object.freeze(JSON.parse(fs.readFileSync(
   new URL('../contracts/app-software-catalog-source.json', import.meta.url), 'utf8',
@@ -10,7 +11,7 @@ export function officialSoftwareCatalogIndexUrl(source = OFFICIAL_SOFTWARE_CATAL
   if (source.repository !== 'gaofeng21cn/opl-catalog' || !/^[a-f0-9]{40}$/.test(source.ref)) {
     throw new Error('Full source requires an exact official software catalog commit.');
   }
-  return `https://raw.githubusercontent.com/${source.repository}/${source.ref}/catalog-index.json`;
+  return `https://raw.githubusercontent.com/${oplFamilyOwner()}/opl-catalog/${source.ref}/catalog-index.json`;
 }
 
 export function readOfficialSoftwareCatalog(bytes, source = OFFICIAL_SOFTWARE_CATALOG) {

@@ -94,6 +94,7 @@ jobs:
       - name: Admit exact user-selected source refs
         id: authority
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
           CHANNEL: ${{ inputs.channel }}

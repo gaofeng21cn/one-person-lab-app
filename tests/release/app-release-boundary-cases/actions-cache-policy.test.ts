@@ -39,6 +39,7 @@ function reusableCacheAdmissionStep(): Record<string, any> {
   const step = reusableBuildSteps().find((entry) => entry.name === 'Admit Electron/Bun cache');
   assert.equal(step?.id, 'cache-admission');
   assert.equal(typeof step?.run, 'string');
+  assert.equal(step?.env?.CANONICAL_APP_REPOSITORY, "${{ format('{0}/one-person-lab-app', vars.OPL_FAMILY_OWNER || 'gaofeng21cn') }}");
   return step!;
 }
 
@@ -53,6 +54,7 @@ function admittedByReusableCacheStep(overrides: Record<string, string>): boolean
         ...process.env,
         EVENT_NAME: '',
         REPOSITORY: 'gaofeng21cn/one-person-lab-app',
+        CANONICAL_APP_REPOSITORY: 'gaofeng21cn/one-person-lab-app',
         REF: 'refs/heads/main',
         FORK: 'false',
         OPERATION: '',
@@ -151,6 +153,7 @@ test('reusable Electron/Bun cache admission executes the workflow script', () =>
   };
   const cases: Array<[string, Record<string, string>, boolean]> = [
     ['canonical main push', { EVENT_NAME: 'push' }, true],
+    ['transferred canonical main push', { EVENT_NAME: 'push', REPOSITORY: 'gflab/one-person-lab-app', CANONICAL_APP_REPOSITORY: 'gflab/one-person-lab-app' }, true],
     ['standard workflow_dispatch', standard, true],
     ['standard workflow_call', { ...standard, EVENT_NAME: 'workflow_call' }, true],
     ['standard workflow_run', { ...standard, EVENT_NAME: 'workflow_run' }, true],

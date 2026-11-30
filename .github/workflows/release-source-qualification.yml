@@ -94,6 +94,8 @@ jobs:
       - name: Resolve exact public Shell and Framework main refs
         id: cohort
         shell: bash
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: |
           set -euo pipefail
           resolve_main_wire() {
@@ -132,7 +134,7 @@ jobs:
           shell_sha='${{ inputs.shell_ref }}' 
           framework_sha='${{ inputs.framework_ref }}'
           if [ -z "$shell_sha" ]; then shell_sha="$(resolve_main_wire "$shell_repository")"; fi
-          if [ -z "$framework_sha" ]; then framework_sha="$(resolve_main_wire gaofeng21cn/one-person-lab)"; fi
+          if [ -z "$framework_sha" ]; then framework_sha="$(resolve_main_wire "$OPL_FAMILY_OWNER/one-person-lab")"; fi
           for identity in "$app_sha" "$app_tree" "$shell_sha" "$framework_sha"; do
             [[ "$identity" =~ ^[0-9a-f]{40}$ ]]
           done
@@ -196,7 +198,7 @@ jobs:
       - name: Checkout exact Framework cohort
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/one-person-lab
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
           ref: ${{ needs.resolve-cohort.outputs.framework_sha }}
           path: framework
 

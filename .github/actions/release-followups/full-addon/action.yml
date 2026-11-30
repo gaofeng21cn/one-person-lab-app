@@ -36,10 +36,10 @@ runs:
         test "$RECONCILE_CONFIRMATION" = reconcile_full_addon
 
         gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > source-run.json
-        jq -e --arg run "$SOURCE_RUN_ID" '
+        jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$SOURCE_RUN_ID" '
           (.id | tostring) == $run
-          and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-          and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+          and .repository.full_name == $repo
+          and .head_repository.full_name == $repo
           and .path == ".github/workflows/release-stable.yml"
           and .event == "workflow_dispatch"
           and .head_branch == "main"
@@ -101,6 +101,7 @@ runs:
     - name: Reconcile Full target state through the canonical controller
       id: owner
       env:
+        OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         GH_TOKEN: ${{ inputs.github_token }}
         SOURCE_RUN_ID: ${{ steps.source.outputs.source_run_id }}
         APP_REF: ${{ steps.source.outputs.app_ref }}

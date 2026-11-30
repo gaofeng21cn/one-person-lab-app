@@ -60,6 +60,7 @@ jobs:
 
       - name: Execute one expected-current Latest CAS
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |

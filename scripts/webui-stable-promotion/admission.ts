@@ -18,7 +18,7 @@ const shaPattern = /^[0-9a-f]{40}$/;
 const runPattern = /^[1-9][0-9]*$/;
 const versionPattern = /^[0-9]{2}\.[0-9]{1,2}\.[0-9]{1,2}(?:-r[1-9][0-9]*|-preview\.r[1-9][0-9]*|-nightly(?:\.r[1-9][0-9]*)?)?$/;
 const githubActorPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})?$/;
-const appRepository = 'gaofeng21cn/one-person-lab-app';
+const appRepository = process.env.GITHUB_REPOSITORY || 'gaofeng21cn/one-person-lab-app';
 
 export function record(value: unknown, label: string): JsonRecord {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {

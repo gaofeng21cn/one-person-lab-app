@@ -78,6 +78,8 @@ runs:
     - name: Resolve frozen Full Shell profile
       id: shell_profile
       shell: bash
+      env:
+        OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
       run: node --experimental-strip-types one-person-lab-app/scripts/active-shell-build-profile.ts --app-root one-person-lab-app --github-output "$GITHUB_OUTPUT"
 
     - name: Restore exact notarized Full output from the owned runner
@@ -431,7 +433,7 @@ runs:
           carrier_context: {
             publication_model: 'same_tag_mutable_standard_addon',
             target_standard_release: {
-              repository: 'gaofeng21cn/one-person-lab-app',
+              repository: process.env.GITHUB_REPOSITORY,
               release_id: Number(releaseId),
               tag: releaseTag,
               target_commitish: targetCommitish,

@@ -95,6 +95,7 @@ jobs:
       - name: Admit one bounded Manual Preview operation
         id: admission
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           BASE_VERSION: ${{ inputs.base_version }}
           SHELL_REF: ${{ inputs.shell_ref }}
@@ -220,7 +221,7 @@ jobs:
               resolver_args+=(--latest-override-requested "$LATEST_OVERRIDE_REQUESTED")
               shell_repository="$(node --experimental-strip-types scripts/active-shell-build-profile.ts | jq -er .repository)"
               require_main_reachable "$shell_repository" "$SHELL_REF" Shell
-              require_main_reachable gaofeng21cn/one-person-lab "$FRAMEWORK_REF" Framework
+              require_main_reachable "$OPL_FAMILY_OWNER/one-person-lab" "$FRAMEWORK_REF" Framework
               published_releases_json="$RUNNER_TEMP/opl-preview-published-releases-$GITHUB_RUN_ID.json"
               published_tags_txt="$RUNNER_TEMP/opl-preview-published-tags-$GITHUB_RUN_ID.txt"
               gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$published_releases_json"

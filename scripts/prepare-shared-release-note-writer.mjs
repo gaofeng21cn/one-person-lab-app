@@ -5,8 +5,9 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { oplFamilyOwner } from './opl-family-owner.ts';
 
-const repository = 'gaofeng21cn/one-person-lab'
+const repository = `${oplFamilyOwner()}/one-person-lab`
 export async function prepareSharedReleaseNoteWriter({
   request = fetch,
   ref = 'main',

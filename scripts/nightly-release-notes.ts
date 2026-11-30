@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { writeNightlyReleaseNotes } from './nightly-release-note-writer.ts';
+import { oplFamilyOwner } from './opl-family-owner.ts';
 import { readActiveShellBuildProfile } from './active-shell-build-profile.ts';
 
 import crypto from 'node:crypto';
@@ -353,7 +354,7 @@ export function buildNightlyReleaseNotes(input: {
     {
       id: 'framework',
       label: 'OPL Framework',
-      repository: 'gaofeng21cn/one-person-lab',
+      repository: `${oplFamilyOwner()}/one-person-lab`,
       root: input.frameworkRoot,
       previousRef: baseline.component_manifest.source_cohort.framework_sha,
       currentRef: exactSha(input.request.source.framework_sha, 'Current Framework SHA'),

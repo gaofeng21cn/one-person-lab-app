@@ -85,10 +85,10 @@ jobs:
           echo "stage_dir=$stage_dir" >> "$GITHUB_OUTPUT"
           cd "$stage_dir"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > source-run.json
-          jq -e --arg run "$SOURCE_RUN_ID" '
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$SOURCE_RUN_ID" '
             (.id | tostring) == $run
-            and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-            and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+            and .repository.full_name == $repo
+            and .head_repository.full_name == $repo
             and .path == ".github/workflows/release-stable.yml"
             and .event == "workflow_dispatch"
             and .head_branch == "main"
@@ -120,6 +120,7 @@ jobs:
       - name: Verify exact Standard cohort identity
         id: verify
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           OPERATION_KIND: ${{ steps.source.outputs.operation_kind }}
           SOURCE_RUN_ID: ${{ inputs.source_run_id }}
@@ -232,7 +233,7 @@ jobs:
           if [ -n "${PLATFORM_SHELL_REF:-}" ]; then
             [[ "$PLATFORM_SHELL_REF" =~ ^[0-9a-f]{40}$ ]]
             test "${{ inputs.platform_id }}" = windows-x64
-            gh api "repos/gaofeng21cn/opl-studio/compare/${PLATFORM_SHELL_REF}...main" > platform-shell-main.json
+            gh api "repos/$OPL_FAMILY_OWNER/opl-studio/compare/${PLATFORM_SHELL_REF}...main" > platform-shell-main.json
             jq -e --arg source "$PLATFORM_SHELL_REF" '
               .merge_base_commit.sha == $source and (.status == "ahead" or .status == "identical")
             ' platform-shell-main.json >/dev/null
@@ -260,13 +261,14 @@ jobs:
         id: platform-composition
         if: ${{ steps.verify.outputs.requires_platform_composition == 'true' }}
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           APP_REF: ${{ inputs.app_ref }}
           PLATFORM_SHELL_REF: ${{ inputs.platform_shell_ref }}
         shell: bash
         run: |
           set -euo pipefail
-          runs_json="$(gh api 'repos/gaofeng21cn/opl-studio/actions/workflows/release-plugin-composition-test.yml/runs?branch=main&status=success&per_page=30')"
+          runs_json="$(gh api "repos/$OPL_FAMILY_OWNER/opl-studio/actions/workflows/release-plugin-composition-test.yml/runs?branch=main&status=success&per_page=30")"
           mapfile -t comp_run_ids < <(printf '%s' "$runs_json" | jq -r --arg sha "$PLATFORM_SHELL_REF" '.workflow_runs[] | select(.head_sha == $sha and .conclusion == "success") | .id')
           test "${#comp_run_ids[@]}" -gt 0
           resolved=""
@@ -301,10 +303,10 @@ jobs:
           case "$PLATFORM_ID" in linux-x64|windows-x64) ;; *) exit 1 ;; esac
           [[ "$PRODUCER_RUN_ID" =~ ^[1-9][0-9]*$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRODUCER_RUN_ID" > producer-run.json
-          jq -e --arg source "$SOURCE_RUN_ID" '
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg source "$SOURCE_RUN_ID" '
             .status == "completed" and .run_attempt == 1 and .event == "workflow_dispatch"
-            and .head_branch == "main" and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-            and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+            and .head_branch == "main" and .repository.full_name == $repo
+            and .head_repository.full_name == $repo
             and (.path == ".github/workflows/release-stable-post-success-followups.yml"
               or ((.id | tostring) == $source and .path == ".github/workflows/release-stable.yml"))
           ' producer-run.json >/dev/null

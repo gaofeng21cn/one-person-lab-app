@@ -121,6 +121,8 @@ jobs:
 
       - name: Resolve active Shell build profile
         id: profile
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: node --experimental-strip-types scripts/active-shell-build-profile.ts --github-output "$GITHUB_OUTPUT"
 
       - name: Checkout requested active shell ref
@@ -320,7 +322,7 @@ jobs:
       - name: Checkout frozen Windows bootstrap dependency resolver
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/one-person-lab
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
           ref: ${{ inputs.framework_ref }}
           path: windows-bootstrap-framework
           persist-credentials: false
@@ -353,6 +355,7 @@ jobs:
       - name: Install tested DSH composition for the Windows guest Host
         if: ${{ inputs.stable_composition_fingerprint != '' }}
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           FINGERPRINT: ${{ inputs.stable_composition_fingerprint }}
           APP_SHA: ${{ inputs.ref }}
@@ -637,6 +640,7 @@ jobs:
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
+          CANONICAL_APP_REPOSITORY: ${{ format('{0}/one-person-lab-app', vars.OPL_FAMILY_OWNER || 'gaofeng21cn') }}
           EVENT_NAME: ${{ github.event_name }}
           REPOSITORY: ${{ github.repository }}
           REF: ${{ github.ref }}
@@ -652,7 +656,7 @@ jobs:
           set -euo pipefail
           admitted=false
           if [ "$EVENT_NAME" = pull_request ] \
-            || [ "$REPOSITORY" != gaofeng21cn/one-person-lab-app ] \
+            || [ "$REPOSITORY" != "$CANONICAL_APP_REPOSITORY" ] \
             || [ "$FORK" = true ] \
             || [ -z "$REF" ] \
             || [ "$REF" != refs/heads/main ]; then
@@ -723,6 +727,7 @@ jobs:
         if: ${{ inputs.stable_composition_fingerprint != '' }}
         shell: bash
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           FINGERPRINT: ${{ inputs.stable_composition_fingerprint }}
           APP_SHA: ${{ inputs.ref }}
@@ -753,7 +758,7 @@ jobs:
         if: ${{ inputs.dependency_manifest_artifact == '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/one-person-lab
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
           ref: ${{ inputs.framework_ref || 'main' }}
           path: dependency-framework-source
           persist-credentials: false
@@ -776,6 +781,7 @@ jobs:
       - name: Prepare standard App payload
         working-directory: ${{ github.workspace }}
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ inputs.framework_ref }}
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: ${{ inputs.operation != '' && 'true' || 'false' }}
         run: node --experimental-strip-types scripts/prepare-standard-release-payload.ts

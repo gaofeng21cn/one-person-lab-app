@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { oplFamilyOwner } from './opl-family-owner.ts';
 
 export type ActiveShellBuildProfile = {
   id: 'opl-studio';
@@ -27,7 +28,7 @@ export function readActiveShellBuildProfile(repositoryRoot = path.resolve(path.d
   if (typeof builderConfig !== 'string' || path.isAbsolute(builderConfig) || builderConfig.split(/[\\/]/).includes('..')) throw new Error('Active Shell builder configuration must be repository-relative.');
   return {
     id,
-    repository: expectedRepository,
+    repository: `${oplFamilyOwner()}/${id}`,
     root,
     packageName: 'opl-studio',
     packageManager: 'npm',

@@ -102,10 +102,10 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$INPUT_OPERATION" = verify_existing_repair ]; then
             test "$OPERATOR_CONFIRMATION" = 'VERIFY EXISTING ADDITIVE REPAIR'
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > source-run.json
-            jq -e --arg run "$SOURCE_RUN_ID" '
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$SOURCE_RUN_ID" '
               (.id | tostring) == $run
-              and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-              and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+              and .repository.full_name == $repo
+              and .head_repository.full_name == $repo
               and .path == ".github/workflows/release-stable.yml"
               and .event == "workflow_dispatch"
               and .head_branch == "main"
@@ -114,10 +114,10 @@ jobs:
               and .conclusion == "success"
             ' source-run.json >/dev/null
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FOLLOWUP_RUN_ID" > followup-run.json
-            jq -e --arg run "$FOLLOWUP_RUN_ID" --arg source "$SOURCE_RUN_ID" '
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$FOLLOWUP_RUN_ID" --arg source "$SOURCE_RUN_ID" '
               (.id | tostring) == $run
-              and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-              and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+              and .repository.full_name == $repo
+              and .head_repository.full_name == $repo
               and .path == ".github/workflows/release-stable-post-success-followups.yml"
               and .event == "workflow_dispatch"
               and .head_branch == "main"
@@ -145,10 +145,10 @@ jobs:
           test "$GITHUB_RUN_ATTEMPT" = 1
           [[ "$FOLLOWUP_RUN_ID" =~ ^[1-9][0-9]*$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FOLLOWUP_RUN_ID" > followup-run.json
-          jq -e --arg run "$FOLLOWUP_RUN_ID" '
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$FOLLOWUP_RUN_ID" '
             (.id | tostring) == $run
-            and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-            and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+            and .repository.full_name == $repo
+            and .head_repository.full_name == $repo
             and .path == ".github/workflows/release-stable-post-success-followups.yml"
             and .head_branch == "main"
             and .run_attempt == 1
@@ -182,10 +182,10 @@ jobs:
             ' followup-run.json >/dev/null
           fi
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" > source-run.json
-          jq -e --arg run "$source_run_id" '
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$source_run_id" '
             (.id | tostring) == $run
-            and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-            and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+            and .repository.full_name == $repo
+            and .head_repository.full_name == $repo
             and .path == ".github/workflows/release-stable.yml"
             and .event == "workflow_dispatch"
             and .head_branch == "main"

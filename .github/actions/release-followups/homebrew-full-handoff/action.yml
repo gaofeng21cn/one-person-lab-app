@@ -35,10 +35,10 @@ runs:
         test "$GITHUB_REF" = refs/heads/main
         test "$RECONCILE_CONFIRMATION" = reconcile_published_homebrew_full
         gh api "repos/$GITHUB_REPOSITORY/actions/runs/$AUTHORITY_RUN_ID" > authority-run.json
-        jq -e --arg run "$AUTHORITY_RUN_ID" '
+        jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$AUTHORITY_RUN_ID" '
           (.id | tostring) == $run
-          and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-          and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+          and .repository.full_name == $repo
+          and .head_repository.full_name == $repo
           and .path == ".github/workflows/release-stable.yml"
           and .event == "workflow_dispatch"
           and .head_branch == "main"
@@ -81,7 +81,7 @@ runs:
         handoff="${handoffs[0]}"
         head_sha="$(jq -er .head_sha authority-run.json)"
         head_branch="$(jq -er .head_branch authority-run.json)"
-        jq -e --arg run "$AUTHORITY_RUN_ID" --arg head "$head_sha" '
+        jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$AUTHORITY_RUN_ID" --arg head "$head_sha" '
           def opl_fromdateiso8601:
             if type == "string"
               and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$")
@@ -91,7 +91,7 @@ runs:
           .schema == "opl_homebrew_full_follower_handoff.v1"
           and .status == "ready"
           and .operation == "append_full"
-          and .authority == {repository:"gaofeng21cn/one-person-lab-app",workflow:".github/workflows/release-stable.yml",run_id:$run,run_attempt:1,executor_head_sha:$head}
+          and .authority == {repository:$repo,workflow:".github/workflows/release-stable.yml",run_id:$run,run_attempt:1,executor_head_sha:$head}
           and (.operation_control.operation_id | test("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"))
           and ((.operation_control.operation_started_at | opl_fromdateiso8601) > 0)
           and ((.operation_control.operation_deadline_at | opl_fromdateiso8601) > (.operation_control.operation_started_at | opl_fromdateiso8601))

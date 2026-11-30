@@ -111,7 +111,7 @@ assertExpectedFields(
   [
     {
       actual: labels['org.opencontainers.image.source'],
-      expected: 'https://github.com/gaofeng21cn/one-person-lab-app',
+      expected: `https://github.com/${process.env.GITHUB_REPOSITORY || 'gaofeng21cn/one-person-lab-app'}`,
     },
   ],
   'OCI source label must point at the One Person Lab App repository.',

@@ -22,7 +22,7 @@ test("Full workflow may select OPL Flow without a fixed Framework package catalo
   assert.doesNotMatch(workflow, /bundled-full-runtime-package-catalog\.json/);
   assert.match(
     workflow,
-    /name: Resolve default Full build inputs[\s\S]*name: Checkout OPL Flow[\s\S]*repository: gaofeng21cn\/opl-flow[\s\S]*ref: \$\{\{ steps\.seed-sources\.outputs\.opl-flow \}\}[\s\S]*path: opl-flow/,
+    /name: Resolve default Full build inputs[\s\S]*name: Checkout OPL Flow[\s\S]*repository: \$\{\{ vars\.OPL_FAMILY_OWNER \|\| github\.repository_owner \}\}\/opl-flow[\s\S]*ref: \$\{\{ steps\.seed-sources\.outputs\.opl-flow \}\}[\s\S]*path: opl-flow/,
   );
   assert.match(
     workflow,
@@ -89,7 +89,7 @@ test("Full workflow checks out MAS Scholar Skills and binds both runtime assembl
   assert.doesNotMatch(workflow, /bundled-full-runtime-package-catalog\.json/);
   assert.match(
     workflow,
-    /name: Checkout MAS Scholar Skills[\s\S]*repository: gaofeng21cn\/mas-scholar-skills[\s\S]*ref: \$\{\{ steps\.seed-sources\.outputs\.mas-scholar-skills \}\}[\s\S]*path: mas-scholar-skills/,
+    /name: Checkout MAS Scholar Skills[\s\S]*repository: \$\{\{ vars\.OPL_FAMILY_OWNER \|\| github\.repository_owner \}\}\/mas-scholar-skills[\s\S]*ref: \$\{\{ steps\.seed-sources\.outputs\.mas-scholar-skills \}\}[\s\S]*path: mas-scholar-skills/,
   );
   assert.equal(
     workflow.match(
@@ -145,6 +145,7 @@ test("Full workflow binds selected seeds to the frozen catalog and rejects drift
     fs.mkdirSync(contracts);
     fs.symlinkSync(path.join(appRoot, "scripts/build-full-first-install-package"), path.join(scripts, "build-full-first-install-package"), "dir");
     fs.copyFileSync(path.join(appRoot, "scripts/official-software-catalog.mjs"), path.join(scripts, "official-software-catalog.mjs"));
+    fs.copyFileSync(path.join(appRoot, "scripts/opl-family-owner.ts"), path.join(scripts, "opl-family-owner.ts"));
     const projections = [];
     for (const step of checkouts) {
       const id = step.with.ref.match(/outputs\.([^ ]+) /)[1];
@@ -166,7 +167,7 @@ test("Full workflow binds selected seeds to the frozen catalog and rejects drift
       projections.push({
         package_id: id,
         manifest: {
-          package_id: id, version: "1.0.0", source_repo: `https://github.com/${step.with.repository}.git`,
+          package_id: id, version: "1.0.0", source_repo: `https://github.com/${step.with.repository.replace("\${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}", "gaofeng21cn")}.git`,
           codex_surface: { carrier_source_commit: id === "mas" ? "b".repeat(40) : pins[id] },
           ...(id === "mas" ? { v2_release: { source_commit: pins[id] } } : {}),
         },

@@ -424,7 +424,7 @@ function assertBuildLabels(image: JsonRecord, input: JsonRecord, manifestDigest:
   const release = record(input.release, 'release');
   const cohort = record(input.cohort, 'cohort');
   const expected = new Map<string, string>([
-    ['org.opencontainers.image.source', 'https://github.com/gaofeng21cn/one-person-lab-app'],
+    ['org.opencontainers.image.source', `https://github.com/${process.env.GITHUB_REPOSITORY || 'gaofeng21cn/one-person-lab-app'}`],
     ['org.opencontainers.image.revision', String(cohort.app_sha)],
     ['org.opencontainers.image.version', String(release.version)],
     ['dev.onepersonlab.release.bundle-digest', String(release.bundle_digest)],

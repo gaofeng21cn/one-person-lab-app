@@ -151,8 +151,8 @@ jobs:
             try {
               const sourceRun = JSON.parse(sourceApi.stdout || '{}');
               sourceValid = sourceApi.status === 0
-                && sourceRun.repository?.full_name === 'gaofeng21cn/one-person-lab-app'
-                && sourceRun.head_repository?.full_name === 'gaofeng21cn/one-person-lab-app'
+                && sourceRun.repository?.full_name === process.env.GITHUB_REPOSITORY
+                && sourceRun.head_repository?.full_name === process.env.GITHUB_REPOSITORY
                 && sourceRun.path === '.github/workflows/non-release-validation.yml'
                 && sourceRun.event === 'push'
                 && sourceRun.head_branch === 'main'
@@ -221,8 +221,8 @@ jobs:
               sourceRun = null;
             }
             const sourceValid = sourceRunsApi.status === 0
-              && sourceRun?.repository?.full_name === 'gaofeng21cn/one-person-lab-app'
-              && sourceRun.head_repository?.full_name === 'gaofeng21cn/one-person-lab-app'
+              && sourceRun?.repository?.full_name === process.env.GITHUB_REPOSITORY
+              && sourceRun.head_repository?.full_name === process.env.GITHUB_REPOSITORY
               && sourceRun.path === '.github/workflows/non-release-validation.yml'
               && sourceRun.event === 'push'
               && sourceRun.head_branch === 'main'

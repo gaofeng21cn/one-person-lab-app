@@ -5,8 +5,9 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { downloadArtifact } from './download-github-artifact.mjs';
+import { oplFamilyOwner } from './opl-family-owner.ts';
 
-const repository = 'gaofeng21cn/opl-studio';
+const repository = `${oplFamilyOwner()}/opl-studio`;
 const workflow = '.github/workflows/release-plugin-composition-test.yml';
 const artifact = 'dsh-plugin-composition-build-input';
 const prefix = 'opl-desktop-stable-release:dsh-composition:';
