@@ -3,6 +3,8 @@
   "owner": "one-person-lab-app",
   "implementation_owners": {
     "client": "opl-link",
+    "android_client": "opl-link-android",
+    "standalone_host": "opl-link/host",
     "host": "opl-studio"
   },
   "transport": "authenticated_https_json_sse_or_dsh_noise_adaptive_loopback",
@@ -68,7 +70,10 @@
         "host",
         "device",
         "capabilities"
-      ]
+      ],
+      "optional_output": {
+        "harnesses": "standalone_host_descriptors_with_id_kind_name_mode_online_and_capabilities; absent_for_integrated_studio"
+      }
     },
     "POST /invoke": {
       "auth": "device_bearer",

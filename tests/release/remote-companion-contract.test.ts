@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
+  validateAndroidLocalHostContract,
   validateRemoteCompanionContract,
   validateRemoteCompanionExtensionsContract,
   validateRemoteCompanionGuiProjection,
@@ -29,6 +30,23 @@ test('native Link uses the existing Studio authority and agrees with the current
   assert.equal(value.transport.independent_cloud_service_required, true);
   assert.equal(value.transport.offline_command_queue, false);
   assert.equal(value.pairing.desktop_credential_store, 'hashed_device_tokens_and_metadata_only');
+});
+
+test('Android local workspaces and runtime qualification stay isolated from the base companion', () => {
+  const node = read('app-android-local-host');
+  assert.doesNotThrow(() => validateAndroidLocalHostContract(node));
+  for (const change of [
+    (v: Contract) => { v.distribution = 'base'; },
+    (v: Contract) => { v.workspace.root = '/sdcard'; },
+    (v: Contract) => { v.workspace.runtime_and_credentials_exposed = true; },
+    (v: Contract) => { v.local_http.listen_address = '0.0.0.0'; },
+    (v: Contract) => { v.qualification.production_activation_requires = ['verified_runtime_artifact']; },
+  ]) {
+    const changed = structuredClone(node);
+    change(changed);
+    assert.throws(() => validateAndroidLocalHostContract(changed));
+  }
+  assert.equal(policy().product_identity.local_ios_runtime, false);
 });
 
 test('optional phone capabilities cannot change the primary mission or ordinary conversation defaults', () => {

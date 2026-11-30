@@ -1,0 +1,46 @@
+{
+  "schema": "opl_android_local_host.v1",
+  "owner": "one-person-lab-app",
+  "consumer": "opl-link-android",
+  "runtime_artifact_owner": "opl-studio",
+  "platform": "android",
+  "distribution": "localHost",
+  "default_enabled": false,
+  "activation": "explicit_user_action_after_runtime_and_device_qualification",
+  "base_flavor_runtime": false,
+  "remote_companion_depends_on_local_host": false,
+  "runtime": {
+    "abi": "arm64-v8a",
+    "native_page_alignment_bytes": 16384,
+    "android_sandbox": "app_uid_and_platform_execution_policy",
+    "launcher_source": "apk_native_library_directory",
+    "payload_manifest_schema": "opl_studio_android_runtime.v1",
+    "payload_manifest_owner_ref": "https://github.com/gaofeng21cn/opl-studio/blob/main/docs/oci-distribution.md",
+    "payload_admission": "verified_manifest_from_trusted_distribution_and_matching_sha256",
+    "executor": "opl-codex-native_with_official_codex_app_server",
+    "identity": "distinct_host_device_id_and_private_codex_home",
+    "startup_failure": "keep_remote_hosts_available",
+    "upgrade": "verify_before_activation_keep_previous_verified_version",
+    "shutdown": "stop_foreground_service_and_child_processes_on_timeout"
+  },
+  "workspace": {
+    "root": "context.filesDir/workspaces",
+    "external_access": "DocumentsProvider_via_user_granted_SAF_or_explicit_system_share",
+    "document_scope": "selected_workspace_files_only",
+    "external_storage_execution": false,
+    "runtime_and_credentials_exposed": false,
+    "remove_runtime_preserves_workspaces": true
+  },
+  "local_http": {
+    "listen_address": "127.0.0.1",
+    "port": "ephemeral",
+    "authentication": "random_per_instance_secret",
+    "webview_origin": "active_authenticated_local_node_only",
+    "external_navigation": false
+  },
+  "qualification": {
+    "local": "arm64_avd",
+    "device_evidence": "beta_physical_device_readback",
+    "production_activation_requires": ["verified_runtime_artifact", "phase_0_go", "qualified_local_host_flavor"]
+  }
+}

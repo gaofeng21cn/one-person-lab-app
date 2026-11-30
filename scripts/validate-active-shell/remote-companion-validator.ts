@@ -200,25 +200,38 @@ export function validateRemoteCompanionInternetContract(internet: Record<string,
     automatic_replay_of_turn_approval_or_interrupt: false, offline_mutation_queue: false }, 'OPL Link internet recovery');
 }
 
+export function validateAndroidLocalHostContract(node: Record<string, any>): void {
+  fields(node, { schema: 'opl_android_local_host.v1', owner: 'one-person-lab-app', platform: 'android', distribution: 'localHost',
+    default_enabled: false, base_flavor_runtime: false, remote_companion_depends_on_local_host: false }, 'Android local node');
+  fields(node.runtime, { android_sandbox: 'app_uid_and_platform_execution_policy', native_page_alignment_bytes: 16384,
+    executor: 'opl-codex-native_with_official_codex_app_server', identity: 'distinct_host_device_id_and_private_codex_home' }, 'Android executor');
+  fields(node.workspace, { root: 'context.filesDir/workspaces', external_storage_execution: false,
+    runtime_and_credentials_exposed: false, remove_runtime_preserves_workspaces: true }, 'Android workspace');
+  fields(node.local_http, { listen_address: '127.0.0.1', port: 'ephemeral', authentication: 'random_per_instance_secret',
+    webview_origin: 'active_authenticated_local_node_only', external_navigation: false }, 'Android loopback');
+  requiredSet(node.qualification?.production_activation_requires, ['verified_runtime_artifact', 'phase_0_go', 'qualified_local_host_flavor'], 'Android activation');
+}
+
 export function validateRemoteCompanionContract(policy: Record<string, any>, wire = readContract('app-remote-companion-wire.json')): void {
   fields(policy, { schema: 'opl_app_remote_companion.v5', owner: 'one-person-lab-app',
-    primary_mission: 'remote_operation_of_the_existing_opl_app_from_a_phone',
+    primary_mission: 'remote_operation_of_the_selected_computer_and_harness',
     product_priority: 'remote_companion_before_optional_phone_capabilities',
+    android_local_host_contract_ref: 'contracts/app-android-local-host.json', standalone_host_owner: 'opl-link/host',
     extensions_contract_ref: extensionsRef,
     extension_policy: 'optional_explicit_request_scoped_capabilities_must_not_change_primary_companion_behavior' }, 'OPL Link product');
   requireValue(['active_implementation', 'source_validated', 'qualified'].includes(policy.state), 'OPL Link state must describe the active companion implementation');
   fields(policy.product_identity, { app_store_name: 'OPL Link', home_screen_name: 'OPL Link', client_kind: 'native_ios_ipados_client',
-    product_role: 'native_ios_companion_for_opl_app', primary_user_object: 'canonical_codex_conversation',
+    product_role: 'native_companion_for_opl_link_host_and_opl_app', primary_user_object: 'canonical_harness_conversation',
     local_ios_runtime: false, local_ios_conversation_history_authority: false,
     local_ios_provider_or_model_authority: false, local_ios_agent_package_authority: false }, 'OPL Link identity');
   fields(policy.ownership, { product_contract: 'one-person-lab-app', ios_client: 'opl-link',
-    desktop_access_and_device_authorization: 'opl-studio', conversation_history_turns_approvals_models_permissions: 'existing_opl_codex_native_and_codex_app_server',
+    desktop_access_and_device_authorization: 'opl-studio', conversation_history_turns_approvals_models_permissions: 'selected_host_and_harness',
     workspace_files: 'canonical_thread_workspace_owner', framework_packages_and_domain_tasks: 'existing_framework_and_domain_owners' }, 'OPL Link authority');
   fields(policy.desktop_connector_boundary, { implementation_owner: 'opl-studio', implementation: 'existing_dsh_application_host_http_routes',
     canonical_executor: 'existing_opl_codex_native_instance', new_codex_process_allowed: false, dsh_session_or_agent_loop_allowed: false,
     separate_framework_connector_package_required: false, settings_surface: 'settings_resources_opl_link_native_host_panel',
     generic_remote_companion_access_contribution_is_link_runtime: false }, 'OPL Link desktop boundary');
-  fields(policy.transport, { protocol, mode: transportMode, wire_contract_ref: wireRef, endpoint_owner: 'selected_opl_studio_host',
+  fields(policy.transport, { protocol, mode: transportMode, wire_contract_ref: wireRef, endpoint_owner: 'selected_link_host_or_studio',
     network_prerequisite: 'app_and_link_outbound_access_to_preconfigured_opl_link_service',
     authentication: 'revocable_companion_scoped_device_bearer', public_api_prefix: '/api/link', model_credentials_on_phone: false,
     offline_command_queue: false, independent_cloud_service_required: true, third_party_relay_required: false,
@@ -239,7 +252,7 @@ export function validateRemoteCompanionContract(policy: Record<string, any>, wir
     'no_plaintext_token_storage', 'no_offline_command_queue', 'no_automatic_unknown_mutation_replay', 'no_remote_approval_policy_escalation']) {
     requireValue(policy.security?.[key] === true, `OPL Link security.${key} must be enforced`);
   }
-  fields(policy.surface_boundary?.conversation_model, { primary_object: 'canonical_codex_conversation', canonical_identity: 'canonical_thread_id',
+  fields(policy.surface_boundary?.conversation_model, { primary_object: 'canonical_harness_conversation', canonical_identity: 'canonical_thread_id',
     project_grouping: 'readonly_canonical_workspace_projection', pinning_and_drafts: 'device_local_metadata_only' }, 'OPL Link conversation model');
   requiredSet(policy.surface_boundary?.forbidden_authorities, ['second_runtime', 'second_history_store', 'task_owner_deadline_or_workflow_control_plane',
     'provider_credentials_editor', 'package_lifecycle_manager', 'arbitrary_shell_execution_endpoint'], 'OPL Link excluded authorities');
@@ -261,6 +274,7 @@ export function validateRemoteCompanionContract(policy: Record<string, any>, wir
   fields(policy.source_refs, { wire_contract: wireRef, ios_repository: 'https://github.com/gaofeng21cn/opl-link',
     desktop_repository: 'https://github.com/gaofeng21cn/opl-studio', product_document: 'docs/product/opl-link.md',
     extensions_contract: extensionsRef }, 'OPL Link source references');
+  validateAndroidLocalHostContract(readContract('app-android-local-host.json'));
   const extensions = readContract('app-remote-companion-extensions.json');
   validateRemoteCompanionExtensionsContract(extensions);
   requireValue(status.optional_phone_capabilities_status === extensions.state,
@@ -351,7 +365,7 @@ export function validateRemoteCompanionExtensionsContract(extensions: Record<str
 
 export function validateRemoteCompanionGuiProjection(projection: Record<string, any>): void {
   fields(projection, { policy_ref: policyRef, surface_id: 'remote_companion', app_store_name: 'OPL Link', home_screen_name: 'OPL Link',
-    implementation_owner: 'opl-link', product_role: 'native_ios_companion_for_opl_app', primary_user_object: 'canonical_codex_conversation',
+    implementation_owner: 'opl-link', product_role: 'native_companion_for_opl_link_host_and_opl_app', primary_user_object: 'canonical_harness_conversation',
     default_ios_surface: 'conversation_directory', desktop_workbench_remains_canonical: true, transport_target: 'managed_dsh_noise_adaptive_with_scoped_studio_http_sse',
     internet_contract_ref: internetRef, external_network_configuration_required: false,
     wire_contract_ref: wireRef, desktop_host_owner: 'opl-studio', pairing_surface: 'settings_resources_opl_link_native_host_panel',
@@ -369,7 +383,7 @@ export function validateRemoteCompanionGuiProjection(projection: Record<string, 
 export function validateMobileCompanionTopology(mobile: Record<string, any>): void {
   fields(mobile, { initial_surface: 'native_ios_remote_companion', app_store_name: 'OPL Link', home_screen_name: 'OPL Link',
     implementation_owner: 'opl-link', source_repository: 'https://github.com/gaofeng21cn/opl-link', companion_policy_ref: policyRef,
-    wire_contract_ref: wireRef, product_role: 'native_ios_companion_for_opl_app', primary_user_object: 'canonical_codex_conversation',
+    wire_contract_ref: wireRef, product_role: 'native_companion_for_opl_link_host_and_opl_app', primary_user_object: 'canonical_harness_conversation',
     desktop_host_owner: 'opl-studio', transport_target: 'managed_dsh_noise_adaptive_with_scoped_studio_http_sse',
     internet_contract_ref: internetRef, external_network_configuration_required: false, desktop_workbench_remains_canonical: true,
     pairing_surface: 'settings_resources_opl_link_native_host_panel' }, 'Product profile mobile topology');

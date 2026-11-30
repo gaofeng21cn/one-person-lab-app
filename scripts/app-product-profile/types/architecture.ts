@@ -204,8 +204,8 @@ export type AppDeliveryTopology = {
     source_repository: 'https://github.com/gaofeng21cn/opl-link';
     companion_policy_ref: 'contracts/app-remote-companion.json';
     wire_contract_ref: 'contracts/app-remote-companion-wire.json';
-    product_role: 'native_ios_companion_for_opl_app';
-    primary_user_object: 'canonical_codex_conversation';
+    product_role: 'native_companion_for_opl_link_host_and_opl_app';
+    primary_user_object: 'canonical_harness_conversation';
     desktop_host_owner: 'opl-studio';
     transport_target: 'managed_dsh_noise_adaptive_with_scoped_studio_http_sse';
     internet_contract_ref: 'contracts/app-remote-companion-internet.json';

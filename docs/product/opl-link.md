@@ -1,11 +1,11 @@
-# OPL Link：OPL App 的 iOS 手机伴侣
+# OPL Link 通用移动伴侣
 
 Owner: `one-person-lab-app`
 Purpose: `opl_link_product_and_delivery_ssot`
 State: `active`
 Machine contracts: [`app-remote-companion.json`](../../contracts/app-remote-companion.json) · [`app-remote-companion-wire.json`](../../contracts/app-remote-companion-wire.json) · [`app-remote-companion-internet.json`](../../contracts/app-remote-companion-internet.json) · [`app-remote-companion-extensions.json`](../../contracts/app-remote-companion-extensions.json)
 
-OPL Link 让用户离开电脑后，在 iPhone 或 iPad 上找到 OPL App 的已有对话、了解执行进展、继续提问、回应审批与问题，以及预览和分享结果文件。桌面仍然持有同一个 canonical Codex thread、模型、权限、工作目录与工具。手机是原生操作和阅读界面，不运行第二个 Agent，也不建立另一份历史权威。
+OPL Link 连接独立 OPL Link Host 或 OPL App 的 Studio 宿主。用户可以按电脑和 Harness 找到原对话、查看进展、处理宿主支持的写入与文件操作。独立宿主接入 Codex、Antigravity CLI、Antigravity Desktop（只读）与 OPL DSH，每个 Harness 持有自己的历史、权限与执行环境。iOS 和 Android 的实现与发布分别验收。[多 Harness 宿主设计](opl-link-universal-host.md)
 
 ## 产品定位与用户闭环
 
@@ -85,7 +85,7 @@ flowchart LR
 | 文件内容、真实工作区及路径准入 | Workspace / Framework / 领域 owner |
 
 - **当前成熟度与待验证边界**：已完成本地 LAN/TURN/Relay 全业务路径、Studio + 原生 iOS 客户端 + iPhone Duo 适配及真机配对/续聊/预览/前后台恢复与切网闭环、单容器一体化服务端（含双账号隔离与撤销）以及同账号发现与并发多电脑连接设计/服务验证。**尚未声明完成**：公网 P2P 尚未实际选中（按字节直连比例仍待实测）、一体化容器拓扑下的公网原生 TURN 仍需重验、后台推送（APNs）超出当前范围、公开 TestFlight/App Store 分发仍须独立回读。
-- **Android 端规划**：Android 原生伴侣与可选本机 Codex 节点的路线、技术选型与阶段门禁见 [OPL Link Android 与本机 Codex 节点规划](opl-link-android-plan.md)（`planned_pre_kickoff`，当前不改变既有 iOS 机器合同与发布范围）。
+- **Android 端规划**：Android 原生伴侣与可选本机 Codex 节点的路线、技术选型与阶段门禁见 [OPL Link Android 与本机 Codex 节点规划](opl-link-android-plan.md)；Android 本机节点按[可选本机节点合同](../../contracts/app-android-local-host.json)独立验收。
 - **移动性能与通用后台宿主演进设计**：四层移动加载优化（瘦身投影、gzip 压缩、轮次分页、加密只读缓存）与独立跨 Harness 后台 `opl-link-host`（Codex / Antigravity / DSH）架构设计见 [OPL Link 四层移动加载优化与独立多 Harness 宿主演进架构](opl-link-universal-host.md)。
 
 ## 固定开源来源与许可

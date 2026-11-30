@@ -2,10 +2,10 @@
 
 Owner: `one-person-lab-app`
 Purpose: `android_product_architecture_and_delivery_plan`
-State: `planned_pre_kickoff`
+State: `implementation_in_progress`
 Related SSOT: [`opl-link.md`](opl-link.md) · [`app-remote-companion.json`](../../contracts/app-remote-companion.json) · [`app-remote-companion-wire.json`](../../contracts/app-remote-companion-wire.json) · [`app-remote-companion-internet.json`](../../contracts/app-remote-companion-internet.json) · [`app-remote-companion-extensions.json`](../../contracts/app-remote-companion-extensions.json) · [`app-shell-adapter.json`](../../contracts/app-shell-adapter.json)
 
-> 本文档是近期大重构收尾后启动的 Android 端架构与实施规划，作为后续立项、PoC 与分阶段开发的单一参考基线；当前不修改任何已激活的机器合同，也不宣称 Android 端已实现或进入发布范围。
+> Android 工程已完成五模块骨架与 JVM 协议核心。远程伴侣接入独立 OPL Link Host 与 OPL App 内置 Studio，本机节点的启用和发布单独验收。[多 Harness 宿主设计](opl-link-universal-host.md) · [Android 本机节点合同](../../contracts/app-android-local-host.json) · [Android 交付进度](https://github.com/gaofeng21cn/opl-link-android/blob/main/docs/delivery-plan.md)
 
 ---
 
@@ -17,11 +17,11 @@ Android 与 iOS 的本质差异在于系统开放度不同：iOS 无法在本地
 
 | 对比维度 | 路线 A：全功能 OPL App 安卓版（WebView 套壳 + 全量 PRoot） | 路线 B1：OPL Link 安卓版 + 纯 DSH JS Harness（照搬 `dsh-Go`） | 路线 B2（选定路线）：OPL Link 安卓原生版 + 可选「本机 OPL Studio/Codex 节点」 |
 | --- | --- | --- | --- |
-| **与 OPL 架构一致性** | 仍是 Codex 权威，但手机易变成与桌面割裂的独立孤岛 | **冲突**：引入第二套 DSH Agent Loop、会话格式与模型路由，直接违背 [`app-shell-adapter.json`](../../contracts/app-shell-adapter.json) 的排除边界 | **完全一致**：无论远端电脑还是手机本机节点，统一走 `opl-studio` + `codex app-server` + `/api/link` |
+| **与 OPL 架构一致性** | 仍是 Codex 权威，但手机易变成与桌面割裂的独立孤岛 | **冲突**：引入第二套 DSH Agent Loop、会话格式与模型路由，直接违背 [`app-shell-adapter.json`](../../contracts/app-shell-adapter.json) 的排除边界 | 远程通过 `/api/link` 路由至所属电脑与 Harness。本机节点通过 Studio 的官方 Codex 运行时执行 |
 | **包体与依赖负担** | 极重：基础包体 300–500 MB，附带 Python/Skills 后轻松超过 1 GB | 中重：约 150–250 MB（含 Ubuntu rootfs 与 Node 运行时） | **分层可控**：基础纯远程伴侣约 20–40 MB；本机引擎按需下载安装 |
 | **商店合规与分发** | 难以通过 Google Play 审核，只能侧载 APK | 无法上架 Google Play（`dsh-Go` 仅作 APK 侧载） | **双轨兼容**：Phase 1 首发走 GitHub Releases APK 灰度，但代码底座保持 `targetSdk >= 35` 与 16KB 页对齐合规结构，保留未来随时上架 Google Play/国内商店的能力；Phase 2 本机引擎增强版继续以 GitHub Releases 侧载分发 |
 | **手机 / 平板 UI 体验** | 手机小屏 WebView 体验受限（键盘遮挡、手势冲突、密集桌面控件） | 移动端交互流畅，但缺少完整桌面级面板与 OPL 插件体系 | **大小屏兼得**：手机/折叠屏原生自适应体验，平板一键可进本机完整 Studio WebUI |
-| **真机稳定性与预期** | 桌面重技能（视频渲染、Playwright、LaTeX、CUA）在手机极易 OOM/被杀 | 轻量 JS 稳定，但同一批 OPL Codex Skills 与桌面表现不一致 | **主链路零风险**：远程电脑承接重任务 100% 稳定，本机节点聚焦轻量移动 Codex |
+| **真机稳定性与预期** | 桌面重技能（视频渲染、Playwright、LaTeX、CUA）在手机极易 OOM/被杀 | 轻量 JS 稳定，但同一批 OPL Codex Skills 与桌面表现不一致 | **主链路零风险**：远程电脑承接重任务，本机节点聚焦轻量移动 Codex |
 
 ### 核心产品决定（路线 B2）
 
@@ -40,7 +40,7 @@ flowchart LR
     Android["Android 原生端 (Compose + M3 Adaptive)"]
     TabletWeb["平板可选 WebView (opl-studio dist/webui)"]
     Relay["link.medopl.com (WSS / coturn)"]
-    RemoteHost["远端 OPL Studio Host (Mac / Win / Linux / Docker)"]
+    RemoteHost["远端 OPL Link Host 或 Studio (Mac / Win / Linux / Docker)"]
     LocalHost["可选本机节点 (PRoot + ARM64 rootfs, 127.0.0.1 loopback)"]
     LocalCodex["本机 codex app-server + opl-framework core"]
 
@@ -180,12 +180,12 @@ flowchart LR
 
 ### Phase 0：ARM64 虚拟机技术验证 PoC（2–3 天，Go / No-Go 门槛）
 
-在大重构收尾后**第一时间启动**，目标是在不写完整产品 UI 的前提下在模拟器环境验证技术可行性：
+在标准系统的应用沙箱中验证本机节点可行性，Phase 1 远程伴侣可同步实施。探针包括以下项目。
 - **测试环境**：Apple Silicon Mac 上的 **ARM64 Android 15/16 AVD**（按最新款小米旗舰手机与最新款小米平板的屏幕尺寸、分辨率、DPI 与内存规格建立两套 Device Profile；不做真机测试）。
 - **验证内容**：
   1. 在 `proot` + 精简 ARM64 Debian/Ubuntu rootfs 中成功运行 `node scripts/headless/run.mjs` 启动 `opl-studio`；
   2. `opl-codex-native` 成功拉起官方 `@openai/codex`（`codex app-server`），完成至少 10 轮真实对话、HTTPS 外部请求及 `filesDir` 工作区文件读写工具调用；
-  3. 验证 `opl app state --profile fast --json` 在容器内正常返回；
+  3. 通过 Framework v2 的 `opld` socket 读取 `app.state.get`（`fast`）；
   4. 模拟锁屏/Doze 切后台 15 分钟，观测进程存活情况与恢复能力。
 - **量化门槛与结论口径**：
   - 本机引擎冷启动时间 `< 8–10 秒`；空闲常驻内存（RSS）`< 500 MB`；连续多轮对话与文件操作无 DNS `EAI_AGAIN` 或 `seccomp` 致命崩溃；常态子进程数峰值远低于 32 个上限。
@@ -195,6 +195,7 @@ flowchart LR
 
 - **交付范围**：
   - 在 `opl-link-android` 基于 Kotlin + Jetpack Compose + Material 3 Adaptive 实现手机 / 折叠屏 / 平板自适应界面；
+  - 读取 `bootstrap.harnesses` 并按在线状态、能力和对话 `readOnly` 显示操作。保留宿主与 Harness 作用域，支持分页、按需读取过程项与旧版 Studio 顶层能力；
   - 对接既有 `opl_link_studio_wire.v2` 与 `opl_link_internet.v1`（服务端零破坏性改动）：Gateway 同账号登录与多电脑并发发现、120s 手工二维码配对兜底、自动选路（`LAN/P2P → TURN → WSS Relay`）与固定公钥 `Noise_IK` 加密通道；
   - 对话历史/SSE 实时输出、过程折叠、插话（steer）与中断、完整 diff 审批、结构化问题、512 KiB 分段文件上传/下载及系统分享、本机连接诊断与增量流量统计；
   - 实现 `targetSdk >= 35` 与 16KB 页对齐合规构建，首发通过 `opl-link-android` **GitHub Releases APK 灰度分发**。
@@ -202,7 +203,7 @@ flowchart LR
 
 ### Phase 2：本机 `OPL Studio / Codex` 节点 + 平板完整 WebUI 入口（约 4–8 周）
 
-- **前置条件**：在 `one-person-lab-app` 补齐 Android 本机节点产品合同与安全边界，确认不影响现有 iOS 契约。
+- **前置条件**：以 [Android 本机节点合同](../../contracts/app-android-local-host.json)为实现基线。执行器启用还需精确运行时产物与 Phase 0 的 Go 回执。
 - **交付范围**：
   - 在 `opl-studio` 建立 Android ARM64 精简 headless 产物打包与清单校验（含精确 `@openai/codex` 版本与 SHA-256）；
   - 在 `opl-link-android` 实现 `LocalHostRuntimeAdapter`：按需下载/校验/解压/升级/卸载 rootfs 运行时、DNS 同步、Foreground Service 托管、回环端口隔离鉴权与 `DocumentsProvider` + SAF 工作区导入/导出；
