@@ -144,6 +144,7 @@ jobs:
               `repos/${process.env.GITHUB_REPOSITORY}/actions/runs/${sourceRunId}`,
             ], {
               encoding: 'utf8',
+              maxBuffer: 64 * 1024 * 1024,
               env: { ...process.env, GH_TOKEN: inventoryToken },
             });
             let sourceValid = false;
@@ -198,6 +199,7 @@ jobs:
               'repos/' + process.env.GITHUB_REPOSITORY + '/actions/workflows/non-release-validation.yml/runs?branch=main&event=push&status=success&per_page=100',
             ], {
               encoding: 'utf8',
+              maxBuffer: 64 * 1024 * 1024,
               env: { ...process.env, GH_TOKEN: inventoryToken },
             });
             let sourceRun = null;
@@ -294,6 +296,7 @@ jobs:
               'repos/' + process.env.GITHUB_REPOSITORY + '/actions/workflows/self-hosted-advisory.yml/runs?per_page=100',
             ], {
               encoding: 'utf8',
+              maxBuffer: 64 * 1024 * 1024,
               env: { ...process.env, GH_TOKEN: inventoryToken },
             });
             try {
@@ -317,6 +320,7 @@ jobs:
                   'repos/' + process.env.GITHUB_REPOSITORY + '/actions/runs/' + priorRun.id + '/jobs?per_page=100',
                 ], {
                   encoding: 'utf8',
+                  maxBuffer: 64 * 1024 * 1024,
                   env: { ...process.env, GH_TOKEN: inventoryToken },
                 });
                 if (jobsApi.status !== 0) throw new Error((jobsApi.stderr || jobsApi.stdout || 'advisory job history is unreadable').trim());
@@ -349,6 +353,7 @@ jobs:
               `repos/${process.env.GITHUB_REPOSITORY}/actions/runners?per_page=100`,
             ], {
               encoding: 'utf8',
+              maxBuffer: 64 * 1024 * 1024,
               env: { ...process.env, GH_TOKEN: inventoryToken },
             });
             if (api.status !== 0) {
