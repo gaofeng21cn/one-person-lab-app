@@ -109,7 +109,8 @@
     "debug_loopback_http": "explicit_debug_only_and_loopback_origin_and_peer; never_plain_lan_http",
     "internet_contract_ref": "contracts/app-remote-companion-internet.json",
     "default_access": "managed_opl_relay_without_external_user_configuration",
-    "automatic_transport_reconnect": true
+    "automatic_transport_reconnect": true,
+    "cloud_web_mode": "relay_only_until_browser_webrtc_is_shipped"
   },
   "pairing": {
     "role": "manual_compatibility_path",
@@ -135,7 +136,18 @@
       "project_identity_policy": "canonical_project_identity_first; explicit_temporary_or_managed_scratch_workspaces_go_to_recent_conversations; legacy_regular_workspace_fallback",
       "directory_identity": "one_row_per_canonical_thread_id_keep_freshest_owner_record; equal_titles_do_not_merge",
       "file_access": "visible_conversation_toolbar_folder_opens_canonical_workspace_files",
-      "pinning_and_drafts": "device_local_metadata_only"
+      "pinning_and_drafts": "device_local_metadata_only",
+      "harness_filter": "display_entries_all_codex_antigravity_dsh; antigravity_cli_and_desktop_share_one_AGY_entry",
+      "thread_row_metadata": "show_title_and_relative_time_only; do_not_repeat_harness_or_readonly_badge_on_each_row",
+      "temporary_grouping": "projectless_threads_are_grouped_by_canonical_harness_id_under_the_selected_harness_filter; workspace_path_never_becomes_project_identity_for_temporary_threads",
+      "archive_view": "recent_and_archived_are_separate_canonical_queries; archived_is_not_inferred_from_harness_or_workspace",
+      "dsh_archive_projection": {
+        "owner": "opl-link-host",
+        "storage": "private_0600_host_metadata_file",
+        "scope": "dsh_thread_id",
+        "authority": "display_projection_only; dsh_session_log_remains_canonical_history",
+        "behavior": "archive_and_restore_move_threads_between_recent_and_archived_views_without_mutating_dsh_session_logs"
+      }
     },
     "primary_navigation": [
       "devices",
@@ -231,12 +243,46 @@
   },
   "connection_diagnostics": {
     "source": "actual_selected_ICE_pair_or_encrypted_Relay_frames",
-    "local_observed_noise_bytes_by_path": ["lan", "p2p", "turn", "relay"],
+    "local_observed_noise_bytes_by_path": [
+      "lan",
+      "p2p",
+      "turn",
+      "relay"
+    ],
     "unattributable_migration_intervals": "reported_separately",
     "storage": "protected_local_preferences",
-    "excluded": ["business_content", "addresses", "SDP", "device_identifiers", "credentials"],
-    "controls": ["share_payload_free_statistics", "reset_without_recounting_live_connection"],
-    "cloud_billing_equivalence": false
+    "excluded": [
+      "business_content",
+      "addresses",
+      "SDP",
+      "device_identifiers",
+      "credentials"
+    ],
+    "controls": [
+      "share_payload_free_statistics",
+      "reset_without_recounting_live_connection"
+    ],
+    "cloud_billing_equivalence": false,
+    "web_cloud_observation": {
+      "supported_paths": [
+        "relay"
+      ],
+      "display_label": "中转",
+      "scope": "current_browser_tab_connection_and_link_session",
+      "counters": [
+        "current_connection_bytes",
+        "current_session_bytes",
+        "current_relay_bytes"
+      ],
+      "payload_free": true,
+      "reset": "new_connection_resets_current_connection; session counter resets on browser session sign_in_or_sign_out"
+    },
+    "native_path_labels": {
+      "lan": "局域网直连",
+      "p2p": "互联网直连",
+      "turn": "TURN 中继",
+      "relay": "兼容中转"
+    }
   },
   "delivery_governance": {
     "execution_policy": {

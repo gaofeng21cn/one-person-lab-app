@@ -77,7 +77,18 @@
     "fallback": "fresh_connection_and_noise_after_direct_failure; never_replay_unknown_business_mutations",
     "selected_path_evidence": "actual_selected_ICE_candidate_pair_or_confirmed_relay; no_raw_IP_or_SDP_in_logs",
     "native_rtc": "mature_WebRTC_DataChannel_runtime; no_custom_ICE_or_NAT_protocol",
-    "turn_advertised_only_when_configured": true
+    "turn_advertised_only_when_configured": true,
+    "cloud_web": {
+      "control": "browser_wss_relay",
+      "data": "Noise_IK_encrypted_WSS_relay",
+      "supported_paths": [
+        "relay"
+      ],
+      "display_label": "中转",
+      "p2p_or_turn": "not_advertised_or_claimed_by_current_web_client",
+      "usage_observation": "browser_local_encrypted_frame_byte_counters_for_current_connection_and_signed_in_session",
+      "billing_equivalence": false
+    }
   },
   "account_isolation": {
     "strategy": "one_unmodified_upstream_Gateway_and_Store_per_authenticated_account_scope",
@@ -113,28 +124,47 @@
       "method": "GET",
       "path": "/api/v1/link/account/hosts",
       "authentication": "gateway_account_access_token",
-      "response": ["accountScope", "items"],
-      "host_fields": ["deviceId", "name", "identityKey", "online", "lastSeenAt"]
+      "response": [
+        "accountScope",
+        "items"
+      ],
+      "host_fields": [
+        "deviceId",
+        "name",
+        "identityKey",
+        "online",
+        "lastSeenAt"
+      ]
     },
     "account_enroll": {
       "method": "POST",
       "path": "/api/v1/link/account/enroll",
       "authentication": "gateway_account_access_token",
-      "body": ["hostDeviceId", "device"],
+      "body": [
+        "hostDeviceId",
+        "device"
+      ],
       "response": "upstream_device_credentials_plus_serverUrl_accountScope_hostDeviceId"
     },
     "account_host": {
       "method": "PUT",
       "path": "/api/v1/link/account/host",
       "authentication": "scoped_host_bearer",
-      "body": { "enabled": "boolean" },
-      "response": { "enabled": "boolean" }
+      "body": {
+        "enabled": "boolean"
+      },
+      "response": {
+        "enabled": "boolean"
+      }
     },
     "account_grant": {
       "method": "GET",
       "path": "/api/v1/link/account/grants/:clientId",
       "authentication": "scoped_host_bearer_for_exact_active_host_client_grant",
-      "response": { "authorized": true, "identityKey": "registered_client_public_key" }
+      "response": {
+        "authorized": true,
+        "identityKey": "registered_client_public_key"
+      }
     },
     "account_session_sign_out": {
       "method": "DELETE",

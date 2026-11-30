@@ -60,8 +60,16 @@
   "client_routes": {
     "POST /account/claim": {
       "auth": "pinned_noise_peer_and_exact_active_account_grant",
-      "input": ["deviceName"],
-      "output": ["schema", "token", "expiresAt", "device", "host"]
+      "input": [
+        "deviceName"
+      ],
+      "output": [
+        "schema",
+        "token",
+        "expiresAt",
+        "device",
+        "host"
+      ]
     },
     "GET /bootstrap": {
       "auth": "device_bearer",
@@ -245,5 +253,11 @@
     "revokeLinkDevice": "desktop_context_only_revoke_and_disconnect_device"
   },
   "internet_contract_ref": "contracts/app-remote-companion-internet.json",
-  "advanced_direct_pairing_url": "opllink://pair?endpoint=<percent_encoded_https_base>&code=<single_use_secret>"
+  "advanced_direct_pairing_url": "opllink://pair?endpoint=<percent_encoded_https_base>&code=<single_use_secret>",
+  "diagnostics": {
+    "transport_usage": "client_local_observation; no business_payload_or_remote_billing_authority",
+    "web_cloud": "RelayTransport exposes current mode and encrypted frame byte counters to the browser UI",
+    "native_clients": "selected_ICE_pair_and_encrypted_transport_bytes remain client-local diagnostics",
+    "wire_compatibility": "no required method or route change for these diagnostics"
+  }
 }
