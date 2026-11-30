@@ -12,7 +12,7 @@ export const remoteCompanionMethods = [
   'listThreads', 'readThread', 'startTurn', 'steerTurn', 'interruptTurn',
   'listPendingServerRequests', 'respondToServerRequest', 'readCodexModels',
   'listThreadWorkspace', 'readThreadWorkspaceFile', 'readThreadWorkspaceGit',
-  'renameThread', 'setArchived',
+  'renameThread', 'setArchived', 'readThreadItem',
 ];
 
 const extensionModules = ['calendar', 'reminders', 'location', 'photos', 'music', 'health', 'alarms'];
@@ -87,6 +87,15 @@ export function validateRemoteCompanionWireContract(wire: Record<string, any>, p
     event_policy: 'reconnect_then_reread_canonical_snapshots; never_replay_mutations',
     mutation_policy: 'requestId_deduplication_and_conflict_rejection; unknown_outcome_requires_canonical_readback',
   }, 'OPL Link recovery');
+  if (wire.thread_projection !== undefined) {
+    fields(wire.thread_projection, {
+      backward_compatible_wire_schema: protocol,
+      json_compression: 'optional_gzip_via_accept_encoding_for_json_responses_never_sse_or_download',
+    }, 'OPL Link thread projection');
+    closedSet(wire.thread_projection.read_thread_optional_input, ['slim', 'tailTurns', 'beforeTurnId', 'afterTurnId', 'ifRevision'], 'OPL Link readThread optional input');
+    closedSet(wire.thread_projection.read_thread_optional_output, ['revision', 'unchanged', 'totalTurns', 'hasOlderTurns', 'oldestTurnId', 'artifactsSummary'], 'OPL Link readThread optional output');
+    closedSet(wire.thread_projection.read_thread_item_input, ['threadId', 'turnId', 'itemId'], 'OPL Link readThreadItem input');
+  }
   requiredSet(wire.security, ['bearer_scoped_to_companion_routes', 'hash_device_credentials_at_rest',
     'single_use_expiring_pair_codes', 'reject_cross_origin_redirects', 'revoke_closes_live_streams',
     'workspace_realpath_and_symlink_bounds', 'no_offline_command_queue', 'no_model_credentials_on_phone',

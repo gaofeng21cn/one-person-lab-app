@@ -282,7 +282,16 @@
     "ios_repository": "https://github.com/gaofeng21cn/opl-link",
     "desktop_repository": "https://github.com/gaofeng21cn/opl-studio",
     "product_document": "docs/product/opl-link.md",
+    "universal_host_design": "docs/product/opl-link-universal-host.md",
     "internet_contract": "contracts/app-remote-companion-internet.json",
     "extensions_contract": "contracts/app-remote-companion-extensions.json"
+  },
+  "mobile_read_through_cache": {
+    "location": "ios_caches_opl_link_thread_cache_complete_file_protection",
+    "authority": false,
+    "max_bytes": 52428800,
+    "max_threads": 100,
+    "eviction": "lru_by_mtime_and_cleared_on_disconnect_or_sign_out",
+    "sync_rule": "render_cached_tail_then_validate_against_canonical_owner_with_ifRevision"
   }
 }
