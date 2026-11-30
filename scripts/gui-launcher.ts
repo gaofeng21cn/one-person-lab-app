@@ -15,6 +15,7 @@ export type GuiLaunchMode = 'packaged' | 'dev';
 
 export type GuiLauncherArgs = {
   shell?: GuiShellId;
+  candidate: boolean;
   mode?: GuiLaunchMode;
   rebuild: boolean;
   plan: boolean;
@@ -32,13 +33,9 @@ export type RuntimeExecutableIdentity = {
 };
 
 type LaunchProfile = {
-  adapter_contract: string;
-  default_mode: GuiLaunchMode;
   supported_modes: GuiLaunchMode[];
   bundle_id: string;
-  packaged_app_path?: string;
-  bundle_relative_path?: string;
-  dev_command?: string[];
+  bundle_relative_paths: Record<string, string>;
   package_command?: string[];
 };
 
@@ -53,7 +50,6 @@ type ShellCandidateRegistry = {
 
 type ActiveShellAdapter = {
   active_shell: string;
-  shell_root: string;
 };
 
 export type GuiLaunchPlan = {
@@ -62,7 +58,6 @@ export type GuiLaunchPlan = {
   mode: GuiLaunchMode;
   shell_root: string | null;
   app_path: string | null;
-  package_app_path: string | null;
   bundle_id: string;
   bundle_identity_isolated: boolean;
   build_required: boolean;
@@ -101,6 +96,7 @@ export function parseGuiLauncherArgs(argv: string[]): GuiLauncherArgs {
     args: argv,
     options: {
       shell: { type: 'string' },
+      candidate: { type: 'boolean', default: false },
       mode: { type: 'string' },
       rebuild: { type: 'boolean', default: false },
       plan: { type: 'boolean', default: false },
@@ -113,8 +109,15 @@ export function parseGuiLauncherArgs(argv: string[]): GuiLauncherArgs {
 
   if (values.shell !== undefined) assertGuiShell(values.shell);
   if (values.mode !== undefined) assertLaunchMode(values.mode);
+  if (!values.candidate && (values.rebuild || values.workspace !== undefined || values['allow-actions'])) {
+    throw new Error('--rebuild, --workspace and --allow-actions require --candidate');
+  }
+  if (values.candidate && values.mode === 'dev') {
+    throw new Error('--candidate requires packaged mode');
+  }
   return {
     shell: values.shell,
+    candidate: values.candidate,
     mode: values.mode,
     rebuild: values.rebuild,
     plan: values.plan,
@@ -218,7 +221,9 @@ export function buildNativeCandidateOpenArgs(options: {
   ];
 }
 
-function resolveShellRoot(appRoot: string, shell: GuiShellId): string | null {
+function resolveShellRoot(appRoot: string, shell: GuiShellId, env: NodeJS.ProcessEnv): string | null {
+  const override = env.OPL_APP_SHELL_ROOT?.trim();
+  if (override) return path.resolve(override);
   const localRoot = path.join(appRoot, 'shells', shell);
   const siblingRoot = path.resolve(appRoot, '..', 'opl-studio');
   for (const candidate of [localRoot, siblingRoot]) {
@@ -230,7 +235,7 @@ function resolveShellRoot(appRoot: string, shell: GuiShellId): string | null {
 function validateLauncherContracts(
   registry: ShellCandidateRegistry,
   activeAdapter: ActiveShellAdapter,
-): Record<GuiShellId, LaunchProfile> {
+): LaunchProfile {
   if (registry.interactive_launcher_policy.selectable_shells.join(',') !== supportedShells.join(',')) {
     throw new Error('Launcher contract selectable_shells must contain only opl-studio');
   }
@@ -243,7 +248,7 @@ function validateLauncherContracts(
   assertGuiShell(activeAdapter.active_shell);
   const profile = registry.interactive_launcher_policy.launch_profiles['opl-studio'];
   if (!profile) throw new Error('Launcher contract is missing the opl-studio launch profile');
-  return { 'opl-studio': profile };
+  return profile;
 }
 
 function resolveWorkspace(workspace: string | undefined): string {
@@ -258,102 +263,71 @@ export function createGuiLaunchPlan(options: {
   args: GuiLauncherArgs;
   appRoot?: string;
   env?: NodeJS.ProcessEnv;
+  installedAppPath?: string;
+  arch?: NodeJS.Architecture;
 }): GuiLaunchPlan {
   const appRoot = path.resolve(options.appRoot ?? defaultAppRoot);
   const env = options.env ?? process.env;
+  const args = options.args;
   const activeAdapter = readJson<ShellCandidateRegistry & ActiveShellAdapter>(
     path.join(appRoot, 'contracts/app-shell-adapter.json'),
   );
-  const profiles = validateLauncherContracts(activeAdapter, activeAdapter);
-  const shell = options.args.shell ?? activeAdapter.active_shell;
+  const candidateProfile = validateLauncherContracts(activeAdapter, activeAdapter);
+  const shell = args.shell ?? activeAdapter.active_shell;
   assertGuiShell(shell);
-  const activeStudioDefault = !options.args.shell && activeAdapter.active_shell === 'opl-studio';
-  const profile: LaunchProfile = activeStudioDefault
-    ? {
-      adapter_contract: 'contracts/app-shell-adapter.json',
-      default_mode: 'packaged',
-      supported_modes: ['packaged', 'dev'],
-      bundle_id: 'cn.onepersonlab.opl',
-      packaged_app_path: '/Applications/One Person Lab.app',
-      dev_command: ['npm', 'run', 'dev:desktop'],
-    }
-    : profiles[shell];
-  const mode = options.args.mode ?? profile.default_mode;
-  if (!profile.supported_modes.includes(mode)) {
-    throw new Error(`GUI shell ${shell} does not support ${mode} mode`);
-  }
-
+  const mode = args.mode ?? 'packaged';
+  const shellRoot = resolveShellRoot(appRoot, shell, env);
   const runtimeIdentity = resolveGuiRuntimeIdentity({ env });
-  const shellRoot = resolveShellRoot(appRoot, shell);
-  let appPath: string | null = null;
-  let packageAppPath: string | null = null;
-  let executable: string;
-  let commandArgs: string[];
-  let commandCwd = appRoot;
-  let packageCommand: GuiLaunchPlan['package_command'] = null;
-  let workspace: string | null = null;
-  let buildRequired = false;
-
-  if (mode === 'dev') {
-    if (!shellRoot || !profile.dev_command) {
-      throw new Error(`Missing ${shell} checkout required for dev launch`);
-    }
-    [executable, ...commandArgs] = profile.dev_command;
-    commandCwd = shellRoot;
-  } else if (activeStudioDefault) {
-    appPath = profile.packaged_app_path ?? null;
-    if (!appPath || !fs.existsSync(appPath)) {
-      throw new Error(`Installed mainline GUI is missing at ${appPath ?? 'an unspecified path'}`);
-    }
-    executable = '/usr/bin/open';
-    commandArgs = [appPath];
-  } else {
-    if (!profile.packaged_app_path || !profile.bundle_relative_path || !profile.package_command) {
-      throw new Error('Native launch profile must declare installed path, package output, and package command');
-    }
-    appPath = profile.packaged_app_path;
-    buildRequired = options.args.rebuild || !fs.existsSync(appPath);
-    if (buildRequired && !shellRoot) {
-      throw new Error('Missing opl-studio checkout required to build the installed Native app');
-    }
-    if (shellRoot) {
-      packageAppPath = path.join(shellRoot, profile.bundle_relative_path);
-      const [packageExecutable, ...packageArgs] = profile.package_command;
-      packageCommand = { executable: packageExecutable, args: packageArgs, cwd: shellRoot };
-    }
-    workspace = resolveWorkspace(options.args.workspace);
-    executable = '/usr/bin/open';
-    commandArgs = buildNativeCandidateOpenArgs({
-      appPath,
-      runtimeIdentity,
-      workspace,
-      allowActions: options.args.allowActions,
-      env,
-    });
-    commandCwd = shellRoot ?? appRoot;
-  }
-
-  return {
+  const plan: GuiLaunchPlan = {
     status: 'gui_launch_planned',
     shell,
     mode,
     shell_root: shellRoot,
-    app_path: appPath,
-    package_app_path: packageAppPath,
-    bundle_id: profile.bundle_id,
-    bundle_identity_isolated: shell === 'opl-studio' && !activeStudioDefault,
-    build_required: buildRequired,
-    rebuild_requested: options.args.rebuild,
-    workspace,
-    candidate_actions: shell === 'opl-studio' && !activeStudioDefault
-      ? (options.args.allowActions ? 'explicitly_allowed' : 'dry_run_only')
-      : 'not_applicable',
+    app_path: null,
+    bundle_id: 'cn.onepersonlab.opl',
+    bundle_identity_isolated: false,
+    build_required: false,
+    rebuild_requested: args.rebuild,
+    workspace: null,
+    candidate_actions: 'not_applicable',
     runtime_identity: runtimeIdentity,
-    package_command: packageCommand,
-    command: { executable, args: commandArgs, cwd: commandCwd },
+    package_command: null,
+    command: { executable: '/usr/bin/open', args: [], cwd: appRoot },
     release_adoption_changed: false,
     updater_channel_changed: false,
   };
+
+  if (args.candidate) {
+    if (!shellRoot) throw new Error(`Missing ${shell} checkout for local candidate testing`);
+    const relativePath = candidateProfile.bundle_relative_paths[options.arch ?? process.arch];
+    if (!relativePath || !candidateProfile.package_command || !candidateProfile.supported_modes.includes(mode)) {
+      throw new Error('The local candidate requires a supported macOS package profile');
+    }
+    const appPath = path.join(shellRoot, relativePath);
+    const workspace = resolveWorkspace(args.workspace);
+    const [executable, ...packageArgs] = candidateProfile.package_command;
+    const openArgs = buildNativeCandidateOpenArgs({ appPath, runtimeIdentity, workspace, allowActions: args.allowActions, env });
+    return {
+      ...plan,
+      app_path: appPath,
+      bundle_id: candidateProfile.bundle_id,
+      bundle_identity_isolated: true,
+      build_required: args.rebuild || !fs.existsSync(appPath),
+      workspace,
+      candidate_actions: args.allowActions ? 'explicitly_allowed' : 'dry_run_only',
+      package_command: { executable, args: packageArgs, cwd: shellRoot },
+      command: { executable: '/usr/bin/open', args: openArgs, cwd: shellRoot },
+    };
+  }
+
+  if (mode === 'dev') {
+    if (!shellRoot) throw new Error(`Missing ${shell} checkout for dev launch`);
+    return { ...plan, command: { executable: 'npm', args: ['run', 'dev:desktop'], cwd: shellRoot } };
+  }
+
+  const appPath = options.installedAppPath ?? '/Applications/One Person Lab.app';
+  if (!fs.existsSync(appPath)) throw new Error(`One Person Lab is not installed at ${appPath}`);
+  return { ...plan, app_path: appPath, command: { ...plan.command, args: [appPath] } };
 }
 
 function runChecked(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, label: string): void {
@@ -361,7 +335,7 @@ function runChecked(command: string, args: string[], cwd: string, env: NodeJS.Pr
   if (result.status !== 0) throw new Error(`${label} failed with exit code ${result.status ?? 'unknown'}`);
 }
 
-export function readAppBundleIdentifier(appPath: string): string {
+function readAppBundleIdentifier(appPath: string): string {
   const plistPath = path.join(appPath, 'Contents', 'Info.plist');
   if (!fs.existsSync(plistPath)) throw new Error(`App bundle is missing Info.plist: ${appPath}`);
   const result = spawnSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', plistPath], {
@@ -377,91 +351,22 @@ export function readAppBundleIdentifier(appPath: string): string {
   return bundleId;
 }
 
-export type AppBundleOperations = {
-  readIdentifier: (appPath: string) => string;
-  copy: (sourceAppPath: string, stagedAppPath: string, installDir: string, env: NodeJS.ProcessEnv) => void;
-};
-
-const macOsAppBundleOperations: AppBundleOperations = {
-  readIdentifier: readAppBundleIdentifier,
-  copy: (sourceAppPath, stagedAppPath, installDir, env) => {
-    runChecked('/usr/bin/ditto', [sourceAppPath, stagedAppPath], installDir, env, 'Native app staging');
-  },
-};
-
-function assertAppBundleIdentity(
-  appPath: string,
-  expectedBundleId: string,
-  appBundleOperations: AppBundleOperations = macOsAppBundleOperations,
-): void {
-  const actualBundleId = appBundleOperations.readIdentifier(appPath);
-  if (actualBundleId !== expectedBundleId) {
-    throw new Error(`Refusing app bundle ${appPath}: expected ${expectedBundleId}, found ${actualBundleId}`);
-  }
-}
-
-export function installAppBundleAtomically(options: {
-  sourceAppPath: string;
-  installedAppPath: string;
-  expectedBundleId: string;
-  env?: NodeJS.ProcessEnv;
-  appBundleOperations?: AppBundleOperations;
-}): void {
-  const sourceAppPath = path.resolve(options.sourceAppPath);
-  const installedAppPath = path.resolve(options.installedAppPath);
-  const appBundleOperations = options.appBundleOperations ?? macOsAppBundleOperations;
-  if (sourceAppPath === installedAppPath) throw new Error('Package source and installed app paths must differ');
-  if (!fs.existsSync(sourceAppPath)) throw new Error(`Packaged Native app is missing at ${sourceAppPath}`);
-  assertAppBundleIdentity(sourceAppPath, options.expectedBundleId, appBundleOperations);
-  if (fs.existsSync(installedAppPath)) {
-    assertAppBundleIdentity(installedAppPath, options.expectedBundleId, appBundleOperations);
-  }
-
-  const installDir = path.dirname(installedAppPath);
-  fs.mkdirSync(installDir, { recursive: true });
-  const nonce = `${process.pid}-${Date.now()}`;
-  const stagedPath = path.join(installDir, `.${path.basename(installedAppPath)}.install-${nonce}`);
-  const backupPath = path.join(installDir, `.${path.basename(installedAppPath)}.backup-${nonce}`);
-  fs.rmSync(stagedPath, { recursive: true, force: true });
-  fs.rmSync(backupPath, { recursive: true, force: true });
-
-  appBundleOperations.copy(sourceAppPath, stagedPath, installDir, options.env ?? process.env);
-  assertAppBundleIdentity(stagedPath, options.expectedBundleId, appBundleOperations);
-  const hadExistingApp = fs.existsSync(installedAppPath);
-  try {
-    if (hadExistingApp) fs.renameSync(installedAppPath, backupPath);
-    fs.renameSync(stagedPath, installedAppPath);
-  } catch (error) {
-    fs.rmSync(stagedPath, { recursive: true, force: true });
-    if (hadExistingApp && fs.existsSync(backupPath) && !fs.existsSync(installedAppPath)) {
-      fs.renameSync(backupPath, installedAppPath);
-    }
-    throw error;
-  }
-  fs.rmSync(backupPath, { recursive: true, force: true });
-  assertAppBundleIdentity(installedAppPath, options.expectedBundleId, appBundleOperations);
-}
-
-export function executeGuiLaunchPlan(plan: GuiLaunchPlan, env: NodeJS.ProcessEnv = process.env): void {
+export function executeGuiLaunchPlan(plan: GuiLaunchPlan, env: NodeJS.ProcessEnv = process.env, appRoot = defaultAppRoot): void {
   if (plan.build_required) {
-    if (!plan.package_command || !plan.package_app_path || !plan.app_path) {
-      throw new Error(`No package/install plan is declared for ${plan.shell}`);
+    if (!plan.package_command) {
+      throw new Error(`No candidate package command is declared for ${plan.shell}`);
     }
     runChecked(
       plan.package_command.executable,
       plan.package_command.args,
       plan.package_command.cwd,
-      env,
+      { ...env, OPL_APP_REPO_ROOT: path.resolve(appRoot) },
       `${plan.shell} package`,
     );
-    installAppBundleAtomically({
-      sourceAppPath: plan.package_app_path,
-      installedAppPath: plan.app_path,
-      expectedBundleId: plan.bundle_id,
-      env,
-    });
   }
-  if (plan.app_path) assertAppBundleIdentity(plan.app_path, plan.bundle_id);
+  if (plan.app_path && readAppBundleIdentifier(plan.app_path) !== plan.bundle_id) {
+    throw new Error(`Unexpected bundle identifier at ${plan.app_path}; expected ${plan.bundle_id}`);
+  }
   runChecked(plan.command.executable, plan.command.args, plan.command.cwd, env, `${plan.shell} launch`);
 }
 
@@ -471,7 +376,7 @@ export function runGuiLauncher(argv: string[], options: {
 } = {}): GuiLauncherResult {
   const args = parseGuiLauncherArgs(argv);
   const plan = createGuiLaunchPlan({ args, appRoot: options.appRoot, env: options.env });
-  if (!args.plan) executeGuiLaunchPlan(plan, options.env);
+  if (!args.plan) executeGuiLaunchPlan(plan, options.env, options.appRoot);
   return { ...plan, status: args.plan ? 'gui_launch_planned' : 'gui_launched' };
 }
 

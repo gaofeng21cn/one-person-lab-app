@@ -647,21 +647,22 @@
   },
   "interactive_launcher_policy": {
     "state": "active_local_launcher_policy",
-    "topology": "single_control_plane_multiple_independent_gui_clients",
+    "topology": "one_app_with_explicit_local_candidate_testing",
     "selectable_shells": [
       "opl-studio"
     ],
     "selection_scope": "per_local_launch_only",
     "default_target_source": "contracts/app-shell-adapter.json#active_shell",
-    "target_interface": "app_root_gui_launcher_with_shell_and_mode",
-    "target_command": "npm run gui -- --shell <shell_id> [--mode dev|packaged]",
+    "target_interface": "app_root_gui_launcher",
+    "target_command": "npm run gui -- [--mode dev|packaged]",
+    "candidate_command": "npm run gui -- --candidate",
     "release_adoption_contract": "contracts/app-shell-adapter.json",
     "selection_mutates_release_adoption": false,
     "candidate_launch_implies_adoption": false,
     "selection_changes_updater_channel": false,
     "side_by_side_bundle_identity_required": true,
     "simultaneous_same_workspace_write_safety_claimed": false,
-    "concurrent_mainline_policy": "side_by_side_bundle_launch_allowed_candidate_actions_dry_run_by_default",
+    "candidate_location": "shell_build_output",
     "candidate_default_mutation_policy": "dry_run_only_unless_explicit_allow_actions",
     "missing_target_policy": "fail_closed_with_actionable_blocker",
     "implementation_status": "implemented",
@@ -673,8 +674,10 @@
           "packaged"
         ],
         "bundle_id": "cn.onepersonlab.opl.studio.preview",
-        "packaged_app_path": "/Applications/One Person Lab Preview.app",
-        "bundle_relative_path": "out/mac-arm64/One Person Lab Preview.app",
+        "bundle_relative_paths": {
+          "arm64": "out/mac-arm64/One Person Lab Preview.app",
+          "x64": "out/mac/One Person Lab Preview.app"
+        },
         "launcher_env_abi": [
           "OPL_CODEX_BIN",
           "OPL_APP_OPL_BIN",

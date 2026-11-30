@@ -86,10 +86,10 @@ release-integrity checks.
 This repository owns App product behavior, packaging and release qualification.
 [One Person Lab Framework](https://github.com/gaofeng21cn/one-person-lab) owns
 runtime and Package projections; domain Packages own professional decisions and
-artifacts. The product remains **One Person Lab App**: Studio (built on the
-pinned DSH/Cordis Host with native Codex conversations) is the active
-implementation across Desktop and Docker WebUI, `Stable`/`Nightly` are release
-channels, and `Standard`/`Full` are installation choices. The Docker release is
+artifacts. **One Person Lab App** uses the same DSH/Cordis implementation
+with native Codex conversations across Desktop and Docker WebUI.
+`Stable` and `Nightly` are desktop release channels. `Standard` and `Full`
+are installation choices. The Docker release is
 qualified independently on native amd64 and arm64 runners.
 
 The [App whitepaper](https://gaofeng21cn.github.io/one-person-lab/latest/whitepapers/opl-app-whitepaper.html)
@@ -98,19 +98,3 @@ explains the product rationale. Maintainers start at the
 [command reference](scripts/README.md) or [testing guide](docs/testing/README.md).
 Current source/evidence routing is in [status](docs/status.md), and authorized
 release operations are documented in the [release guide](docs/delivery/release/README.md).
-
-<details>
-<summary>Architecture history: 26.9.25 cutover and standalone Preview retirement</summary>
-
-Since `26.9.25`, macOS Stable uses the Studio application Host on DSH/Cordis,
-preserving the OPL App identity and update feed (see the
-[September architecture-transition notes](https://github.com/gaofeng21cn/one-person-lab-app/releases/tag/v26.9.25-r1)
-for the original cutover from `26.9.23`). Standalone OPL Studio Preview releases
-are retired: the final Preview feed stays open only as a migration bridge for
-existing Preview installations until a signed terminal handoff installs its
-declared Stable target (qualification is specific to that source and target
-version). New installs use the One Person Lab App release channel; current
-distribution and migration boundaries are maintained in the
-[distribution reference](docs/delivery/distribution-and-install-ssot.md).
-
-</details>

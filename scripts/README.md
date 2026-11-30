@@ -15,7 +15,8 @@ additional operator protocols. Full flags are defined by each script's parser.
 | --- | --- |
 | Materialize selected active Shell | `npm run ensure:shell` |
 | Install active Shell dependencies | `npm run install:shell` |
-| Select/launch local GUI | `npm run gui` |
+| Open the installed One Person Lab App | `npm run gui` |
+| Run the local desktop candidate | `npm run gui -- --candidate` |
 | Active Shell desktop or WebUI | `npm start`, `npm run webui` |
 | Prepare App payload and compile | `npm run package` |
 | Build selected OS carrier | `npm run build-mac:arm64`, `npm run build-win`, `npm run build-deb` |
@@ -25,8 +26,8 @@ additional operator protocols. Full flags are defined by each script's parser.
 | Refresh bundled model membership without changing the Auto default | `npm run codex:model-policy:sync:bundled` (optional `-- --codex /absolute/path/to/codex`) |
 | Explicit Studio candidate package | `npm run package:candidate:studio` |
 
-Shell selection comes from `contracts/app-shell-adapter.json`; explicit candidate
-selection does not change the release role. See [architecture](../docs/architecture.md).
+The App adapter selects the DSH implementation. For local development and
+candidate options, see the [GUI launcher guide](../docs/product/gui/gui-shell-candidates.md).
 The [testing guide](../docs/testing/README.md) owns check selection and evidence scope.
 
 ## Delivery

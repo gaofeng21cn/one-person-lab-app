@@ -338,13 +338,14 @@ export type ShellCandidateRegistry = {
     default_target_source: string;
     target_interface: string;
     target_command: string;
+    candidate_command: string;
     release_adoption_contract: string;
     selection_mutates_release_adoption: boolean;
     candidate_launch_implies_adoption: boolean;
     selection_changes_updater_channel: boolean;
     side_by_side_bundle_identity_required: boolean;
     simultaneous_same_workspace_write_safety_claimed: boolean;
-    concurrent_mainline_policy: string;
+    candidate_location: string;
     candidate_default_mutation_policy: string;
     missing_target_policy: string;
     implementation_status: string;
@@ -353,8 +354,7 @@ export type ShellCandidateRegistry = {
       default_mode: string;
       supported_modes: string[];
       bundle_id: string;
-      packaged_app_path?: string;
-      bundle_relative_path?: string;
+      bundle_relative_paths?: Record<string, string>;
       launcher_env_abi?: string[];
       dev_command?: string[];
       package_command?: string[];

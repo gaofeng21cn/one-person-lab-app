@@ -25,8 +25,9 @@ authority。正式像素回归仍使用 OPL App 自有、经人工批准的 16-s
 
 OPL App 在基准上保留以下产品例外：
 
-- App icon、窗口/metadata identity 和发布资产继续使用 One Person Lab App；普通导航栏与
-  移动端标题栏只显示文字 `One Person Lab`，不搭配 logo，也不要求深浅主题变体资产。
+- Stable 和 Nightly 桌面安装包共用 One Person Lab 的无角标图标。Studio 的原图、
+  打包资源及 macOS 透明安全边距见 [桌面图标契约](../../../contracts/app-gui-product-contract.json#theme_and_branding)。
+  普通导航栏与移动端标题栏显示文字 `One Person Lab`。
 - 普通工作入口使用 owner-localized purpose language。可见性和排序读取动态 Package projection
   与用户偏好，本文不维护固定 Agent 名单或默认顺序。
 - Executor、模型策略和当前默认值由 `contracts/app-product-profile.json` 决定；本文

@@ -75,7 +75,7 @@ Runtime 展示 owner 提供的业务进度与执行状态，Settings 负责软�
 [One Person Lab Framework](https://github.com/gaofeng21cn/one-person-lab)
 负责运行与 Package 投影，领域 Packages 负责专业判断和交付物。产品仍是
 **One Person Lab App**：基于固定 DSH/Cordis Host、原生接入 Codex 会话的 Studio
-是 Desktop 与 Docker WebUI 的统一当前实现，Stable/Nightly 是发布渠道，
+为 Desktop 和 Docker WebUI 提供同一套实现。Stable/Nightly 是桌面发布渠道，
 Standard/Full 是安装包选择。Docker 在原生 amd64、arm64 runner 上独立验收发布。
 
 [App 白皮书](https://gaofeng21cn.github.io/one-person-lab/latest/whitepapers/opl-app-whitepaper.html)
@@ -83,16 +83,3 @@ Standard/Full 是安装包选择。Docker 在原生 amd64、arm64 runner 上独�
 [命令参考](scripts/README.md)或[测试指南](docs/testing/README.md)。当前源码与证据
 入口见[状态页](docs/status.md)，已授权发布操作见
 [发布指南](docs/delivery/release/README.md)。
-
-<details>
-<summary>历史演进：26.9.25 架构切换与独立 Preview 退役说明</summary>
-
-从 `26.9.25` 起，macOS Stable 使用基于 DSH/Cordis 的 Studio 应用 Host，并沿用既有
-OPL App 身份和更新源（从 `26.9.23` 切换的变化见
-[9 月架构切换说明](https://github.com/gaofeng21cn/one-person-lab-app/releases/tag/v26.9.25-r1)）。
-OPL Studio 独立 Preview 桌面版已退休，最终更新源仅作为既有安装的迁移桥，在签名过渡版
-安装其声明的 Stable 目标前保持独立身份（迁移验收绑定具体来源和目标版本）。新安装统一
-使用 One Person Lab App 发布入口；当前分发与迁移边界统一维护在
-[分发与安装参考](docs/delivery/distribution-and-install-ssot.md)。
-
-</details>

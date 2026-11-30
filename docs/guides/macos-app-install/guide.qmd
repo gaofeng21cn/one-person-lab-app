@@ -138,9 +138,9 @@ OPL Gateway 的服务主机是 `gateway.medopl.com`。新配置由 App 按服务
 - 本机能力与维护：打开“设置 → 运行与维护”。
 - 更新和安装教程：打开“设置 → 关于”。
 
-旧正式版和 Studio Preview 的升级沿各自更新入口进入同一个正式 App。Full 是预置运行资源的首次安装包，后续 App 更新走 Standard 路径。升级保留已有 OPL Gateway 登录状态和本机 Codex 数据。
+打开 One Person Lab App 的「软件中心 → 更新」，检查并安装 App 更新。Full 预置运行资源，后续升级沿用同一个 App 更新入口。升级保留已有 OPL Gateway 登录状态和本机 Codex 数据。
 
-OPL App 与本机 Codex App 使用同一 Codex 数据目录时，直接读取同一批原生会话。界面切换不需要复制对话，不应导入独立 AionUI/Gemini 的历史。旧 OPL 的置顶、排序等界面信息只关联已确认的原生线程。
+OPL App 与本机 Codex App 使用同一 Codex 数据目录时，直接读取同一批原生会话。旧 OPL 的置顶、排序等界面信息只关联已确认的原生线程。
 
 ```{=latex}
 \clearpage

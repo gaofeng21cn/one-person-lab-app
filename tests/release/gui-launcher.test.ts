@@ -4,10 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  type AppBundleOperations,
   buildNativeCandidateOpenArgs,
   createGuiLaunchPlan,
-  installAppBundleAtomically,
   parseGuiLauncherArgs,
   resolveGuiRuntimeIdentity,
 } from "../../scripts/gui-launcher.ts";
@@ -46,32 +44,12 @@ function fakeAppRoot(): { appRoot: string; cleanup: () => void } {
   };
 }
 
-function fakeAppBundle(parent: string, name: string, bundleId: string, marker: string): string {
-  const appPath = path.join(parent, `${name}.app`);
-  const contents = path.join(appPath, "Contents");
-  fs.mkdirSync(contents, { recursive: true });
-  fs.writeFileSync(
-    path.join(contents, "Info.plist"),
-    `<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>${bundleId}</string>
-</dict></plist>\n`,
-  );
-  fs.writeFileSync(path.join(contents, "cohort.txt"), `${marker}\n`);
-  fs.writeFileSync(path.join(contents, "bundle-id.txt"), `${bundleId}\n`);
-  return appPath;
-}
-
-const fakeAppBundleOperations: AppBundleOperations = {
-  readIdentifier: (appPath) => fs.readFileSync(path.join(appPath, "Contents", "bundle-id.txt"), "utf8").trim(),
-  copy: (sourceAppPath, stagedAppPath) => fs.cpSync(sourceAppPath, stagedAppPath, { recursive: true }),
-};
-
 test("GUI launcher parses the explicit candidate safety controls", () => {
   assert.deepEqual(
     parseGuiLauncherArgs([
       "--shell",
       "opl-studio",
+      "--candidate",
       "--mode",
       "packaged",
       "--rebuild",
@@ -82,6 +60,7 @@ test("GUI launcher parses the explicit candidate safety controls", () => {
     ]),
     {
       shell: "opl-studio",
+      candidate: true,
       mode: "packaged",
       rebuild: true,
       plan: true,
@@ -90,6 +69,8 @@ test("GUI launcher parses the explicit candidate safety controls", () => {
     },
   );
   assert.throws(() => parseGuiLauncherArgs(["--shell", "removed-shell"]), /Unsupported GUI shell/);
+  assert.throws(() => parseGuiLauncherArgs(["--shell", "opl-studio", "--rebuild"]), /require --candidate/);
+  assert.throws(() => parseGuiLauncherArgs(["--candidate", "--mode", "dev"]), /requires packaged mode/);
 });
 
 test("GUI Runtime resolver returns absolute executable identity and a stable cohort ref", () => {
@@ -131,23 +112,47 @@ test("OPL Studio candidate open args preserve one instance and default to read-o
   }
 });
 
+test("Naming the DSH implementation opens the same installed App as the default launcher", () => {
+  const fixture = fakeRuntimePath();
+  const appFixture = fakeAppRoot();
+  try {
+    const installedAppPath = path.join(appFixture.appRoot, "One Person Lab.app");
+    fs.mkdirSync(installedAppPath);
+    const options = { appRoot: appFixture.appRoot, env: fixture.env, installedAppPath };
+    const defaultPlan = createGuiLaunchPlan({ ...options, args: parseGuiLauncherArgs(["--plan"]) });
+    const explicitPlan = createGuiLaunchPlan({
+      ...options,
+      args: parseGuiLauncherArgs(["--shell", "opl-studio", "--plan"]),
+    });
+    assert.deepEqual(explicitPlan, defaultPlan);
+    assert.deepEqual(explicitPlan.command.args, [installedAppPath]);
+    assert.equal(explicitPlan.bundle_id, "cn.onepersonlab.opl");
+    assert.equal(explicitPlan.bundle_identity_isolated, false);
+    assert.equal(explicitPlan.candidate_actions, "not_applicable");
+    assert.equal(explicitPlan.build_required, false);
+  } finally {
+    appFixture.cleanup();
+    fixture.cleanup();
+  }
+});
+
 test("Candidate plan remains launch-scoped and cannot mutate release adoption", () => {
   const fixture = fakeRuntimePath();
   const appFixture = fakeAppRoot();
   try {
     const plan = createGuiLaunchPlan({
-      args: parseGuiLauncherArgs(["--shell", "opl-studio", "--rebuild", "--plan"]),
+      args: parseGuiLauncherArgs(["--candidate", "--rebuild", "--plan"]),
       appRoot: appFixture.appRoot,
       env: fixture.env,
+      arch: "arm64",
     });
     assert.equal(plan.shell, "opl-studio");
     assert.equal(plan.bundle_identity_isolated, true);
     assert.equal(plan.candidate_actions, "dry_run_only");
     assert.equal(plan.release_adoption_changed, false);
     assert.equal(plan.updater_channel_changed, false);
-    assert.equal(plan.app_path, "/Applications/One Person Lab Preview.app");
     assert.equal(
-      plan.package_app_path,
+      plan.app_path,
       path.join(appFixture.appRoot, "shells", "opl-studio", "out", "mac-arm64", "One Person Lab Preview.app"),
     );
     assert.deepEqual(plan.package_command, {
@@ -156,50 +161,20 @@ test("Candidate plan remains launch-scoped and cannot mutate release adoption", 
       cwd: path.join(appFixture.appRoot, "shells", "opl-studio"),
     });
     assert.equal(plan.command.executable, "/usr/bin/open");
-    assert.equal(plan.command.args[0], "/Applications/One Person Lab Preview.app");
+    assert.equal(plan.command.args[0], plan.app_path);
     assert.equal(plan.command.args.includes("-n"), false);
+    const intelPlan = createGuiLaunchPlan({
+      args: parseGuiLauncherArgs(["--candidate", "--plan"]),
+      appRoot: appFixture.appRoot,
+      env: fixture.env,
+      arch: "x64",
+    });
+    assert.equal(
+      intelPlan.app_path,
+      path.join(appFixture.appRoot, "shells", "opl-studio", "out", "mac", "One Person Lab Preview.app"),
+    );
   } finally {
     appFixture.cleanup();
     fixture.cleanup();
-  }
-});
-
-test("OPL Studio install atomically replaces only the isolated bundle identity", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "opl-native-install-"));
-  const source = fakeAppBundle(root, "source", "cn.onepersonlab.opl.studio.preview", "new");
-  const installed = fakeAppBundle(root, "installed", "cn.onepersonlab.opl.studio.preview", "old");
-  try {
-    installAppBundleAtomically({
-      sourceAppPath: source,
-      installedAppPath: installed,
-      expectedBundleId: "cn.onepersonlab.opl.studio.preview",
-      appBundleOperations: fakeAppBundleOperations,
-    });
-    assert.equal(fakeAppBundleOperations.readIdentifier(installed), "cn.onepersonlab.opl.studio.preview");
-    assert.equal(fs.readFileSync(path.join(installed, "Contents", "cohort.txt"), "utf8"), "new\n");
-    assert.equal(fs.existsSync(source), true);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("OPL Studio install refuses to overwrite an unrelated application", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "opl-native-install-"));
-  const source = fakeAppBundle(root, "source", "cn.onepersonlab.opl.studio.preview", "new");
-  const installed = fakeAppBundle(root, "installed", "example.unrelated.app", "unrelated");
-  try {
-    assert.throws(
-      () => installAppBundleAtomically({
-        sourceAppPath: source,
-        installedAppPath: installed,
-        expectedBundleId: "cn.onepersonlab.opl.studio.preview",
-        appBundleOperations: fakeAppBundleOperations,
-      }),
-      /Refusing app bundle/,
-    );
-    assert.equal(fakeAppBundleOperations.readIdentifier(installed), "example.unrelated.app");
-    assert.equal(fs.readFileSync(path.join(installed, "Contents", "cohort.txt"), "utf8"), "unrelated\n");
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
   }
 });

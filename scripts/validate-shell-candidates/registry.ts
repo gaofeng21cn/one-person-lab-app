@@ -240,13 +240,14 @@ function validateInteractiveLauncherPolicy(registry: ShellCandidateRegistry): vo
   const launcher = registry.interactive_launcher_policy;
   for (const [field, expected] of Object.entries({
     state: 'active_local_launcher_policy',
-    topology: 'single_control_plane_multiple_independent_gui_clients',
+    topology: 'one_app_with_explicit_local_candidate_testing',
     selection_scope: 'per_local_launch_only',
     default_target_source: 'contracts/app-shell-adapter.json#active_shell',
-    target_interface: 'app_root_gui_launcher_with_shell_and_mode',
-    target_command: 'npm run gui -- --shell <shell_id> [--mode dev|packaged]',
+    target_interface: 'app_root_gui_launcher',
+    target_command: 'npm run gui -- [--mode dev|packaged]',
+    candidate_command: 'npm run gui -- --candidate',
     release_adoption_contract: 'contracts/app-shell-adapter.json',
-    concurrent_mainline_policy: 'side_by_side_bundle_launch_allowed_candidate_actions_dry_run_by_default',
+    candidate_location: 'shell_build_output',
     candidate_default_mutation_policy: 'dry_run_only_unless_explicit_allow_actions',
     missing_target_policy: 'fail_closed_with_actionable_blocker',
     implementation_status: 'implemented',
@@ -291,8 +292,8 @@ function validateInteractiveLauncherPolicy(registry: ShellCandidateRegistry): vo
     successor?.adapter_contract !== 'contracts/app-shell-adapter.json' ||
     successor.default_mode !== 'packaged' ||
     successor.bundle_id !== 'cn.onepersonlab.opl.studio.preview' ||
-    successor.packaged_app_path !== '/Applications/One Person Lab Preview.app' ||
-    successor.bundle_relative_path !== 'out/mac-arm64/One Person Lab Preview.app' ||
+    successor.bundle_relative_paths?.arm64 !== 'out/mac-arm64/One Person Lab Preview.app' ||
+    successor.bundle_relative_paths?.x64 !== 'out/mac/One Person Lab Preview.app' ||
     successor.supported_modes?.join(',') !== 'packaged' ||
     successor.package_command?.join(' ') !== 'npm run package' ||
     successor.launcher_env_abi?.join(',') !==

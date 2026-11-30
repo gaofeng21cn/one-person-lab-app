@@ -4726,16 +4726,16 @@
       "theme_variant_asset_required": false
     },
     "desktop_app_icon_policy": {
-      "source_asset": "active_shell/resources/icon.png",
-      "source_artwork_unchanged": true,
+      "source_asset": "active_shell/assets/branding/opl-studio-artwork.png",
+      "desktop_release_channels": ["stable", "nightly"],
+      "version_or_channel_badge_allowed": false,
       "macos_canvas_px": 1024,
       "macos_alpha_threshold_percent": 50,
       "macos_expected_alpha_bounds": "824x824+100+100",
       "macos_safe_margin_required": true,
       "macos_derived_assets": [
-        "active_shell/resources/app.png",
-        "active_shell/resources/app_dev.png",
-        "active_shell/resources/app.icns",
+        "active_shell/assets/branding/opl-studio.png",
+        "active_shell/assets/branding/opl-studio.icns",
         "packaged .app Contents/Resources/icon.icns"
       ],
       "pwa_and_in_app_brand_assets_unchanged": true

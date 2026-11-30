@@ -66,7 +66,7 @@ test('Studio minimum-complete baseline keeps core switching outcomes and require
   );
 });
 
-test('dual GUI launcher selection stays separate from release adoption', () => {
+test('local candidate launch stays separate from release adoption', () => {
   const registry = readJson<ShellCandidateRegistry>('contracts/app-shell-adapter.json');
   assert.doesNotThrow(() => validateRegistryShape(registry));
 

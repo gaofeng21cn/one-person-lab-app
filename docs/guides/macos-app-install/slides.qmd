@@ -83,8 +83,8 @@ lang: zh-CN
 
 ## 升级与会话
 
-- 旧正式版和 Studio Preview 通过各自更新入口转入正式 App。
+- 在 One Person Lab App 的「软件中心 → 更新」检查并安装 App 更新。
 - 复用同一 Codex 数据目录时，OPL 与 Codex App 直接读取同一批原生会话。
-- 不复制对话，不自动引入独立 AionUI 或 Gemini 历史。
+- 使用同一 Codex 数据目录时，OPL App 与 Codex App 直接读取同一批原生会话。
 - 旧 OPL 的置顶、排序等元数据关联已确认的原生线程。
 - 密码和 API Key 不应公开转发或写入研究材料。
