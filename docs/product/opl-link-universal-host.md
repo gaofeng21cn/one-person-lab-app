@@ -80,9 +80,29 @@ Primary baseline: [`opl-link.md`](opl-link.md)
 3. **能力驱动 UI**：按钮（新建、`steer`、停止、模型选择、重命名/归档、只读提示条）严格以宿主 `/bootstrap` 声明的 Harness `capabilities` 和对话 `readOnly` 属性为准，绝不渲染必然报错的假按钮。
 4. **新建对话目标选择**：存在多个在线可写“电脑 × Harness”组合时，弹窗明确让用户选择目标（例如 `MacBook · Codex` / `MacBook · Antigravity CLI` / `MacBook · DSH`）。
 
+## 四、桌面控制形态与“智能单图标协同”交互规范
+
+为了彻底告别命令行运维并保持“认知成本最低”，OPL Link 在 macOS 桌面按三类使用场景分层、底层严格保持**单一后台引擎 + 两块同步遥控面板**：
+
+### 1. 三类用户零困惑分层
+1. **只用 OPL App（不开常驻远程）**：保持 OPL App 原生 Electron 托盘图标与菜单；退出 OPL App 时主程序与全部内置进程彻底退出，零残留后台与图标。
+2. **只用 OPL Link（不装/不开 OPL App）**：使用独立轻量原生 SwiftUI 菜单栏助手 `OPL Link.app`（`LSUIElement=true`，内嵌或自动托管唯一后台 `opl-link-host`）。界面纯净不出现任何 OPL App 卡片，支持“一键复用本机 OPL 账号 / 原生账号密码与 2FA 登录 / 浏览器账号中心入口 / 扫码配对”。
+3. **两者都用（开了 OPL App + 启用常驻远程）**：采用**智能单图标协同**——右上角始终只占用 **1 个状态栏图标**。OPL App 探测到 `OPL Link` 菜单栏活跃且启用合并模式时，自动隐藏自身重复的 Electron 托盘，并在 `OPL Link` 面板顶部动态浮出 One Person Lab 快捷控制卡（显示/隐藏主窗口、新建任务、运行状态、最近任务、检查更新、重启与退出）；一旦退出 OPL App，主程序释放全部桌面内存，同一个右上角图标原地切换回「仅 OPL Link」形态，手机远程继续在线。
+
+### 2. 右上角四态单色模板图标规范
+遵循 Apple macOS 状态栏模板图标（18×18pt `isTemplate = true`）与本产品禁绿原则，图标直接向用户传达当前所处状态：
+- **状态 1（只用 OPL App）**：沿用 OPL App 既有 `trayTemplate.png`（单人核心 + 轨道弧）。
+- **状态 2（仅 OPL Link）**：OPL Link 标志性 42° 双相接几何环（空心），并在右下角通过空心微环/实心提醒点/斜断线分别表达「连接中 / 需登录或注意 / 远程已暂停」。
+- **状态 3（OPL App + OPL Link 双端协同）**：双相接几何环中心嵌入清晰饱满的 **OPL 实心工作台核**（运行中任务数 `> 0` 时图标右侧附等宽计数）。
+- **状态 4（OPL App 在线、OPL Link 远程已暂停）**：保留中心 **OPL 工作台核**，双环降饱和并加斜断线。
+
+### 3. 异常兜底与独立后台接管边界
+- 若用户在 OPL Link 菜单中隐藏状态栏图标、关闭「单图标共用」、或菜单栏助手退出，`opl-app-bridge`（私有 `0600` Unix Socket）会立即通知 OPL App **自动恢复显示 Electron 原生托盘**，绝不把桌面窗口“藏丢”。
+- `opl-studio` 启动与轮询期间若探测到本机 `opl-link-host`（`~/.opl-link-host/control.sock`）在线，自动停用自身内置的重复 `linkInternet` 连接并把「设置 → OPL Link」面板无缝代理为同一后台的遥控界面（补齐「退出 OPL App 后保持手机在线」、4 大 Harness 独立开关与唤醒菜单栏按钮），杜绝手机端出现两台同名电脑。
+
 ---
 
-## 四、演进路线与平滑衔接
-1. **Phase A（立即收益）**：在现有 `opl-studio` + `opl-link` iOS 中同时上线四层加载优化，现有 OPL App 用户升级后直接告别 38 MB 卡顿。
-2. **Phase B1（独立 Host）**：在 `opl-link/host/` 交付跨平台独立后台进程 `opl-link-host`（支持 macOS `LaunchAgent` 与 Linux `systemd --user` 常驻及 CLI 配对/状态管理），接入 Codex / Antigravity CLI / Antigravity Desktop / DSH 四大适配器。
-3. **Phase B2（多 Harness 客户端与 App 协同）**：`opl-link` iOS 支持多 Harness 筛选、只读桌面监控与 AGY CLI 接力；后续 OPL App / Studio 只需把“手机访问”设置面板对接本地 `opl-link-host` 控制接口即可无缝交棒。
+## 五、演进路线与平滑衔接
+1. **Phase A（立即收益）**：在现有 `opl-studio` + `opl-link` iOS 中上线四层移动加载优化（瘦身投影、gzip、轮次分页、加密只读缓存）。
+2. **Phase B1（独立多 Harness 后台 `opl-link-host`）**：在 `opl-link/host/` 交付跨平台守护进程，接入 Codex / Antigravity CLI / Antigravity Desktop / OPL DSH 与私有 `control.sock` 控制面（含配置持久化、动态 Harness 开关、远程启停及独立 Gateway 登录换证）。
+3. **Phase B2（原生四态菜单栏与 OPL App 单图标协同）**：在 `opl-link/Sources/OPLLinkMenuBar/` 与 `scripts/build-macos-app.sh` 交付原生 macOS `OPL Link.app`（支持 iCloud/OPL 账号发现、内嵌二维码、开机自启与日志一键排查），并由 `opl-studio` 完成单图标避让与设置页统一接管。
