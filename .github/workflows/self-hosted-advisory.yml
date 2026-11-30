@@ -63,11 +63,21 @@ jobs:
       windows_reason_code: ${{ steps.admission.outputs.windows_reason_code }}
       windows_labels_json: ${{ steps.admission.outputs.windows_labels_json }}
     steps:
+      - name: Mint read-only Ops GitHub App token
+        id: ops_app_token
+        if: ${{ vars.OPL_OPS_READONLY_APP_ID != '' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.OPL_OPS_READONLY_APP_ID }}
+          private-key: ${{ secrets.OPL_OPS_READONLY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
       - name: Inspect runner inventory without creating a queue
         id: admission
         env:
-          GH_TOKEN: ${{ secrets.OPL_RUNNER_INVENTORY_TOKEN }}
-          RUNNER_INVENTORY_TOKEN: ${{ secrets.OPL_RUNNER_INVENTORY_TOKEN }}
+          GH_TOKEN: ${{ steps.ops_app_token.outputs.token || secrets.OPL_RUNNER_INVENTORY_TOKEN }}
+          RUNNER_INVENTORY_TOKEN: ${{ steps.ops_app_token.outputs.token || secrets.OPL_RUNNER_INVENTORY_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
           WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}

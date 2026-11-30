@@ -479,7 +479,13 @@ test('untrusted pull requests cannot reach runner inventory credentials', () => 
   assert.equal(workflow.on.pull_request_target, undefined);
   assert.doesNotMatch(source, /pull_request_target|secrets:\s*inherit/);
   const secretNames = [...source.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((match) => match[1]);
-  assert.deepEqual([...new Set(secretNames)], ['OPL_RUNNER_INVENTORY_TOKEN']);
-  assert.match(source, /GH_TOKEN: \$\{\{ secrets\.OPL_RUNNER_INVENTORY_TOKEN \}\}/);
+  assert.deepEqual(
+    [...new Set(secretNames)].sort(),
+    ['OPL_OPS_READONLY_APP_PRIVATE_KEY', 'OPL_RUNNER_INVENTORY_TOKEN'],
+  );
+  assert.match(
+    source,
+    /GH_TOKEN: \$\{\{ steps\.ops_app_token\.outputs\.token \|\| secrets\.OPL_RUNNER_INVENTORY_TOKEN \}\}/,
+  );
   assert.doesNotMatch(source, /OPL_RUNNER_INVENTORY_TOKEN \|\| github\.token/);
 });
