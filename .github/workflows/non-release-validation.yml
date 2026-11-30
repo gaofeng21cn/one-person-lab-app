@@ -67,9 +67,11 @@ jobs:
 
       # Cone mode includes only the Studio source paths read by the release boundary validator.
       - name: Materialize active Shell source
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: |
           git clone --depth 1 --filter=blob:none --sparse \
-            https://github.com/gaofeng21cn/opl-studio.git "$RUNNER_TEMP/opl-studio"
+            "https://github.com/$OPL_FAMILY_OWNER/opl-studio.git" "$RUNNER_TEMP/opl-studio"
           git -C "$RUNNER_TEMP/opl-studio" sparse-checkout set --cone contracts desktop scripts/desktop
 
       # The suite owns App release admission, dispatch guards, notes, carriers

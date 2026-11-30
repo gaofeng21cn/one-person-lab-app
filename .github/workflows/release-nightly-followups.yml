@@ -79,10 +79,10 @@ jobs:
           test "$GITHUB_RUN_ATTEMPT" = 1
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then test "$GITHUB_REF" = refs/heads/main; fi
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > source-run.json
-          jq -e --arg run "$SOURCE_RUN_ID" '
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$SOURCE_RUN_ID" '
             (.id | tostring) == $run
-            and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-            and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+            and .repository.full_name == $repo
+            and .head_repository.full_name == $repo
             and .path == ".github/workflows/release-nightly.yml"
             and (.event == "schedule" or .event == "workflow_dispatch")
             and .head_branch == "main"
@@ -289,10 +289,10 @@ jobs:
             [[ "$SMOKE_HARNESS_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::smoke_harness_ref must be an exact Shell commit."; exit 1; }
           fi
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > source-run.json
-          jq -e --arg run "$SOURCE_RUN_ID" '
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$SOURCE_RUN_ID" '
             (.id | tostring) == $run
-            and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-            and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+            and .repository.full_name == $repo
+            and .head_repository.full_name == $repo
             and .path == ".github/workflows/release-nightly.yml"
             and (.event == "schedule" or .event == "workflow_dispatch")
             and .head_branch == "main"

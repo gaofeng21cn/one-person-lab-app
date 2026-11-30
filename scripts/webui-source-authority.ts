@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { oplFamilyOwner } from './opl-family-owner.ts';
 
 export type JsonRecord = Record<string, any>;
 
@@ -15,9 +16,9 @@ const previewVersionPattern = /^[0-9]{2}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12][0-9]|3
 const stableVersionPattern = /^[0-9]{2}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12][0-9]|3[01])(?:-r[1-9][0-9]*)?$/;
 
 const sourceRepos = {
-  app: 'gaofeng21cn/one-person-lab-app',
-  shell: 'gaofeng21cn/opl-studio',
-  framework: 'gaofeng21cn/one-person-lab',
+  app: process.env.GITHUB_REPOSITORY || 'gaofeng21cn/one-person-lab-app',
+  shell: `${oplFamilyOwner()}/opl-studio`,
+  framework: `${oplFamilyOwner()}/one-person-lab`,
 } as const;
 
 export function resolveWebuiShellSource(appRoot: string, desktopShellSha: string): { repository: string; source_commit: string; checkout_path: string } {
@@ -25,7 +26,7 @@ export function resolveWebuiShellSource(appRoot: string, desktopShellSha: string
   const adapter = readJson(path.join(appRoot, 'contracts/app-shell-adapter.json')) as JsonRecord;
   const release = readJson(path.join(appRoot, 'contracts/app-release-channel.json')) as JsonRecord;
   const source = release.webui_ghcr_image?.shell_source;
-  if (adapter.active_shell !== 'opl-studio' || source?.repository !== sourceRepos.shell
+  if (adapter.active_shell !== 'opl-studio' || source?.repository !== 'gaofeng21cn/opl-studio'
     || source?.checkout_path !== 'shells/studio' || source?.policy !== 'active_studio_source') {
     throw new Error('Frozen App must bind the active Studio WebUI source.');
   }

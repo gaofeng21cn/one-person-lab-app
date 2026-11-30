@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { materializeStudioOfficialProfileResources } from './studio-official-profile-resources.ts';
+import { oplFamilyOwner } from './opl-family-owner.ts';
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -58,8 +59,8 @@ export function resolveStandardFrameworkBootstrapPin(
 
   return {
     frameworkRef,
-    installerUrl: `https://raw.githubusercontent.com/gaofeng21cn/one-person-lab/${frameworkRef}/install.sh`,
-    archiveUrl: `https://github.com/gaofeng21cn/one-person-lab/archive/${frameworkRef}.tar.gz`,
+    installerUrl: `https://raw.githubusercontent.com/${oplFamilyOwner(env)}/one-person-lab/${frameworkRef}/install.sh`,
+    archiveUrl: `https://github.com/${oplFamilyOwner(env)}/one-person-lab/archive/${frameworkRef}.tar.gz`,
   };
 }
 
@@ -79,9 +80,9 @@ export function materializePinnedStandardBootstrapInstaller(
     throw new Error('Standard bootstrap pin must use an exact lowercase 40-character Framework SHA.');
   }
   const expectedInstallerUrl =
-    `https://raw.githubusercontent.com/gaofeng21cn/one-person-lab/${pin.frameworkRef}/install.sh`;
+    `https://raw.githubusercontent.com/${oplFamilyOwner()}/one-person-lab/${pin.frameworkRef}/install.sh`;
   const expectedArchiveUrl =
-    `https://github.com/gaofeng21cn/one-person-lab/archive/${pin.frameworkRef}.tar.gz`;
+    `https://github.com/${oplFamilyOwner()}/one-person-lab/archive/${pin.frameworkRef}.tar.gz`;
   if (pin.installerUrl !== expectedInstallerUrl || pin.archiveUrl !== expectedArchiveUrl) {
     throw new Error('Standard bootstrap installer and archive URLs must bind the same exact Framework SHA.');
   }

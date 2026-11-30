@@ -70,6 +70,8 @@ jobs:
 
       - name: Resolve active Shell build profile
         id: profile
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: node --experimental-strip-types scripts/active-shell-build-profile.ts --github-output "$GITHUB_OUTPUT"
 
       - name: Reject conflicting confirmation on centralized Nightly dispatch
@@ -91,6 +93,7 @@ jobs:
       - name: Freeze one exact Standard Nightly request
         id: request
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           OPERATOR_CONFIRMATION: ${{ inputs.operator_confirmation || '' }}
           OPL_RELEASE_CONTROL_RUN_ID: ${{ inputs.opl_release_control_run_id || '' }}
@@ -147,7 +150,7 @@ jobs:
             exit 1
           }
           shell_ref="$(git ls-remote "https://github.com/$SHELL_REPOSITORY.git" refs/heads/main | awk '{print $1}')"
-          framework_ref="$(git ls-remote https://github.com/gaofeng21cn/one-person-lab.git refs/heads/main | awk '{print $1}')"
+          framework_ref="$(git ls-remote "https://github.com/$OPL_FAMILY_OWNER/one-person-lab.git" refs/heads/main | awk '{print $1}')"
           [[ "$shell_ref" =~ ^[0-9a-f]{40}$ ]]
           [[ "$framework_ref" =~ ^[0-9a-f]{40}$ ]]
           base_version="$(TZ=Asia/Shanghai date '+%y.%-m.%-d')-nightly"
@@ -246,7 +249,7 @@ jobs:
       - name: Checkout exact Framework notes source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/one-person-lab
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
           ref: ${{ needs.admission.outputs.framework_ref }}
           path: framework-source
           fetch-depth: 0
@@ -281,6 +284,7 @@ jobs:
 
       - name: Normalize and qualify Standard-only assets
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           OPL_RELEASE_VERSION: ${{ needs.admission.outputs.version }}
         shell: bash
         run: |
@@ -311,6 +315,7 @@ jobs:
 
       - name: Freeze latest usable published release notes baseline
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
@@ -366,11 +371,13 @@ jobs:
       - name: Load shared release-note writer policy
         continue-on-error: true
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/prepare-shared-release-note-writer.mjs
 
       - name: Write Nightly notes with non-blocking writer fallback
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GITHUB_TOKEN: ${{ github.token }}
           OPL_RELEASE_NOTES_CODEX_API_KEY: ${{ secrets.OPL_RELEASE_NOTES_CODEX_API_KEY }}
         shell: bash
@@ -434,7 +441,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: gaofeng21cn/opl-release
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/opl-release
           ref: 9047db04fd429dbff3855575398bc151ff3626f5
           path: .opl-release-emitter
           persist-credentials: false

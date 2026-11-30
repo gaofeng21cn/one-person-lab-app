@@ -32,10 +32,10 @@ runs:
         gh api "repos/$GITHUB_REPOSITORY/branches/main" > current-main.json
         test "$(jq -er .commit.sha current-main.json)" = "$executor_sha"
         gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > source-run.json
-        jq -e --arg run "$SOURCE_RUN_ID" --arg head "$(jq -er .head_sha source-run.json)" '
+        jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$SOURCE_RUN_ID" --arg head "$(jq -er .head_sha source-run.json)" '
           (.id | tostring) == $run
-          and .repository.full_name == "gaofeng21cn/one-person-lab-app"
-          and .head_repository.full_name == "gaofeng21cn/one-person-lab-app"
+          and .repository.full_name == $repo
+          and .head_repository.full_name == $repo
           and .path == ".github/workflows/release-stable.yml"
           and .event == "workflow_dispatch"
           and .head_branch == "main"
@@ -88,11 +88,11 @@ runs:
         test "${#handoffs[@]}" -eq 1
         handoff="${handoffs[0]}"
         source_head_sha="$(jq -er .head_sha source-run.json)"
-        jq -e --arg run "$SOURCE_RUN_ID" --arg head "$source_head_sha" '
+        jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$SOURCE_RUN_ID" --arg head "$source_head_sha" '
           .schema == "opl_homebrew_standard_follower_handoff.v1"
           and .status == "ready"
           and .authority == {
-            repository: "gaofeng21cn/one-person-lab-app",
+            repository: $repo,
             workflow: ".github/workflows/release-stable.yml",
             run_id: $run,
             run_attempt: 1,

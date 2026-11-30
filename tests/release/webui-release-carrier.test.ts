@@ -1173,8 +1173,9 @@ test('independent Preview publish does not admit automatic global pointer promot
   assert.equal(admitted({ operation: 'promote', channel: 'preview' }, needs, () => true), true);
   assert.equal(workflow.on.workflow_dispatch.inputs.channel.options.includes('preview'), true);
   const carrier = YAML.parse(fs.readFileSync(workflowPath, 'utf8'));
-  assert.equal(carrier.on.workflow_call.inputs.image_repository.default,
-    'ghcr.io/gaofeng21cn/one-person-lab-webui');
+  assert.equal(carrier.on.workflow_call.inputs.image_repository.default, '');
+  assert.equal(carrier.jobs['publish-carrier'].env.IMAGE_REPOSITORY,
+    "${{ inputs.image_repository || format('ghcr.io/{0}/one-person-lab-webui', vars.OPL_FAMILY_OWNER || github.repository_owner) }}");
 });
 
 test('WebUI carrier writes the public version only after the receipt and then seals a run-scoped record', () => {
@@ -1220,11 +1221,11 @@ test('WebUI carrier writes the public version only after the receipt and then se
   assert.match(publishRun, /Public version tag does not resolve to the qualified candidate digest/);
 
   assert.match(sidecar.run, /application\/vnd\.onepersonlab\.webui\.publication-record\.v1\+json/);
-  assert.match(sidecar.run, /receipt-\$\{\{ inputs\.opl_version \}\}-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/);
+  assert.match(sidecar.run, /receipt-\$OPL_VERSION-\$GITHUB_RUN_ID-\$GITHUB_RUN_ATTEMPT/);
   assert.match(sidecar.run, /webui-publication-record\.ts \\\n\s+create/);
   assert.match(sidecar.run, /--carrier-receipt webui-carrier\/carrier-receipt\.json/);
   assert.match(sidecar.run, /--version-readback webui-carrier\/version-descriptor-readback\.json/);
-  assert.match(sidecar.run, /--image-repository '\$\{\{ inputs\.image_repository \}\}'/);
+  assert.match(sidecar.run, /--image-repository "\$IMAGE_REPOSITORY"/);
   assert.match(sidecar.run, /--publication-run-id "\$GITHUB_RUN_ID"/);
   assert.match(sidecar.run, /--publication-run-attempt "\$GITHUB_RUN_ATTEMPT"/);
   assert.match(sidecar.run, /--publication-executor-sha "\$GITHUB_SHA"/);

@@ -318,6 +318,8 @@ jobs:
       - name: Resolve frozen Full Shell profile
         id: shell_profile
         shell: bash
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: node --experimental-strip-types one-person-lab-app/scripts/active-shell-build-profile.ts --app-root one-person-lab-app --github-output "$GITHUB_OUTPUT"
 
       - name: Checkout active shell
@@ -330,7 +332,7 @@ jobs:
       - name: Checkout OPL Framework payload source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/one-person-lab
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
           ref: ${{ inputs.framework_ref }}
           path: one-person-lab
 
@@ -420,6 +422,7 @@ jobs:
       - name: Resolve frozen Full source seed identities
         id: seed-sources
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           MAS_SCHOLAR_SKILLS_REF: ${{ inputs.mas_scholar_skills_ref }}
         shell: bash
         run: |
@@ -459,28 +462,28 @@ jobs:
       - name: Checkout MAS
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/med-autoscience
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/med-autoscience
           ref: ${{ steps.seed-sources.outputs.mas }}
           path: med-autoscience
 
       - name: Checkout MAS Scholar Skills
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/mas-scholar-skills
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/mas-scholar-skills
           ref: ${{ steps.seed-sources.outputs.mas-scholar-skills }}
           path: mas-scholar-skills
 
       - name: Checkout MAC source seed
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/med-autocast
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/med-autocast
           ref: ${{ steps.seed-sources.outputs.med-autocast }}
           path: med-autocast
 
       - name: Checkout MAC catalog metadata
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/mac-media-assets
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/mac-media-assets
           ref: ${{ steps.seed-sources.outputs.mac-media-assets }}
           path: mac-media-assets
           sparse-checkout-cone-mode: false
@@ -495,35 +498,35 @@ jobs:
       - name: Checkout MAG
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/med-autogrant
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/med-autogrant
           ref: ${{ steps.seed-sources.outputs.mag }}
           path: med-autogrant
 
       - name: Checkout RCA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/redcube-ai
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/redcube-ai
           ref: ${{ steps.seed-sources.outputs.rca }}
           path: redcube-ai
 
       - name: Checkout OPL Meta Agent
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/opl-meta-agent
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/opl-meta-agent
           ref: ${{ steps.seed-sources.outputs.oma }}
           path: opl-meta-agent
 
       - name: Checkout OPL BookForge
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/opl-bookforge
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/opl-bookforge
           ref: ${{ steps.seed-sources.outputs.obf }}
           path: opl-bookforge
 
       - name: Checkout OPL Flow
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/opl-flow
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/opl-flow
           ref: ${{ steps.seed-sources.outputs.opl-flow }}
           path: opl-flow
 
@@ -543,6 +546,7 @@ jobs:
 
       - name: Validate Full source roots
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           SEED_SOURCE_REFS: ${{ toJSON(steps.seed-sources.outputs) }}
         shell: bash
         run: |
@@ -1565,7 +1569,7 @@ jobs:
             carrier_context: {
               publication_model: candidateOnly ? 'release_bound_candidate_only' : 'same_tag_mutable_standard_addon',
               target_standard_release: candidateOnly ? null : {
-                repository: 'gaofeng21cn/one-person-lab-app',
+                repository: process.env.GITHUB_REPOSITORY,
                 release_id: targetStandardReleaseId,
                 tag: targetStandardReleaseTag,
                 target_commitish: targetStandardTargetCommitish,
@@ -2267,6 +2271,8 @@ jobs:
       - name: Resolve frozen Full Shell profile
         id: shell_profile
         shell: bash
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: node --experimental-strip-types one-person-lab-app/scripts/active-shell-build-profile.ts --app-root one-person-lab-app --github-output "$GITHUB_OUTPUT"
 
       - name: Checkout frozen Full content Shell source

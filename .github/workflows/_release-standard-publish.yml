@@ -231,7 +231,7 @@ jobs:
         if: ${{ steps.recovery-inputs.outcome == 'success' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/one-person-lab
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
           ref: ${{ steps.recovery-inputs.outputs.framework_ref }}
           path: recovery-framework-source
 
@@ -516,6 +516,7 @@ jobs:
       - name: Reconcile imported outcome and rotate only an expired Standard window
         id: operation
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           BUNDLE_DIGEST: ${{ steps.checkpoint.outputs.bundle_digest }}
           SOURCE_RUN_ID: ${{ inputs.source_run_id }}
@@ -1167,6 +1168,7 @@ jobs:
 
       - name: Publish only missing Standard bytes
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           OPL_RELEASE_ADMIN_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
           BUNDLE_DIGEST: ${{ needs.restore.outputs.bundle_digest }}
@@ -1563,6 +1565,7 @@ jobs:
         if: ${{ needs.restore.outputs.channel == 'stable' }}
         id: remote-digest
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           BUNDLE_DIGEST: ${{ needs.restore.outputs.bundle_digest }}
         shell: bash
@@ -1759,6 +1762,7 @@ jobs:
         if: ${{ needs.restore.outputs.channel == 'stable' }}
         id: activate-latest
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
           BUNDLE_DIGEST: ${{ needs.restore.outputs.bundle_digest }}
           OPL_LATEST_APP_EXECUTOR: app-executor
@@ -1999,6 +2003,7 @@ jobs:
 
       - name: Read back exact remote Standard digests
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           BUNDLE_DIGEST: ${{ needs.restore.outputs.bundle_digest }}
         run: |
@@ -2094,6 +2099,7 @@ jobs:
 
       - name: Activate Latest after exact remote parity
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           BUNDLE_DIGEST: ${{ needs.restore.outputs.bundle_digest }}
           OPL_LATEST_APP_EXECUTOR: app-source

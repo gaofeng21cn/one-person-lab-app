@@ -61,7 +61,7 @@ test('Standard notes and Bundle freeze stay independent from Full and Package au
     'freeze',
     'Checkout Framework source and executor',
   );
-  assert.equal(frameworkCheckout.with.repository, 'gaofeng21cn/one-person-lab');
+  assert.equal(frameworkCheckout.with.repository, '${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab');
   assert.equal(frameworkCheckout.with.ref, "${{ inputs.framework_ref || 'main' }}");
   assert.equal(frameworkCheckout.with.path, 'framework-source');
   const identityScript = String(workflowStep(

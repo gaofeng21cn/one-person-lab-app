@@ -31,6 +31,7 @@ import {
   type StableReleaseOperation,
   type Track,
 } from './framework-release-adapter-bundle.ts';
+import { oplFamilyOwner } from './opl-family-owner.ts';
 
 const aiNotesMarker = '<!-- OPL_RELEASE_NOTES_GENERATOR:online-ai -->';
 
@@ -287,9 +288,9 @@ export function buildFreezeRequest(values: AdapterOptionValues): JsonRecord {
       prerelease: channel === 'nightly',
     },
     sources: {
-      app: { repo: 'gaofeng21cn/one-person-lab-app', source_commit: appRef },
+      app: { repo: process.env.GITHUB_REPOSITORY || 'gaofeng21cn/one-person-lab-app', source_commit: appRef },
       shell: { repo: readActiveShellBuildProfile(appRoot).repository, source_commit: shellRef },
-      framework: { repo: 'gaofeng21cn/one-person-lab', source_commit: frameworkRef },
+      framework: { repo: `${oplFamilyOwner()}/one-person-lab`, source_commit: frameworkRef },
     },
     identity_mode: appStandardIdentityMode,
     package_compatibility: packageCompatibility,

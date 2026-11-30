@@ -396,6 +396,7 @@ function runDesktopQualityVerify(input: {
       encoding: 'utf8',
       env: {
         ...process.env,
+        OPL_FAMILY_OWNER: 'gaofeng21cn',
         OPERATION_KIND: operationKind,
         SOURCE_RUN_ID: runId,
         SOURCE_BUNDLE_DIGEST: digest,

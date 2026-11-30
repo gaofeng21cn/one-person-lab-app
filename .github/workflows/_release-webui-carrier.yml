@@ -64,7 +64,7 @@ on:
       image_repository:
         description: GHCR repository without a tag or digest.
         type: string
-        default: ghcr.io/gaofeng21cn/one-person-lab-webui
+        default: ''
     outputs:
       carrier_artifact_name:
         description: Artifact containing the exact carrier receipt and frozen build input.
@@ -136,7 +136,7 @@ jobs:
       - name: Checkout exact independent WebUI Shell source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/opl-studio
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/opl-studio
           ref: ${{ inputs.shell_ref }}
           path: shells/studio
           fetch-depth: 1
@@ -144,7 +144,7 @@ jobs:
       - name: Checkout exact Framework source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/one-person-lab
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
           ref: ${{ inputs.framework_ref }}
           path: framework-source
           fetch-depth: 0
@@ -200,6 +200,8 @@ jobs:
 
       - name: Derive WebUI build input from independent exact source authority
         shell: bash
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: |
           set -euo pipefail
           one_regular_file() {
@@ -221,7 +223,7 @@ jobs:
             validate --input "$source_authority" \
             > webui-carrier/source-authority-verification.json
           cp "$source_authority" webui-carrier/source-authority.json
-          test "$(jq -er .sources.shell.repo webui-carrier/source-authority.json)" = gaofeng21cn/opl-studio
+          test "$(jq -er .sources.shell.repo webui-carrier/source-authority.json)" = "$OPL_FAMILY_OWNER/opl-studio"
           test "$(jq -er .sources.shell.source_commit webui-carrier/source-authority.json)" = '${{ inputs.shell_ref }}'
           test "$(jq -er .sources.app.source_commit webui-carrier/source-authority.json)" = '${{ inputs.app_ref }}'
           test "$(jq -er .sources.framework.source_commit webui-carrier/source-authority.json)" = '${{ inputs.framework_ref }}'
@@ -374,7 +376,7 @@ jobs:
             --build-arg 'OPL_SOURCE_REVISION=${{ inputs.shell_ref }}' \
             --build-arg 'OPL_CODEX_NPM_SPEC=${{ steps.build-inputs.outputs.codex_ref }}' \
             --build-arg OPL_WEBUI_IMAGE_PROFILE=webui-full \
-            --label org.opencontainers.image.source=https://github.com/gaofeng21cn/one-person-lab-app \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label 'org.opencontainers.image.revision=${{ inputs.app_ref }}' \
             --label 'org.opencontainers.image.version=${{ inputs.opl_version }}' \
             --label 'dev.onepersonlab.release.bundle-digest=${{ inputs.release_bundle_digest }}' \
@@ -744,6 +746,10 @@ jobs:
       group: opl-webui-independent-publication-global
       cancel-in-progress: false
     environment: ${{ inputs.authority_mode == 'independent_preview' && 'release-preview-publication' || 'release-stable' }}
+    env:
+      # GHCR requires lowercase owners. Both gaofeng21cn and gflab are lowercase.
+      OPL_VERSION: ${{ inputs.opl_version }}
+      IMAGE_REPOSITORY: ${{ inputs.image_repository || format('ghcr.io/{0}/one-person-lab-webui', vars.OPL_FAMILY_OWNER || github.repository_owner) }}
     outputs:
       carrier_artifact_name: ${{ steps.receipt.outputs.carrier_artifact_name }}
       image_ref: ${{ steps.candidate.outputs.image_ref }}
@@ -802,7 +808,7 @@ jobs:
           set -euo pipefail
           node --experimental-strip-types scripts/webui-publication-record.ts \
             validate-repository \
-            --image-repository '${{ inputs.image_repository }}' \
+            --image-repository "$IMAGE_REPOSITORY" \
             > webui-carrier/image-repository-validation.json
 
       - name: Authenticate to GHCR
@@ -817,19 +823,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          candidate_index_tag='${{ inputs.image_repository }}:candidate-${{ inputs.opl_version }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          candidate_index_tag="$IMAGE_REPOSITORY:candidate-$OPL_VERSION-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           : > webui-carrier/candidate-tag-readback.txt
           for architecture in amd64 arm64; do
             root="webui-platforms/$architecture"
             local_image="$(cat "$root/local-image-ref.txt")"
-            candidate_tag='${{ inputs.image_repository }}:candidate-${{ inputs.opl_version }}-${{ github.run_id }}-${{ github.run_attempt }}-'"$architecture"
+            candidate_tag="$IMAGE_REPOSITORY:candidate-$OPL_VERSION-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$architecture"
             docker tag "$local_image" "$candidate_tag"
             docker push "$candidate_tag" | tee "$root/candidate-push.txt"
             docker buildx imagetools inspect "$candidate_tag" > "$root/candidate-tag-readback.txt"
             cat "$root/candidate-tag-readback.txt" >> webui-carrier/candidate-tag-readback.txt
             digest="$(awk '$1 == "Digest:" { print $2; exit }' "$root/candidate-tag-readback.txt")"
             test -n "$digest"
-            child_ref='${{ inputs.image_repository }}'@"$digest"
+            child_ref="$IMAGE_REPOSITORY@$digest"
             docker buildx imagetools inspect "$child_ref" > "$root/immutable-readback.txt"
             OPL_ARCHITECTURE="$architecture" OPL_CHILD_REF="$child_ref" OPL_CHILD_DIGEST="$digest" \
               node --input-type=module <<'PLATFORM_READBACK_NODE'
@@ -1013,7 +1019,7 @@ jobs:
           fi
 
           index_digest="$(node -e "const fs=require('fs');process.stdout.write(JSON.parse(fs.readFileSync('webui-carrier/candidate-index-authority.json')).top_level.digest)")"
-          image_ref='${{ inputs.image_repository }}'@"$index_digest"
+          image_ref="$IMAGE_REPOSITORY@$index_digest"
           docker buildx imagetools inspect "$image_ref" > webui-carrier/immutable-readback.txt
           OPL_IMAGE_REF="$image_ref" OPL_IMAGE_DIGEST="$index_digest" OPL_CANDIDATE_REF="$candidate_index_tag" node --input-type=module <<'NODE'
           import fs from 'node:fs';
@@ -1038,6 +1044,8 @@ jobs:
       - name: Write and verify exact carrier receipt
         id: receipt
         shell: bash
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: |
           set -euo pipefail
           node --experimental-strip-types scripts/release-webui-carrier.ts \
@@ -1078,7 +1086,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version_tag='${{ inputs.image_repository }}:${{ inputs.opl_version }}'
+          version_tag="$IMAGE_REPOSITORY:$OPL_VERSION"
           target_ref='${{ steps.candidate.outputs.image_ref }}'
           target_digest="${target_ref##*@}"
           inspect_output="$RUNNER_TEMP/public-version-prestate.txt"
@@ -1154,7 +1162,7 @@ jobs:
         run: |
           set -euo pipefail
           readonly artifact_media_type='application/vnd.onepersonlab.webui.publication-record.v1+json'
-          readonly receipt_ref='${{ inputs.image_repository }}:receipt-${{ inputs.opl_version }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          readonly receipt_ref="$IMAGE_REPOSITORY:receipt-$OPL_VERSION-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           readonly sidecar_root="$RUNNER_TEMP/webui-publication-record-sidecar"
           readonly record_path="$sidecar_root/webui-publication-record.json"
           readonly pull_root="$sidecar_root/pulled"
@@ -1187,7 +1195,7 @@ jobs:
             --authority-mode '${{ inputs.authority_mode }}'
             --carrier-receipt webui-carrier/carrier-receipt.json
             --version-readback webui-carrier/version-descriptor-readback.json
-            --image-repository '${{ inputs.image_repository }}'
+            --image-repository "$IMAGE_REPOSITORY"
             --publication-run-id "$GITHUB_RUN_ID"
             --publication-run-attempt "$GITHUB_RUN_ATTEMPT"
             --publication-executor-sha "$GITHUB_SHA"

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { oplFamilyOwner } from './opl-family-owner.ts';
 
 import { matchesCanonicalReleaseVersion, type AppReleaseChannel } from './release-version.ts';
 
@@ -41,7 +42,7 @@ export function generateFrozenUniversalInstaller(input: FrozenUniversalInstaller
   const appSha = input.appSha.trim();
   const shellSha = input.shellSha.trim();
   const frameworkSha = input.frameworkSha.trim();
-  const repository = input.repository?.trim() || 'gaofeng21cn/one-person-lab-app';
+  const repository = input.repository?.trim() || (process.env.GITHUB_REPOSITORY || 'gaofeng21cn/one-person-lab-app');
   if (!releaseChannels.some((channel) => matchesCanonicalReleaseVersion(channel, version))) {
     throw new Error('version must be a canonical Stable, Preview, or Nightly display version.');
   }
@@ -59,8 +60,8 @@ export function generateFrozenUniversalInstaller(input: FrozenUniversalInstaller
   }
 
   const tag = `v${version}`;
-  const frameworkInstallerUrl = `https://raw.githubusercontent.com/gaofeng21cn/one-person-lab/${frameworkSha}/install.sh`;
-  const frameworkArchiveUrl = `https://github.com/gaofeng21cn/one-person-lab/archive/${frameworkSha}.tar.gz`;
+  const frameworkInstallerUrl = `https://raw.githubusercontent.com/${oplFamilyOwner()}/one-person-lab/${frameworkSha}/install.sh`;
+  const frameworkArchiveUrl = `https://github.com/${oplFamilyOwner()}/one-person-lab/archive/${frameworkSha}.tar.gz`;
   let generated = fs.readFileSync(sourcePath, 'utf8');
   generated = replaceDefault(generated, 'OPL_INSTALL_SCRIPT_URL', frameworkInstallerUrl);
   generated = replaceDefault(generated, 'OPL_APP_RELEASE_REPO', repository);

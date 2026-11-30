@@ -687,6 +687,7 @@ jobs:
           node-version: '24'
       - name: Load shared release-note writer policy
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/prepare-shared-release-note-writer.mjs
       - name: Check live writers and injected fallback failures

@@ -319,6 +319,7 @@ jobs:
       - name: Resolve and validate Full refs from the admitted source
         id: full-refs
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           MAS_SCHOLAR_SKILLS_REF: ${{ inputs.mas_scholar_skills_ref }}
           PRIOR_FULL_ARTIFACT_RUN_ID: ${{ inputs.prior_full_artifact_run_id || steps.finalizer-recovery.outputs.source_run_id }}
@@ -379,6 +380,7 @@ jobs:
       - name: Reconcile imported outcome and admit same-tag Full control
         id: operation
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           BUNDLE_DIGEST: ${{ steps.checkpoint.outputs.bundle_digest }}
           CHECKPOINT_STAGE: ${{ steps.checkpoint.outputs.completed_stage }}
@@ -1674,6 +1676,7 @@ jobs:
 
       - name: Bind Full bytes and export additive checkpoint
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           BUNDLE_DIGEST: ${{ needs.restore-standard.outputs.bundle_digest }}
           QUALIFICATION_COMPLETE: ${{ needs.full-qualification.result == 'success' && needs.full-clean-vm-qualification.result == 'success' }}
         shell: bash
@@ -1959,6 +1962,7 @@ jobs:
 
       - name: Append exact Full bytes to the mutable Standard Release
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
           BUNDLE_DIGEST: ${{ needs.restore-standard.outputs.bundle_digest }}
           SOURCE_RUN_ID: ${{ needs.provenance.outputs.source_run_id }}
@@ -2242,7 +2246,7 @@ jobs:
           standard_attestation_sha="sha256:$(shasum -a 256 "$standard_attestation" | awk '{print $1}')"
           standard_attestation_size="$(wc -c < "$standard_attestation" | tr -d ' ')"
           base_url="https://github.com/$GITHUB_REPOSITORY/releases/download/${standard_tag}"
-          jq -n \
+          jq -n --arg repo "$GITHUB_REPOSITORY" \
             --arg authority_run_id "$GITHUB_RUN_ID" --arg authority_head_sha "$GITHUB_SHA" \
             --arg source_run_id "$SOURCE_RUN_ID" \
             --arg source_artifact "$SOURCE_ARTIFACT" \
@@ -2268,7 +2272,7 @@ jobs:
             --arg published_sha "$published_sha" '
             {
               schema:"opl_homebrew_full_follower_handoff.v1",status:"ready",operation:"append_full",
-              authority:{repository:"gaofeng21cn/one-person-lab-app",workflow:".github/workflows/release-stable.yml",run_id:$authority_run_id,run_attempt:1,executor_head_sha:$authority_head_sha},
+              authority:{repository:$repo,workflow:".github/workflows/release-stable.yml",run_id:$authority_run_id,run_attempt:1,executor_head_sha:$authority_head_sha},
               operation_control:{operation_id:$operation_id,operation_started_at:$operation_started_at,operation_deadline_at:$operation_deadline_at},
               source:{run_id:$source_run_id,checkpoint_artifact:$source_artifact,checkpoint_transport_executor:$checkpoint_transport_executor,transport_run_id:$transport_run_id,completed_stage:"full_qualified",qualification_receipt_sha256:$qualification_sha},
               release:{

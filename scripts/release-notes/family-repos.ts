@@ -13,6 +13,7 @@ import {
   collectComponentChangeSubjects,
   normalizeComponentVersion,
 } from './payload.ts';
+import { oplFamilyOwner } from '../opl-family-owner.ts';
 import type { FamilyRepoChange, ReleaseNoteOptions } from './types.ts';
 
 const familyPayloadRefSpecs = [
@@ -56,23 +57,23 @@ const familyPayloadRefSpecs = [
 const defaultFamilyRepoWindowSpecs = [
   {
     label: 'OPL Framework',
-    repository: 'gaofeng21cn/one-person-lab',
+    repository: `${oplFamilyOwner()}/one-person-lab`,
   },
   {
     label: 'MAS',
-    repository: 'gaofeng21cn/med-autoscience',
+    repository: `${oplFamilyOwner()}/med-autoscience`,
   },
   {
     label: 'MAG',
-    repository: 'gaofeng21cn/med-autogrant',
+    repository: `${oplFamilyOwner()}/med-autogrant`,
   },
   {
     label: 'RCA',
-    repository: 'gaofeng21cn/redcube-ai',
+    repository: `${oplFamilyOwner()}/redcube-ai`,
   },
   {
     label: 'OPL Meta Agent',
-    repository: 'gaofeng21cn/opl-meta-agent',
+    repository: `${oplFamilyOwner()}/opl-meta-agent`,
   },
 ] as const;
 

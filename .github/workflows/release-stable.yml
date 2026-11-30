@@ -190,6 +190,7 @@ jobs:
 
       - name: Require the current Latest App release to be complete
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
@@ -261,6 +262,8 @@ jobs:
       - name: Resolve frozen active Shell build profile
         id: shell_profile
         shell: bash
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: node --experimental-strip-types app-source/scripts/active-shell-build-profile.ts --app-root app-source --github-output "$GITHUB_OUTPUT"
 
       - name: Checkout frozen Shell authority cohort
@@ -274,7 +277,7 @@ jobs:
       - name: Checkout frozen Framework authority cohort
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/one-person-lab
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
           ref: ${{ steps.authority.outputs.framework_ref }}
           path: framework-source
           fetch-depth: 0
@@ -981,6 +984,7 @@ jobs:
       - name: Bind Docker WebUI to the exact Stable cohort
         id: authority
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           OPERATION: ${{ inputs.operation }}
           RESUME_SOURCE_CUTOFF_OBSERVED_AT: ${{ needs.admission.outputs.operation_started_at }}
         shell: bash

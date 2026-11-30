@@ -25,6 +25,8 @@ runs:
     - name: Resolve active Shell build profile
       id: profile
       shell: bash
+      env:
+        OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
       run: node --experimental-strip-types scripts/active-shell-build-profile.ts --github-output "$GITHUB_OUTPUT"
 
     - name: Checkout active shell

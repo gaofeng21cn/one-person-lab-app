@@ -62,6 +62,7 @@ import {
   type StableDispatchPlan,
   type WorkflowArtifact,
 } from './stable-release-dispatch/types.ts';
+import { oplFamilyOwner } from './opl-family-owner.ts';
 
 export {
   activeStableRunIds,
@@ -108,7 +109,7 @@ const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const activeShellBuild = readActiveShellBuildProfile(appRoot);
 const defaultRepository = 'gaofeng21cn/one-person-lab-app';
 const shellRemote = `https://github.com/${activeShellBuild.repository}.git`;
-const frameworkRemote = 'https://github.com/gaofeng21cn/one-person-lab.git';
+const frameworkRemote = `https://github.com/${oplFamilyOwner()}/one-person-lab.git`;
 
 const defaultRuntime: Runtime = {
   runner(command, args, options) {

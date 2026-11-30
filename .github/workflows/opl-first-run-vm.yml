@@ -614,13 +614,14 @@ jobs:
         id: shell_ref
         shell: bash
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           STUDIO_REF_INPUT: ${{ steps.diagnostic_inputs.outputs.shell_ref }}
           STUDIO_REF_LABEL: opl-studio ref
           STUDIO_REF_FIELD: shell_ref
         run: &resolve-studio-ref |
           set -euo pipefail
           shell_ref="$STUDIO_REF_INPUT"
-          repo_url="https://github.com/gaofeng21cn/opl-studio.git"
+          repo_url="https://github.com/$OPL_FAMILY_OWNER/opl-studio.git"
           shell_sha="$(git ls-remote "$repo_url" "refs/heads/$shell_ref" "refs/tags/$shell_ref" "$shell_ref" | awk 'NR==1 {print $1}')"
           if [[ "$shell_sha" =~ ^[0-9a-fA-F]{40}$ ]]; then
             echo "shell_sha=$shell_sha" >> "$GITHUB_OUTPUT"
@@ -650,6 +651,7 @@ jobs:
         id: smoke_harness_ref
         shell: bash
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           STUDIO_REF_INPUT: ${{ steps.diagnostic_inputs.outputs.smoke_harness_ref }}
           STUDIO_REF_LABEL: opl-studio smoke harness ref
           STUDIO_REF_FIELD: smoke_harness_ref
@@ -725,10 +727,12 @@ jobs:
         id: framework_ref
         if: ${{ inputs.framework_ref != '' }}
         shell: bash
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: |
           set -euo pipefail
           framework_ref="${{ inputs.framework_ref }}"
-          repo_url="https://github.com/gaofeng21cn/one-person-lab.git"
+          repo_url="https://github.com/$OPL_FAMILY_OWNER/one-person-lab.git"
           framework_sha="$(git ls-remote "$repo_url" "refs/heads/$framework_ref" "refs/tags/$framework_ref" "$framework_ref" | awk 'NR==1 {print $1}')"
           if [[ "$framework_sha" =~ ^[0-9a-fA-F]{40}$ ]]; then
             echo "framework_sha=$framework_sha" >> "$GITHUB_OUTPUT"
@@ -759,6 +763,7 @@ jobs:
         if: ${{ steps.diagnostic_inputs.outputs.profile == 'full' && steps.diagnostic_inputs.outputs.diagnostic_scope == 'release_gate' }}
         shell: bash
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           MAS_REF: ${{ inputs.mas_ref }}
         run: |
           set -euo pipefail
@@ -766,7 +771,7 @@ jobs:
           tmp_dir="$(mktemp -d)"
           trap 'rm -rf "$tmp_dir"' EXIT
           git -C "$tmp_dir" init -q
-          git -C "$tmp_dir" remote add origin https://github.com/gaofeng21cn/med-autoscience.git
+          git -C "$tmp_dir" remote add origin "https://github.com/$OPL_FAMILY_OWNER/med-autoscience.git"
           git -C "$tmp_dir" fetch --depth=1 origin "$MAS_REF" >/dev/null
           mas_sha="$(git -C "$tmp_dir" rev-parse FETCH_HEAD)"
           test "$mas_sha" = "$MAS_REF" || { echo "::error::Resolved MAS SHA does not match mas_ref."; exit 1; }
@@ -777,6 +782,7 @@ jobs:
         if: ${{ steps.diagnostic_inputs.outputs.profile == 'full' && steps.diagnostic_inputs.outputs.diagnostic_scope == 'release_gate' }}
         shell: bash
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           MAS_SCHOLAR_SKILLS_REF: ${{ inputs.mas_scholar_skills_ref }}
         run: |
           set -euo pipefail
@@ -784,7 +790,7 @@ jobs:
           tmp_dir="$(mktemp -d)"
           trap 'rm -rf "$tmp_dir"' EXIT
           git -C "$tmp_dir" init -q
-          git -C "$tmp_dir" remote add origin https://github.com/gaofeng21cn/mas-scholar-skills.git
+          git -C "$tmp_dir" remote add origin "https://github.com/$OPL_FAMILY_OWNER/mas-scholar-skills.git"
           git -C "$tmp_dir" fetch --depth=1 origin "$MAS_SCHOLAR_SKILLS_REF" >/dev/null
           mas_scholar_skills_sha="$(git -C "$tmp_dir" rev-parse FETCH_HEAD)"
           test "$mas_scholar_skills_sha" = "$MAS_SCHOLAR_SKILLS_REF" || {
@@ -798,6 +804,7 @@ jobs:
         if: ${{ inputs.framework_executor_ref != '' }}
         shell: bash
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           FRAMEWORK_EXECUTOR_REF: ${{ inputs.framework_executor_ref }}
         run: |
           set -euo pipefail
@@ -805,7 +812,7 @@ jobs:
           tmp_dir="$(mktemp -d)"
           trap 'rm -rf "$tmp_dir"' EXIT
           git -C "$tmp_dir" init -q
-          git -C "$tmp_dir" remote add origin https://github.com/gaofeng21cn/one-person-lab.git
+          git -C "$tmp_dir" remote add origin "https://github.com/$OPL_FAMILY_OWNER/one-person-lab.git"
           git -C "$tmp_dir" fetch --depth=1 origin "$FRAMEWORK_EXECUTOR_REF" >/dev/null
           framework_sha="$(git -C "$tmp_dir" rev-parse FETCH_HEAD)"
           test "$framework_sha" = "$FRAMEWORK_EXECUTOR_REF" || { echo "::error::Resolved Framework executor SHA does not match framework_executor_ref."; exit 1; }
@@ -850,7 +857,7 @@ jobs:
       - name: Checkout exact active shell source for VM handoff
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/opl-studio
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/opl-studio
           ref: ${{ steps.smoke_harness_ref.outputs.shell_sha }}
           path: .opl-vm-source-checkouts/opl-studio
           fetch-depth: 1
@@ -865,7 +872,7 @@ jobs:
         if: ${{ inputs.framework_ref != '' && inputs.package_profile != 'homebrew-full' && steps.diagnostic_inputs.outputs.diagnostic_scope != 'post_publication_optional_certification' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/one-person-lab
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
           ref: ${{ steps.framework_ref.outputs.framework_sha }}
           path: .opl-vm-source-checkouts/framework
           fetch-depth: 1
@@ -875,7 +882,7 @@ jobs:
         if: ${{ steps.framework_executor_ref.outputs.api_version == '1.0' && steps.mas_ref.outputs.mas_sha != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/med-autoscience
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/med-autoscience
           ref: ${{ steps.mas_ref.outputs.mas_sha }}
           path: .opl-vm-source-checkouts/med-autoscience
           fetch-depth: 1
@@ -885,7 +892,7 @@ jobs:
         if: ${{ steps.framework_executor_ref.outputs.api_version == '1.0' && steps.mas_scholar_skills_ref.outputs.mas_scholar_skills_sha != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/mas-scholar-skills
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/mas-scholar-skills
           ref: ${{ steps.mas_scholar_skills_ref.outputs.mas_scholar_skills_sha }}
           path: .opl-vm-source-checkouts/mas-scholar-skills
           fetch-depth: 1
@@ -895,7 +902,7 @@ jobs:
         if: ${{ steps.framework_executor_ref.outputs.api_version == '1.0' && steps.framework_executor_ref.outputs.framework_sha != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gaofeng21cn/one-person-lab
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
           ref: ${{ steps.framework_executor_ref.outputs.framework_sha }}
           path: .opl-vm-source-checkouts/framework-executor
           fetch-depth: 1
@@ -918,6 +925,7 @@ jobs:
       - name: Build exact clean VM source handoff
         shell: bash
         env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           ARTIFACT_APP_CHECKED_OUT: ${{ steps.artifact-app.outcome == 'success' }}
           LEGACY_MAS_SEED: ${{ steps.framework_executor_ref.outputs.api_version == '1.0' && steps.mas_ref.outputs.mas_sha != '' && steps.mas_scholar_skills_ref.outputs.mas_scholar_skills_sha != '' }}
           ARTIFACT_APP_SHA: ${{ steps.diagnostic_inputs.outputs.artifact_app_sha }}
@@ -1005,7 +1013,7 @@ jobs:
           const checkout = fs.mkdtempSync(path.join(RUNNER_TEMP, 'opl-clean-vm-catalog-'));
           try {
             execFileSync('git', ['init', '-q', checkout]);
-            execFileSync('git', ['-C', checkout, 'fetch', '--quiet', '--no-tags', '--depth=1', 'https://github.com/gaofeng21cn/opl-catalog.git', source.ref], { timeout: 60_000 });
+            execFileSync('git', ['-C', checkout, 'fetch', '--quiet', '--no-tags', '--depth=1', `https://github.com/${process.env.OPL_FAMILY_OWNER}/opl-catalog.git`, source.ref], { timeout: 60_000 });
             if (execFileSync('git', ['-C', checkout, 'rev-parse', 'FETCH_HEAD'], { encoding: 'utf8' }).trim() !== source.ref) {
               throw new Error('Clean VM catalog checkout differs from the frozen App source pin.');
             }
