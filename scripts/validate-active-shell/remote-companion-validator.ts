@@ -118,12 +118,21 @@ export function validateRemoteCompanionInternetContract(internet: Record<string,
     phone_action_routing: 'existing_conversation_uses_owning_host; new_conversation_selects_one_host',
     phone_account_session_store: 'keychain_when_unlocked_this_device_only',
     phone_account_sign_out: 'close_live_account_connections_clear_session_and_hide_previous_account_data',
-    account_access_bearer_usage: 'exchange_only_with_fixed_link_service_over_system_trusted_https',
+    account_access_bearer_usage: 'exchange_with_fixed_opl_cloud_over_system_trusted_https; updated_clients_send_only_link_service_grants_to_relay',
     host_public_key_source: 'same_account_registered_host_directory; reject_silent_change_to_existing_pin',
     account_business_claim: 'pinned_noise_peer_and_exact_active_relay_host_client_grant',
     revoked_device_auto_enrollment_allowed: false,
     existing_unrevoked_pairings_remain_compatible: true,
   }, 'OPL Link account access');
+  fields(internet.account_access?.cloud_service_grant, {
+    origin: 'https://cloud.medopl.com',
+    path: '/api/v2/client/service-grant',
+    service: 'link_relay',
+    scope: 'device:enroll',
+    authorized_relay_origin: 'https://link.medopl.com',
+    legacy_gateway_bearer: 'production_compatibility_until_updated_desktop_and_ios_are_qualified',
+    admission: 'cloud_allowlist_for_host_registration_host_discovery_and_account_enrollment',
+  }, 'OPL Link Cloud service grant');
   const api = internet.service_api;
   fields(api?.account_hosts, { method: 'GET', path: '/api/v1/link/account/hosts',
     authentication: 'gateway_account_access_token' }, 'OPL Link account host discovery');
