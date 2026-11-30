@@ -267,6 +267,24 @@ export function validateRemoteCompanionContract(policy: Record<string, any>, wir
     'OPL Link extension implementation status must agree with its separate contract');
   validateRemoteCompanionWireContract(wire, policy);
   validateRemoteCompanionInternetContract(readContract('app-remote-companion-internet.json'));
+  if (policy.standalone_host_and_menubar_cooperation !== undefined) {
+    fields(policy.standalone_host_and_menubar_cooperation, {
+      single_background_engine: 'opl_link_host_via_owner_only_control_socket',
+      studio_deduplication: 'disable_embedded_link_internet_and_proxy_controls_when_standalone_host_is_running',
+      default_pure_app_user_behavior: 'retain_opl_app_electron_tray_and_clean_exit_when_standalone_link_not_enabled',
+      single_icon_cooperation: 'yield_electron_tray_when_macos_opl_link_menubar_is_active_and_restore_automatically_on_exit_hide_or_opt_out',
+    }, 'OPL Link menubar cooperation');
+    closedSet(
+      policy.standalone_host_and_menubar_cooperation.four_state_visual_cues,
+      [
+        'opl_app_only_native_tray',
+        'opl_link_only_interlocking_links',
+        'opl_app_and_link_active_core_inside_links',
+        'opl_app_active_with_link_paused',
+      ],
+      'OPL Link four-state visual cues',
+    );
+  }
   requireValue(!status.public_internet_native_loop_qualified || status.managed_internet_service_deployed,
     'Public native qualification requires the managed service deployment');
 }

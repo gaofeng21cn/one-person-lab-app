@@ -173,4 +173,8 @@ test('GUI, product topology and native page states stay aligned with the compani
   const missingRecovery = structuredClone(page);
   missingRecovery.states = missingRecovery.states.filter((x: string) => x !== 'attention');
   assert.throws(() => validateRemoteCompanionPageState(missingRecovery), /supported values/);
+  const coop = policy();
+  assert.equal(coop.standalone_host_and_menubar_cooperation.four_state_visual_cues.length, 4);
+  coop.standalone_host_and_menubar_cooperation.default_pure_app_user_behavior = 'force_background_daemon';
+  assert.throws(() => validateRemoteCompanionContract(coop), /OPL Link menubar cooperation/);
 });
