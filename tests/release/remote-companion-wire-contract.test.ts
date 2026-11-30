@@ -58,3 +58,9 @@ test('file downloads remain thread-relative and generic credential listings excl
   rejects(w => { w.host_routes['GET /devices'].output.devices = 'devices_with_plaintext_tokens'; }, /devices/);
   rejects(w => { w.security = w.security.filter((x: string) => x !== 'workspace_realpath_and_symlink_bounds'); }, /security/);
 });
+
+test('additive thread_projection contract remains bounded within wire v2', () => {
+  assert.doesNotThrow(() => validateRemoteCompanionWireContract(wire(), read('app-remote-companion')));
+  rejects(w => { w.thread_projection.backward_compatible_wire_schema = 'opl_link_studio_wire.v3'; }, /thread projection/);
+  rejects(w => { w.thread_projection.read_thread_optional_input = ['slim']; }, /optional input/);
+});

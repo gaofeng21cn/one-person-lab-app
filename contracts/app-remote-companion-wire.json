@@ -151,7 +151,32 @@
     "readThreadWorkspaceFile": "bounded_file_preview",
     "readThreadWorkspaceGit": "canonical_workspace_git_projection",
     "renameThread": "canonical_thread_rename",
-    "setArchived": "canonical_thread_archive_or_restore"
+    "setArchived": "canonical_thread_archive_or_restore",
+    "readThreadItem": "read_full_untrimmed_single_item_on_demand"
+  },
+  "thread_projection": {
+    "backward_compatible_wire_schema": "opl_link_studio_wire.v2",
+    "read_thread_optional_input": [
+      "slim",
+      "tailTurns",
+      "beforeTurnId",
+      "afterTurnId",
+      "ifRevision"
+    ],
+    "read_thread_optional_output": [
+      "revision",
+      "unchanged",
+      "totalTurns",
+      "hasOlderTurns",
+      "oldestTurnId",
+      "artifactsSummary"
+    ],
+    "read_thread_item_input": [
+      "threadId",
+      "turnId",
+      "itemId"
+    ],
+    "json_compression": "optional_gzip_via_accept_encoding_for_json_responses_never_sse_or_download"
   },
   "turn_input": {
     "threadId": "optional_existing_id",
@@ -181,7 +206,7 @@
     "remote_fragment_bytes": 49152,
     "event_stream_bytes": 67108864
   },
-  "stream_projection": "no_snapshot_cursor; coalesce_text_deltas_into_canonical_thread_reread_instead_of_appending_to_recovery_snapshots",
+  "stream_projection": "no_snapshot_cursor; coalesce_text_deltas_into_active_tail_or_canonical_thread_reread_instead_of_appending_to_recovery_snapshots",
   "event_policy": "reconnect_then_reread_canonical_snapshots; never_replay_mutations",
   "mutation_policy": "requestId_deduplication_and_conflict_rejection; unknown_outcome_requires_canonical_readback",
   "security": [

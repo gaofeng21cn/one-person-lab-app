@@ -1,0 +1,88 @@
+# OPL Link：四层移动加载优化与独立多 Harness 宿主演进架构
+
+Owner: `one-person-lab-app`
+Purpose: `opl_link_mobile_projection_and_universal_host_design`
+State: `active_design`
+Related contracts: [`app-remote-companion.json`](../../contracts/app-remote-companion.json) · [`app-remote-companion-wire.json`](../../contracts/app-remote-companion-wire.json) · [`app-remote-companion-internet.json`](../../contracts/app-remote-companion-internet.json)
+Primary baseline: [`opl-link.md`](opl-link.md)
+
+本文定义 OPL Link 从“依赖 OPL App 桌面 GUI、全量传输历史、仅限单一 Codex 实例”演进为**秒开移动体验 + 通用多 Harness 远程伴侣**的技术设计与产品边界。
+
+---
+
+## 一、背景与真实瓶颈
+
+实测一条长 Codex 对话（例如 `01a1e806-23ad-7d92-bdcc-69106a4f9008`）磁盘体积可达 49 MB、`thread/read` 输出约 38 MB，其中：
+- **用户与助手对话正文**：合计仅约 **0.37 MB（不足 1%）**；
+- **过程明细与元数据**：历史命令输出（~11.2 MB）、推理过程（7.3 MB）、事件记录等占 **99% 以上**。
+
+现有链路同时叠加了四个放大器：
+1. **整包无裁剪下发**：手机界面默认折叠过程步骤，桌面端仍一次性吐出数十 MB 全量工具输出和 diff。
+2. **流式回复高频重读**：`SessionProjection` 在流式 delta 期间每 350 ms 触发一次整条 `readThread(includeTurns: true)`，导致一轮对话反复重拉整条历史。
+3. **无压缩 + Loopback Base64 膨胀**：未启用 `gzip`，走 `LinkLoopback` Base64 分块后膨胀为约 51 MB、数百次串行 RPC 往返。
+4. **手机无加密缓存**：切换对话或退后台返回后全部重新拉取。
+
+---
+
+## 二、方案 A：四层移动加载架构（严格向后兼容 `opl_link_studio_wire.v2`）
+
+所有扩展均保持在 `opl_link_studio_wire.v2` 内**纯增量兼容**：未声明新能力的老宿主或老客户端继续原样工作。
+
+### 1. 桌面端瘦身投影（Slim Projection）与按需展开（`readThreadItem`）
+- **`readThread` 传入 `slim: true`**：
+  - 用户消息与助手正文完整保留（单个极端超大正文做安全上限保护）。
+  - `commandExecution`、`fileChange.diff`、`reasoning.content`、`mcpToolCall` 等过程项超过阈值（默认 1,500 字符）时，投影为保留首尾的摘要预览，并附加 `truncated: true` 与 `fullBytes`。
+  - 始终返回基于全量 turns 扫描的 `artifactsSummary`（改动文件路径 + 正文引用文件），保证分页截断早先轮次后“文件与成果”卡片依然完整。
+- **按需展开方法 `readThreadItem`**：
+  - 仅在用户主动点看被截断过程项详情时，调用 `invoke("readThreadItem", { threadId, turnId, itemId, harnessId? })` 获取完整原始输出（单次上限 8 MiB），以独立可读详情页展示。
+
+### 2. JSON 路由 `gzip` 传输压缩
+- 客户端在 `/invoke`、`/bootstrap` 请求携带 `Accept-Encoding: gzip`（在 `LinkLoopback` 白名单中显式放行 `accept-encoding`）。
+- 宿主机对超过 1 KiB 的 JSON 响应执行 `zlib` gzip 压缩并返回 `Content-Encoding: gzip` + `Vary: Accept-Encoding`。
+- **绝不压缩 SSE `/events` 与二进制分片 `/download`**；iOS 端使用 Darwin 原生 `zlib` 解压并严格校验 `maximum` 上限防 Zip Bomb。
+
+### 3. 轮次窗口分页（Turn Windowing）与活跃尾轮同步
+- **`readThread` 可选参数**：
+  - `tailTurns`（1..200，默认手机首屏拉取最近 15 轮）
+  - `beforeTurnId`（向上翻阅时拉取更早一页，返回 `hasOlderTurns`、`oldestTurnId`、`totalTurns`）
+  - `afterTurnId`（流式刷新期间**仅拉取最后活跃轮次及之后新增轮次**）
+  - `ifRevision`（服务端计算的确定性摘要 `revision`；若未变化且非翻历史请求，直接返回 `{ id, revision, unchanged: true }`）
+- **交互约束**：进入对话先以 `.defaultScrollAnchor(.bottom)` 定位到底部；往上翻到顶部触发加载更早轮次时保持滚动位置不跳动。
+
+### 4. 手机端加密只读加速缓存（`ThreadCache`）
+- 目录位置：`Caches/OPLLinkThreadCache/`（文件保护属性 `.completeFileProtection`），按 `ownerKey`（`serverOrigin | accountScope | hostDeviceId` 哈希）分桶。
+- 容量上限：总计 50 MiB、最多 100 条对话，按文件修改时间 LRU 淘汰；**撤销设备、退出 OPL Gateway 账号或退出演示时立即清空**。
+- 权威边界：**缓存仅供只读首屏秒开，不是第二份历史数据库**。每次点开对话 先 0 ms 展示缓存（如有），随后带 `ifRevision` 向宿主端核对；一切写入、审批、待处理请求仍 100% 以在线宿主端权威回读为准。
+
+---
+
+## 三、方案 B：通用多 Harness 后台宿主（`OPL Link Host`）
+
+### 1. 为什么从 OPL App 拆分为独立后台进程
+- One Person Lab App 是面向复杂知识工作的桌面工作台，用户不会长期保持开启，且无头 Linux 工作站 / GPU 服务器并不运行桌面 GUI。
+- 远程伴侣应下沉为轻量常驻服务 **`OPL Link Host`**（位于 `opl-link/host/`）：
+  - 统一托管 DSH Remote（Noise IK + WebRTC/TURN/WSS Relay）、OPL Cloud 账号授权、单次 QR 配对、30 天设备令牌与 Wire v2+ 瘦身投影层。
+  - 各自 Harness 的**对话历史、执行循环、模型凭据与权限沙箱仍完全归属原宿主**，Host 仅作安全路由器与投影适配器，不创建第二套 Agent Runtime 或历史数据库。
+  - **不放入 `OPL Fleet Agent`**：Fleet Agent 保持“纯只读用量统计、不读取或转发对话正文”的硬信任边界。
+
+### 2. 各 Harness 真实能力矩阵与接口依据
+
+| Harness | ID | 模式 | 底层权威与接口 | 手机端能力范围 |
+| --- | --- | --- | --- | --- |
+| **Codex / OPL App** | `codex` | `readwrite` | 优先通过 `codex app-server proxy` 接入本机共享的 `codex app-server daemon`（与 OPL App 共用而不互相抢锁），回退兼容独立 `codex app-server` | **全功能**：列表、历史、新建、续聊、run 中 `steer`、停止、命令/文件审批、结构化提问、模型选择、工作区浏览下载、重命名、归档 |
+| **Antigravity CLI** | `antigravity-cli` | `readwrite` | 读取 `~/.gemini/antigravity-cli/brain/` 会话存储，执行期通过官方 `agy acp --stdio`（ACP JSON-RPC）建会/续聊/取消并流式回传思考与工具事件 | **完整对话操控**：列表、历史、新建、续聊、停止、思考与工具流、工作区浏览下载 |
+| **Antigravity 桌面端 2.0** | `antigravity-desktop` | `readonly` | **只读**监听 `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` 与工件目录；不探测内部 LS 或绕过 CSRF 鉴权 | **实时只读监控 + 接力**：查看全部历史、实时进展、思考与过程摘要、文件预览下载；界面诚实显示只读状态，并在同机 `antigravity-cli` 在线时提供**“用 Antigravity CLI 接力”** |
+| **OPL DSH** | `dsh` | `readwrite` | 桥接本机运行中的 DSH Web/HTTP Host（`OPL_DSH_HOST_URL` 或本机 profile 状态）；离线时仅上报 `online: false` 不阻塞其他 Harness | **完整对话操控**：浏览 DSH 会话（含其内部 DeepSeek/Claude/Grok/OpenCode 等组合）、续聊、停止、查看文件 |
+
+### 3. 手机端多 Harness 交互原则
+1. **统一聚合入口**：默认在「全部电脑」聚合展示在线主机与 Harness 对话；多于一个 Harness 可用时，侧栏提供轻量筛选胶囊（`全部` · `Codex` · `Antigravity` · `DSH`）。
+2. **明确身份标识**：每条对话副标题与行角标清楚显示所属电脑与 Harness（如 `Codex`、`AGY`、`AGY 桌面 · 只读`、`DSH`）。
+3. **能力驱动 UI**：按钮（新建、`steer`、停止、模型选择、重命名/归档、只读提示条）严格以宿主 `/bootstrap` 声明的 Harness `capabilities` 和对话 `readOnly` 属性为准，绝不渲染必然报错的假按钮。
+4. **新建对话目标选择**：存在多个在线可写“电脑 × Harness”组合时，弹窗明确让用户选择目标（例如 `MacBook · Codex` / `MacBook · Antigravity CLI` / `MacBook · DSH`）。
+
+---
+
+## 四、演进路线与平滑衔接
+1. **Phase A（立即收益）**：在现有 `opl-studio` + `opl-link` iOS 中同时上线四层加载优化，现有 OPL App 用户升级后直接告别 38 MB 卡顿。
+2. **Phase B1（独立 Host）**：在 `opl-link/host/` 交付跨平台独立后台进程 `opl-link-host`（支持 macOS `LaunchAgent` 与 Linux `systemd --user` 常驻及 CLI 配对/状态管理），接入 Codex / Antigravity CLI / Antigravity Desktop / DSH 四大适配器。
+3. **Phase B2（多 Harness 客户端与 App 协同）**：`opl-link` iOS 支持多 Harness 筛选、只读桌面监控与 AGY CLI 接力；后续 OPL App / Studio 只需把“手机访问”设置面板对接本地 `opl-link-host` 控制接口即可无缝交棒。
