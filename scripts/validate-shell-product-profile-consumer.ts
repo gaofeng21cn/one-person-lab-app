@@ -11,6 +11,7 @@ import { parseArgs } from 'node:util';
 import { readActiveShellBuildProfile } from './active-shell-build-profile.ts';
 import { syncAppProductProfileToShell } from './app-product-profile.ts';
 import { appProductProfilePath } from './app-product-profile/paths.ts';
+import { verifyDockerContextPolicy } from './release-webui-carrier.ts';
 
 const fullShaPattern = /^[0-9a-f]{40}$/i;
 const consumerTestPath = 'tests/unit/common-config/oplProductProfile.test.ts';
@@ -89,6 +90,10 @@ export function runShellProductProfileConsumerGate(
     const archivePath = path.join(temporaryRoot, 'shell.tar');
     commandOutput('git', ['archive', '--format=tar', '--output', archivePath, expectedShellSha], shellRoot);
     commandOutput('tar', ['-xf', archivePath, '-C', temporaryRoot], shellRoot);
+    const dockerIgnorePath = path.join(temporaryRoot, '.dockerignore');
+    if (buildProfile.id === 'opl-studio' && fs.existsSync(dockerIgnorePath)) {
+      verifyDockerContextPolicy(dockerIgnorePath);
+    }
     const sourceNodeModules = path.join(shellRoot, 'node_modules');
     if (!fs.existsSync(sourceNodeModules)) {
       throw new Error('Shell consumer checkout dependencies are missing; run the frozen Shell install before this gate.');

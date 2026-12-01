@@ -649,3 +649,53 @@ export function validateWorkflowDispatchWriteAuthorityForWorkflows(appRoot: stri
   }
   return failures;
 }
+
+function collectCompositeActionFiles(root: string, dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  const files: string[] = [];
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectCompositeActionFiles(root, fullPath));
+    } else if (entry.isFile() && (entry.name.endsWith('.yml') || entry.name.endsWith('.yaml'))) {
+      files.push(path.relative(root, fullPath).split(path.sep).join('/'));
+    }
+  }
+  return files;
+}
+
+function findForbiddenCompositeVarExpressions(value: unknown, trail = ''): string[] {
+  if (typeof value === 'string') {
+    return /\$\{\{[^}]*\bvars\./.test(value) ? [trail || '<root>'] : [];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) => findForbiddenCompositeVarExpressions(item, `${trail}[${index}]`));
+  }
+  if (value && typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>).flatMap(([key, child]) =>
+      findForbiddenCompositeVarExpressions(child, trail ? `${trail}.${key}` : key));
+  }
+  return [];
+}
+
+export function validateCompositeActionExpressionPolicy(appRoot: string): number {
+  const id = 'composite_action_expression_policy';
+  let failures = 0;
+  for (const relativePath of collectCompositeActionFiles(appRoot, path.join(appRoot, '.github', 'actions'))) {
+    const parsed = parseWorkflow(appRoot, relativePath, id);
+    if (!parsed) {
+      failures += 1;
+      continue;
+    }
+    const offendingPaths = findForbiddenCompositeVarExpressions(parsed.workflow);
+    for (const keyPath of offendingPaths) {
+      failures += reportFailure(
+        id,
+        `${relativePath} (${keyPath}) references vars.* inside a composite action; pass values via inputs instead`,
+      );
+    }
+  }
+  return failures;
+}

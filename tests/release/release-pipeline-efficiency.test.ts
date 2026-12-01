@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { parse } from 'yaml';
+import { validateCompositeActionExpressionPolicy } from '../../scripts/validate-release-boundary/text-check-runner.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (file: string) => parse(fs.readFileSync(path.join(root, file), 'utf8'));
@@ -163,4 +164,30 @@ test('Standard and fresh Full run preflight before packaging; final clean VM sti
   assert.ok(full.indexOf(preflight) < full.findIndex((s: any) => s.name === 'Install App shell dependencies'));
   const vm = Object.values(read('.github/workflows/opl-first-run-vm.yml').jobs).flatMap((j: any) => j.steps ?? []);
   assert.ok(vm.some((s: any) => s.name === 'Verify dedicated non-admin Gateway release-test account'));
+});
+
+test('composite actions forbid vars.* expressions and stable admission bounds macOS queue dead-wait', () => {
+  assert.equal(validateCompositeActionExpressionPolicy(root), 0);
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-composite-vars-policy-'));
+  try {
+    const actionDir = path.join(tempRoot, '.github', 'actions', 'bad-action');
+    fs.mkdirSync(actionDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(actionDir, 'action.yml'),
+      [
+        'name: Bad Composite Action',
+        'runs:',
+        '  using: composite',
+        '  steps:',
+        '    - run: echo "${{ vars.OPL_FAMILY_OWNER }}"',
+        '      shell: bash',
+      ].join('\n'),
+      'utf8',
+    );
+    assert.equal(validateCompositeActionExpressionPolicy(tempRoot), 1);
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+  const stable = read('.github/workflows/release-stable.yml');
+  assert.ok(stable.jobs['stable-admission-manifest']['timeout-minutes'] <= 8);
 });

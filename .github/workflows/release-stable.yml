@@ -667,7 +667,7 @@ jobs:
     if: ${{ needs.admission.outputs.operation == 'standard' }}
     needs: [admission, protected-operation-admission]
     runs-on: ${{ needs.protected-operation-admission.outputs.macos_release_runner }}
-    timeout-minutes: 15
+    timeout-minutes: 8
     environment: release-stable
     permissions:
       contents: read

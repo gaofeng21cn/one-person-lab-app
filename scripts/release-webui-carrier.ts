@@ -116,7 +116,7 @@ function fileDigest(filePath: string): string {
   return sha256(fs.readFileSync(filePath));
 }
 
-function verifyDockerContextPolicy(dockerIgnorePath: string): JsonRecord {
+export function verifyDockerContextPolicy(dockerIgnorePath: string): JsonRecord {
   let rules: string[];
   try {
     rules = fs

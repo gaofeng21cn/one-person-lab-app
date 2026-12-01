@@ -14,6 +14,7 @@ import {
   validateWorkflowTopologyPolicy,
   validateWorkflowNode24Policy,
   validateStableReleaseActionPinPolicy,
+  validateCompositeActionExpressionPolicy,
   validateWorkflowDispatchWriteAuthorityForWorkflows,
 } from './text-check-runner/workflow-policy.ts';
 
@@ -33,6 +34,7 @@ export {
   validateWorkflowTopologyPolicy,
   validateWorkflowNode24Policy,
   validateStableReleaseActionPinPolicy,
+  validateCompositeActionExpressionPolicy,
   validateManualFullPreviewControlPlane,
   validateIndependentWebuiPreviewTopology,
 };

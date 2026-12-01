@@ -10,6 +10,7 @@ import { validateActionsCachePolicy } from './validate-release-boundary/actions-
 import { validateBunToolchainCompatibility } from './validate-release-boundary/bun-toolchain-compatibility.ts';
 import {
   runReleaseBoundaryTextChecks,
+  validateCompositeActionExpressionPolicy,
   validateStableReleaseActionPinPolicy,
   validateWorkflowTopologyPolicy,
   validateWorkflowDispatchWriteAuthority,
@@ -41,6 +42,7 @@ failures += runReleaseBoundaryTextChecks(appRoot);
 failures += validateWorkflowTopologyPolicy(appRoot);
 failures += validateWorkflowNode24Policy(appRoot);
 failures += validateStableReleaseActionPinPolicy(appRoot);
+failures += validateCompositeActionExpressionPolicy(appRoot);
 failures += validateWorkflowDispatchWriteAuthority(appRoot);
 failures += validateActionsCachePolicy(appRoot);
 failures += validateBunToolchainCompatibility(appRoot);
