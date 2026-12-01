@@ -328,6 +328,12 @@ jobs:
             }
           }
           const baseRef = inputs.get('base_image').ref;
+          const codexRef = inputs.get('codex_cli').ref;
+          const codexVersionMatch = /^@openai\/codex@(\d+\.\d+\.\d+)$/.exec(codexRef ?? '');
+          if (!codexVersionMatch) {
+            throw new Error(`Invalid frozen codex_cli ref: ${String(codexRef)}`);
+          }
+          const codexPackageVersion = codexVersionMatch[1];
           const dockerfile = fs.readFileSync('shells/studio/Dockerfile', 'utf8');
           const marker = /^ARG NODE_IMAGE=.+$/m;
           const onlineCodexInstall = 'npm install --global --prefix /opt/codex "${OPL_CODEX_NPM_SPEC}"';
@@ -337,7 +343,7 @@ jobs:
           const installArg = /^ARG OPL_CODEX_NPM_SPEC$/m;
           const installRun = /^RUN /m;
           if (dockerfile.split(marker).length !== 2 || codexStages.length !== 1 ||
-              codexStage.split(installArg).length !== 2 || codexStage.split(installRun).length !== 2 ||
+              codexStage.split(installArg).length !== 2 ||
               codexStage.split(onlineCodexInstall).length !== 2 || dockerfile.split(onlineCodexInstall).length !== 2) {
             throw new Error('Studio Dockerfile frozen input seam changed');
           }
@@ -346,15 +352,32 @@ jobs:
             'COPY .opl-frozen-inputs/codex-cli.tgz /tmp/codex-cli.tgz',
             'COPY --from=codex-platform /codex-platform.tgz /tmp/codex-platform.tgz',
           ];
-          const frozenStage = codexStage.replace(installArg, copies.join('\n'))
-            .replace(installRun, 'RUN --network=none ')
-            .replace(onlineCodexInstall, 'npm install --offline --omit=optional --ignore-scripts --global --prefix /opt/codex /tmp/codex-cli.tgz "@openai/codex-linux-$(node -p process.arch)@file:/tmp/codex-platform.tgz"');
+          let frozenStage;
+          if (codexStage.split(installRun).length === 2 && !/^ARG OPL_CODEX_PACKAGE_VERSION$/m.test(codexStage)) {
+            frozenStage = codexStage.replace(installArg, copies.join('\n'))
+              .replace(installRun, 'RUN --network=none ')
+              .replace(onlineCodexInstall, 'npm install --offline --omit=optional --ignore-scripts --global --prefix /opt/codex /tmp/codex-cli.tgz "@openai/codex-linux-$(node -p process.arch)@file:/tmp/codex-platform.tgz"');
+          } else if (/^ARG OPL_CODEX_PACKAGE_VERSION$/m.test(codexStage) && codexStage.includes('/opt/codex/bin/codex --version')) {
+            const trailingNewlines = /\n*$/.exec(codexStage)?.[0] || '\n\n';
+            frozenStage = [
+              'FROM ${NODE_IMAGE} AS codex-builder',
+              ...copies,
+              'ARG OPL_CODEX_PACKAGE_VERSION',
+              'RUN --network=none test -n "${OPL_CODEX_NPM_SPEC}" && test -n "${OPL_CODEX_PACKAGE_VERSION}" \\',
+              '  && npm install --offline --omit=optional --ignore-scripts --global --prefix /opt/codex /tmp/codex-cli.tgz "@openai/codex-linux-$(node -p process.arch)@file:/tmp/codex-platform.tgz" \\',
+              '  && /opt/codex/bin/codex --version \\',
+              '  && npm cache clean --force',
+            ].join('\n') + trailingNewlines;
+          } else {
+            throw new Error('Studio Dockerfile frozen input seam changed');
+          }
           const frozenDockerfile = dockerfile.replace(codexStage, () => frozenStage)
             .replace(marker, `ARG NODE_IMAGE=${baseRef}`);
           fs.writeFileSync('webui-carrier/Dockerfile.frozen', frozenDockerfile);
           const outputs = {
             base_ref: baseRef,
-            codex_ref: inputs.get('codex_cli').ref,
+            codex_ref: codexRef,
+            codex_package_version: codexPackageVersion,
           };
           fs.appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(outputs).map(([key, value]) => `${key}=${value}\n`).join(''));
           NODE
@@ -375,6 +398,7 @@ jobs:
             --build-arg 'OPL_APP_REF=${{ inputs.app_ref }}' \
             --build-arg 'OPL_SOURCE_REVISION=${{ inputs.shell_ref }}' \
             --build-arg 'OPL_CODEX_NPM_SPEC=${{ steps.build-inputs.outputs.codex_ref }}' \
+            --build-arg 'OPL_CODEX_PACKAGE_VERSION=${{ steps.build-inputs.outputs.codex_package_version }}' \
             --build-arg OPL_WEBUI_IMAGE_PROFILE=webui-full \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label 'org.opencontainers.image.revision=${{ inputs.app_ref }}' \

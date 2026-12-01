@@ -72,6 +72,7 @@ jobs:
         uses: ./.github/actions/setup-active-shell-deps
         with:
           shell-ref: ${{ inputs.shell_ref }}
+          opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
 
       - name: Resolve Shell source identity
         id: shell

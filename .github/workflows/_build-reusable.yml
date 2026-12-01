@@ -190,6 +190,7 @@ jobs:
         uses: ./.github/actions/setup-active-shell-deps
         with:
           shell-ref: ${{ needs.resolve-active-shell-ref.outputs.shell_sha }}
+          opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
 
       - name: Run active Shell source checks
         shell: bash
@@ -235,6 +236,7 @@ jobs:
         uses: ./.github/actions/setup-active-shell-deps
         with:
           shell-ref: ${{ needs.resolve-active-shell-ref.outputs.shell_sha }}
+          opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
 
       - name: TypeScript type check (active Shell)
         working-directory: ${{ needs.resolve-active-shell-ref.outputs.shell_root }}
@@ -259,6 +261,7 @@ jobs:
         with:
           shell-ref: ${{ needs.resolve-active-shell-ref.outputs.shell_sha }}
           install-dependencies: 'true'
+          opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
 
       - name: Install App root validation dependencies
         run: npm ci --ignore-scripts
@@ -293,6 +296,7 @@ jobs:
         with:
           shell-ref: ${{ needs.resolve-active-shell-ref.outputs.shell_sha }}
           fetch-depth: '0'
+          opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
 
       - name: Install App validation dependencies without lifecycle scripts
         working-directory: .

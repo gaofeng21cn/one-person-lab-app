@@ -11,6 +11,10 @@ inputs:
   github_token:
     description: GitHub token used for exact run and artifact readback.
     required: true
+  opl_family_owner:
+    description: Optional OPL family repository owner override.
+    required: false
+    default: ''
 outputs:
   owner_run_id:
     description: Exact Full owner run retained by this root follow-up operation.
@@ -101,7 +105,7 @@ runs:
     - name: Reconcile Full target state through the canonical controller
       id: owner
       env:
-        OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+        OPL_FAMILY_OWNER: ${{ inputs.opl_family_owner || github.repository_owner }}
         GH_TOKEN: ${{ inputs.github_token }}
         SOURCE_RUN_ID: ${{ steps.source.outputs.source_run_id }}
         APP_REF: ${{ steps.source.outputs.app_ref }}

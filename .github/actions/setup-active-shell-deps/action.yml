@@ -18,6 +18,10 @@ inputs:
     description: Whether to run the active shell postinstall script after dependency install.
     required: false
     default: 'true'
+  opl-family-owner:
+    description: Optional OPL family repository owner override.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -26,7 +30,7 @@ runs:
       id: profile
       shell: bash
       env:
-        OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+        OPL_FAMILY_OWNER: ${{ inputs.opl-family-owner || github.repository_owner }}
       run: node --experimental-strip-types scripts/active-shell-build-profile.ts --github-output "$GITHUB_OUTPUT"
 
     - name: Checkout active shell

@@ -485,6 +485,7 @@ jobs:
         with:
           shell-ref: main
           install-dependencies: 'false'
+          opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
 
       - name: Install App root validation dependencies
         run: npm ci --ignore-scripts
@@ -589,6 +590,7 @@ jobs:
         with:
           shell-ref: main
           install-dependencies: 'false'
+          opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
 
       - name: Install App root validation dependencies
         run: npm ci --ignore-scripts

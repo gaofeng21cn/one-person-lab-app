@@ -585,6 +585,38 @@ test('the release workflow installs the verified Codex archive in its builder st
     .replace(online, 'npm install --offline --omit=optional --ignore-scripts --global --prefix /opt/codex /tmp/codex-cli.tgz "@openai/codex-linux-$(node -p process.arch)@file:/tmp/codex-platform.tgz"');
   assert.equal(frozen, expected);
   assert.notEqual(run(dockerfile.replace('AS codex-builder', 'AS different-builder')).status, 0);
+
+  const modernDockerfile = [
+    'ARG NODE_IMAGE=source',
+    'FROM ${NODE_IMAGE} AS codex-builder',
+    'ARG OPL_CODEX_NPM_SPEC',
+    'ARG OPL_CODEX_PACKAGE_VERSION',
+    'ARG OPL_CODEX_PLATFORM_VERSION',
+    'ARG OPL_CODEX_PLATFORM_SHA256',
+    'ARG OPL_CODEX_PLATFORM_INTEGRITY',
+    'RUN node -e "check" "${OPL_CODEX_NPM_SPEC}" "${OPL_CODEX_PACKAGE_VERSION}"',
+    'RUN --mount=type=bind,target=/mnt/build-context \\',
+    '  if [ -s /mnt/build-context/.opl-frozen-inputs/codex-cli.tgz ]; then \\',
+    '    tar -xzf /mnt/build-context/.opl-frozen-inputs/codex-cli.tgz; \\',
+    '  else \\',
+    `    ${online} "@openai/codex-linux-arm64@npm:@openai/codex@\${OPL_CODEX_PACKAGE_VERSION}-linux-arm64"; \\`,
+    '  fi \\',
+    '  && /opt/codex/bin/codex --version',
+    'RUN npm cache clean --force',
+    '',
+    'FROM ${NODE_IMAGE} AS final',
+  ].join('\n');
+  fs.writeFileSync(path.join(root, 'outputs'), '');
+  const modernResult = run(modernDockerfile);
+  assert.equal(modernResult.status, 0, modernResult.stderr);
+  const modernFrozen = fs.readFileSync(path.join(root, 'webui-carrier/Dockerfile.frozen'), 'utf8');
+  assert.match(modernFrozen, new RegExp(`^ARG NODE_IMAGE=${baseRef}$`, 'm'));
+  assert.match(modernFrozen, /^COPY \.opl-frozen-inputs\/codex-cli\.tgz \/tmp\/codex-cli\.tgz$/m);
+  assert.match(modernFrozen, /^RUN --network=none test -n "\$\{OPL_CODEX_NPM_SPEC\}"/m);
+  assert.match(modernFrozen, /\/tmp\/codex-cli\.tgz "@openai\/codex-linux-\$\(node -p process\.arch\)@file:\/tmp\/codex-platform\.tgz"/);
+  assert.doesNotMatch(modernFrozen, /--mount=type=bind/);
+  const outputs = fs.readFileSync(path.join(root, 'outputs'), 'utf8');
+  assert.match(outputs, /^codex_package_version=1\.2\.3$/m);
 });
 
 test('frozen Codex artifact verification binds exact tgz bytes and package identity', () => {
@@ -1030,6 +1062,7 @@ test('reusable WebUI workflow qualifies both architectures before the public ver
   assert.match(buildRun, /--build-arg 'OPL_FRAMEWORK_REF=/);
   assert.doesNotMatch(buildRun, /OPL_FLOW_REF|inputs\.get\('opl_flow'\)/);
   assert.match(buildRun, /--build-arg 'OPL_CODEX_NPM_SPEC=/);
+  assert.match(buildRun, /--build-arg 'OPL_CODEX_PACKAGE_VERSION=\$\{\{ steps\.build-inputs\.outputs\.codex_package_version \}\}'/);
   assert.match(buildRun, /validate-webui-runtime-image\.ts/);
   assert.match(buildRun, /curl --fail/);
   assert.equal(
