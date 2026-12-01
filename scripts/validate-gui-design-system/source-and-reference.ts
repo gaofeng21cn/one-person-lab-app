@@ -324,34 +324,34 @@ export function validateGuiDesignSystemSourceAndReference({
       'pinned_commit_contains_no_separate_NOTICE_file; preserve_the_root_LICENSE_notice_with_every_vendored_substantial_copy' ||
     sourceUpstream.floating_ref_allowed !== false ||
     !sameStrings(visualSourceCohort.runtime_vendored_source_paths, [
-      'packages/client/ui-primitives/src/icons/index.tsx',
-      'packages/client/ui-primitives/src/icons/props.ts',
+      'packages/client/ui-primitives/src/client/icons/index.tsx',
+      'packages/client/ui-primitives/src/client/icons/props.ts',
       'packages/client/ui-theme/src/styles/base.css',
       'packages/client/ui-theme/src/styles/design-platform.css',
       'packages/client/ui-theme/src/styles/gradient-shadow-text.css',
       'packages/client/ui-theme/src/styles/scrollbar.css',
-      'packages/client/ui-primitives/src/Button.module.css',
-      'packages/client/ui-primitives/src/Input.module.css',
-      'packages/client/ui-primitives/src/Pill.module.css',
-      'packages/client/ui-primitives/src/StateDot.module.css',
-      'packages/client/ui-primitives/src/Tooltip.module.css',
-      'packages/client/ui-primitives/src/Menu.module.css',
+      'packages/client/ui-primitives/src/client/Button.module.css',
+      'packages/client/ui-primitives/src/client/Input.module.css',
+      'packages/client/ui-primitives/src/client/Pill.module.css',
+      'packages/client/ui-primitives/src/client/StateDot.module.css',
+      'packages/client/ui-primitives/src/client/Tooltip.module.css',
+      'packages/client/ui-primitives/src/client/Menu.module.css',
     ]) ||
     !sameStrings(visualSourceCohort.adapter_reference_source_paths, [
       'packages/client/ui-layout/src/client/AppFrame.module.css',
       'packages/client/ui-sidebar/src/client/SidebarRoot.module.css',
       'packages/client/ui-conversation/src/client/skeleton/InputBar.module.css',
       'packages/client/ui-settings-general/src/client/chrome.module.css',
-      'packages/client/ui-primitives/src/Button.tsx',
-      'packages/client/ui-primitives/src/Input.tsx',
-      'packages/client/ui-primitives/src/Pill.tsx',
-      'packages/client/ui-primitives/src/StateDot.tsx',
-      'packages/client/ui-primitives/src/Tooltip.tsx',
-      'packages/client/ui-primitives/src/Menu.tsx',
+      'packages/client/ui-primitives/src/client/Button.tsx',
+      'packages/client/ui-primitives/src/client/Input.tsx',
+      'packages/client/ui-primitives/src/client/Pill.tsx',
+      'packages/client/ui-primitives/src/client/StateDot.tsx',
+      'packages/client/ui-primitives/src/client/Tooltip.tsx',
+      'packages/client/ui-primitives/src/client/Menu.tsx',
     ]) ||
     !sameStrings(visualSourceCohort.deferred_reference_source_paths, [
-      'packages/client/ui-primitives/src/markdown/MessageText.tsx',
-      'packages/client/ui-primitives/src/markdown/MessageText.module.css',
+      'packages/client/ui-primitives/src/client/markdown/MessageText.tsx',
+      'packages/client/ui-primitives/src/client/markdown/MessageText.module.css',
     ]) ||
     sourceShellAdoption.active_shell !== 'opl-studio' ||
     sourceShellAdoption.reuse_mode !== 'bounded_vendored_visual_source_with_opl_adapters' ||

@@ -83,9 +83,9 @@ Standard 与 Full 使用同一个 provider id、server id、registry writer、�
 
 ### 2. Windows / Linux 跨平台现状与演进触发条件
 
-当前 `opl-studio`（`plugins/core/opl-codex-native/src/computer-use.mjs`）仅在 `darwin` 平台启用并解析 `@deepseek-ai/dsh-cua-macos` helper；Windows 侧虽在 `optionalDependencies` 声明了 `@deepseek-ai/dsh-cua-windows`，但上游 `0.2.3-alpha.2` 尚未随包打包 `dsh-cua-windows.exe`，Linux 侧无 DSH 原生 CUA 实现。后续跨平台演进遵循两级路径：
+当前 `opl-studio`（`plugins/core/opl-codex-native/src/computer-use.mjs`）仅在 `darwin` 平台启用并解析 `@deepseek-ai/dsh-cua-macos` helper；Windows 侧虽在 `optionalDependencies` 声明了 `@deepseek-ai/dsh-cua-windows`（`0.2.3-alpha.3`），但其源码 `native-build.ts` 中已安装包布局仍标注为占位实现、尚未提供正式随包分发的 `dsh-cua-windows.exe`，Linux 侧无 DSH 原生 CUA 实现。后续跨平台演进遵循两级路径：
 
-- **默认路径（优先）**：持续跟进官方 DSH `0.2.3-alpha.3+` / 正式版随包打包 `dsh-cua-windows.exe`，在 Windows 上沿用同一 `dsh-cua` 产品合同实现零外部依赖开箱可用。
+- **默认路径（优先）**：持续跟进官方 DSH 后续版本或正式版随包打包 `dsh-cua-windows.exe`，在 Windows 上沿用同一 `dsh-cua` 产品合同实现零外部依赖开箱可用。
 - **可选增强路径（按触发条件评估）**：仅当出现以下任一明确需求时——（a）需要补齐 **Linux 桌面** Computer Use、（b）官方 DSH Windows 随包 helper 长期缺席、或（c）产品明确将“**后台操控不抢前台焦点**”列为核心能力——再考虑以**默认关闭的可选外部连接器**方式接入独立安装的 `cua-driver mcp`，绝不取代默认内建的 `dsh-cua`，亦不改变 Standard/Full 单包交付契约。
 
 ### 3. 与 `opl-dsh` 及本机全局 Codex `cua-driver` 的共存边界

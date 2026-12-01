@@ -104,7 +104,7 @@ export function validateAppSettingsPages(matrix, guiContract) {
   const officialUiReuse = applicationManagementContract.official_ui_reuse;
   if (
     officialUiReuse?.page_identity !== '软件中心' ||
-    officialUiReuse?.upstream_ref !== '4b399c39a6d1479cd84ca591b4d7c88e24d38a96' ||
+    officialUiReuse?.upstream_ref !== '841f76d3c51966375ebed9b25512ebce4ac02079' ||
     officialUiReuse?.upstream_page !== 'deepseek-harness/packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx' ||
     !officialUiReuse?.opl_adapter_boundary?.includes('Framework package projection') ||
     !officialUiReuse?.opl_adapter_boundary?.includes('fresh readback') ||
