@@ -65,6 +65,10 @@ inputs:
     description: Reuse the current build runner and its verified handoff and signing keychain.
     required: false
     default: 'false'
+  opl_family_owner:
+    description: Optional OPL family repository owner override.
+    required: false
+    default: ''
 outputs:
   mas_ref:
     description: Frozen MAS source from the verified handoff.
@@ -79,7 +83,7 @@ runs:
       id: shell_profile
       shell: bash
       env:
-        OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+        OPL_FAMILY_OWNER: ${{ inputs.opl_family_owner || github.repository_owner }}
       run: node --experimental-strip-types one-person-lab-app/scripts/active-shell-build-profile.ts --app-root one-person-lab-app --github-output "$GITHUB_OUTPUT"
 
     - name: Restore exact notarized Full output from the owned runner

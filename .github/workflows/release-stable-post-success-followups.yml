@@ -190,6 +190,7 @@ jobs:
           source_run_id: ${{ needs.route.outputs.source_run_id }}
           smoke_harness_ref: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'reconcile_full_addon' && inputs.smoke_harness_ref || '' }}
           github_token: ${{ github.token }}
+          opl_family_owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
 
   publish-standard-cask:
     if: ${{ needs.route.outputs.homebrew_standard == 'true' }}

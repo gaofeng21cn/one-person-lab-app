@@ -2236,6 +2236,7 @@ jobs:
           TEAM_ID: ${{ secrets.TEAM_ID }}
           IDENTITY: ${{ secrets.IDENTITY }}
           reuse_build_workspace: 'true'
+          opl_family_owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
 
       - name: Clean up keychain
         if: ${{ always() && !inputs.cache_only }}
@@ -2318,6 +2319,7 @@ jobs:
           APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
           TEAM_ID: ${{ secrets.TEAM_ID }}
           IDENTITY: ${{ secrets.IDENTITY }}
+          opl_family_owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           reuse_build_workspace: 'false'
 
       - name: Clean up ARM finalizer keychain

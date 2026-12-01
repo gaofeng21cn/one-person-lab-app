@@ -93,6 +93,25 @@ test('shared dependency caches are restored only for direct main pushes', () => 
   );
 });
 
+test('composite GitHub Actions never reference unsupported vars context', () => {
+  const actionsRoot = path.join(appRoot, '.github', 'actions');
+  const visit = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) return visit(fullPath);
+    return /^action\.ya?ml$/.test(entry.name) ? [fullPath] : [];
+  });
+  const actionFiles = visit(actionsRoot);
+  assert.ok(actionFiles.length > 0);
+  for (const filePath of actionFiles) {
+    const content = fs.readFileSync(filePath, 'utf8');
+    assert.doesNotMatch(
+      content,
+      /\$\{\{[^}]*\bvars\./,
+      `${path.relative(appRoot, filePath)} must accept explicit inputs instead of referencing vars context`,
+    );
+  }
+});
+
 test('reusable Electron/Bun caches share one admission output and main-only miss saves', () => {
   const steps = reusableBuildSteps();
   const env = reusableCacheAdmissionStep().env as Record<string, string>;
