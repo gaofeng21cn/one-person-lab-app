@@ -319,6 +319,7 @@ test('the live control plane is split into Standard build, Standard publish, and
     'freeze',
     'webui-source-authority',
     'webui-qualify',
+    'prebuild-desktop-platforms',
     'prepare-standard-vm-inputs',
     'standard-build',
     'seal-standard-identity',

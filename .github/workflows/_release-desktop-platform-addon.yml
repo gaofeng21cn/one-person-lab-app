@@ -71,6 +71,7 @@ jobs:
     outputs:
       skip_code_quality: ${{ steps.verify.outputs.skip_code_quality }}
       stable_composition_fingerprint: ${{ steps.platform-composition.outputs.stable_composition_fingerprint || steps.verify.outputs.stable_composition_fingerprint }}
+      prebuild_artifact_run_id: ${{ steps.prebuild.outputs.prebuild_artifact_run_id }}
     steps:
       - name: Resolve Standard checkpoint artifact
         id: source
@@ -317,8 +318,86 @@ jobs:
           job_id="$(jq -er --arg job "Build $PLATFORM_ID" '[.[].jobs[] | select(.name | endswith("/ " + $job))] | select(length == 1) | .[0] | select(.status == "completed" and .conclusion == "success") | .id' producer-jobs.json)"
           [[ "$job_id" =~ ^[1-9][0-9]*$ ]]
 
+      - name: Check same-run Desktop platform prebuild artifact
+        id: prebuild
+        if: ${{ inputs.platform_artifact_run_id == '' && inputs.platform_shell_ref == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          PLATFORM_ID: ${{ inputs.platform_id }}
+          VERSION: ${{ inputs.version }}
+          UPDATER_VERSION: ${{ inputs.updater_version }}
+          SOURCE_BUNDLE_DIGEST: ${{ inputs.source_bundle_digest }}
+          APP_REF: ${{ inputs.app_ref }}
+          SHELL_REF: ${{ inputs.shell_ref }}
+          FRAMEWORK_REF: ${{ inputs.framework_ref }}
+          EXPECTED_FINGERPRINT: ${{ steps.verify.outputs.stable_composition_fingerprint }}
+          STAGE_DIR: ${{ steps.source.outputs.stage_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$STAGE_DIR"
+          receipt_name="opl-stable-desktop-prebuild-${SOURCE_RUN_ID}-${PLATFORM_ID}"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" > source-artifacts.json
+          receipt_count="$(jq --arg name "$receipt_name" '[.[].artifacts[] | select(.name == $name and .expired == false)] | length' source-artifacts.json)"
+          if [ "$receipt_count" != "1" ]; then
+            echo "::notice::No reusable prebuild receipt (${receipt_name}) found in run ${SOURCE_RUN_ID}; falling back to platform build."
+            echo "prebuild_artifact_run_id=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          rm -rf prebuild-receipt
+          if ! gh run download "$SOURCE_RUN_ID" -R "$GITHUB_REPOSITORY" --name "$receipt_name" --dir prebuild-receipt; then
+            echo "::notice::Failed to download prebuild receipt (${receipt_name}); falling back to platform build."
+            echo "prebuild_artifact_run_id=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mapfile -t receipts < <(find prebuild-receipt -type f -name prebuild-receipt.json -print | LC_ALL=C sort)
+          if [ "${#receipts[@]}" != "1" ]; then
+            echo "::notice::Unexpected prebuild receipt file count (${#receipts[@]}); falling back to platform build."
+            echo "prebuild_artifact_run_id=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          receipt_file="${receipts[0]}"
+          if ! jq -e \
+            --arg source "$SOURCE_RUN_ID" \
+            --arg platform "$PLATFORM_ID" \
+            --arg version "$VERSION" \
+            --arg updater "$UPDATER_VERSION" \
+            --arg digest "$SOURCE_BUNDLE_DIGEST" \
+            --arg app "$APP_REF" \
+            --arg shell "$SHELL_REF" \
+            --arg framework "$FRAMEWORK_REF" \
+            --arg fingerprint "$EXPECTED_FINGERPRINT" '
+              .schema == "opl_app_stable_desktop_prebuild.v1"
+              and .status == "passed"
+              and .source_run_id == $source
+              and .build_run_id == $source
+              and .platform == $platform
+              and .version == $version
+              and .updater_version == $updater
+              and .source_bundle_digest == $digest
+              and ((.stable_composition_fingerprint // "") == $fingerprint)
+              and .cohort == { app_sha: $app, shell_sha: $shell, framework_sha: $framework }
+              and ((.artifact_name | strings) | startswith("stable-desktop-" + $platform + "-"))
+            ' "$receipt_file" >/dev/null; then
+            echo "::notice::Prebuild receipt failed exact cohort validation; falling back to platform build."
+            echo "prebuild_artifact_run_id=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          artifact_name="$(jq -er '.artifact_name' "$receipt_file")"
+          if ! jq -e --arg platform "$PLATFORM_ID" --arg artifact "$artifact_name" '
+            [.[].artifacts[] | select(.expired == false and (.name | startswith("stable-desktop-" + $platform + "-")))] as $matched
+            | ($matched | length) == 1 and $matched[0].name == $artifact
+          ' source-artifacts.json >/dev/null; then
+            echo "::notice::Prebuild artifact (${artifact_name}) is missing, expired, or ambiguous in run ${SOURCE_RUN_ID}; falling back to platform build."
+            echo "prebuild_artifact_run_id=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Reusing verified same-run Desktop prebuild artifact ${artifact_name} from run ${SOURCE_RUN_ID}."
+          echo "prebuild_artifact_run_id=$SOURCE_RUN_ID" >> "$GITHUB_OUTPUT"
+
   build-platform:
-    if: ${{ inputs.platform_artifact_run_id == '' }}
+    if: ${{ inputs.platform_artifact_run_id == '' && needs.verify-standard-quality.outputs.prebuild_artifact_run_id == '' }}
     needs: [verify-standard-quality]
     permissions:
       contents: read
@@ -340,7 +419,7 @@ jobs:
     secrets: inherit
 
   append-platform:
-    if: ${{ always() && needs.verify-standard-quality.result == 'success' && (needs.build-platform.result == 'success' || inputs.platform_artifact_run_id != '') }}
+    if: ${{ always() && needs.verify-standard-quality.result == 'success' && (needs.build-platform.result == 'success' || inputs.platform_artifact_run_id != '' || needs.verify-standard-quality.outputs.prebuild_artifact_run_id != '') }}
     needs: [verify-standard-quality, build-platform]
     runs-on: ${{ fromJSON(github.ref == 'refs/heads/main' && vars.OPL_RELEASE_TRANSFER_RUNNER_LABELS || '["ubuntu-latest"]') }}
     timeout-minutes: 30
@@ -365,7 +444,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: ${{ format('stable-desktop-{0}-*', inputs.platform_id) }}
-          run-id: ${{ inputs.platform_artifact_run_id || github.run_id }}
+          run-id: ${{ inputs.platform_artifact_run_id || needs.verify-standard-quality.outputs.prebuild_artifact_run_id || github.run_id }}
           github-token: ${{ github.token }}
           path: selected-platform-assets
           merge-multiple: true
@@ -378,7 +457,7 @@ jobs:
           APP_REF: ${{ inputs.app_ref }}
           SHELL_REF: ${{ inputs.shell_ref }}
           BUILD_SHELL_REF: ${{ inputs.platform_shell_ref || inputs.shell_ref }}
-          BUILD_RUN_ID: ${{ inputs.platform_artifact_run_id || github.run_id }}
+          BUILD_RUN_ID: ${{ inputs.platform_artifact_run_id || needs.verify-standard-quality.outputs.prebuild_artifact_run_id || github.run_id }}
           FRAMEWORK_REF: ${{ inputs.framework_ref }}
           SOURCE_RUN_ID: ${{ inputs.source_run_id }}
           SOURCE_BUNDLE_DIGEST: ${{ inputs.source_bundle_digest }}
@@ -466,7 +545,7 @@ jobs:
           PLATFORM_ID: ${{ inputs.platform_id }}
           SOURCE_RUN_ID: ${{ inputs.source_run_id }}
           RELEASE_TAG: ${{ inputs.release_tag }}
-          BUILD_RESULT: ${{ inputs.platform_artifact_run_id != '' && needs.verify-standard-quality.result == 'success' && 'success' || needs.build-platform.result }}
+          BUILD_RESULT: ${{ (inputs.platform_artifact_run_id != '' || needs.verify-standard-quality.outputs.prebuild_artifact_run_id != '') && needs.verify-standard-quality.result == 'success' && 'success' || needs.build-platform.result }}
           APPEND_RESULT: ${{ needs.append-platform.result }}
         shell: bash
         run: |

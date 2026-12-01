@@ -78,8 +78,8 @@ export function validateReleaseBundleTopology(appRoot: string): number {
     id,
     !sameJson(Object.keys(bundleJobs), [
       'resolve-platform-matrix', 'admission', 'freeze', 'webui-source-authority', 'webui-qualify',
-      'prepare-standard-vm-inputs', 'standard-build', 'seal-standard-identity', 'full-candidate',
-      'standard-clean-vm-qualification', 'checkpoint-standard', 'publish-standard',
+      'prebuild-desktop-platforms', 'prepare-standard-vm-inputs', 'standard-build', 'seal-standard-identity',
+      'full-candidate', 'standard-clean-vm-qualification', 'checkpoint-standard', 'publish-standard',
     ]),
     'Bundle jobs must contain only the single Desktop Standard publication topology',
   );
@@ -98,7 +98,37 @@ export function validateReleaseBundleTopology(appRoot: string): number {
   }
   failures += validateReusableCall(id, bundleJobs, 'standard-build', './.github/workflows/_build-reusable.yml');
   failures += validateReusableCall(id, bundleJobs, 'webui-qualify', './.github/workflows/_release-webui-carrier.yml', { contents: 'read', actions: 'read', packages: 'read' });
+  failures += validateReusableCall(id, bundleJobs, 'prebuild-desktop-platforms', './.github/workflows/build-manual.yml', exactReadPermissions);
   failures += validateReusableCall(id, bundleJobs, 'full-candidate', './.github/workflows/full-first-install-release.yml', exactReadPermissions);
+
+  const prebuildDesktop = bundleJobs['prebuild-desktop-platforms'];
+  failures += failIf(
+    id,
+    !prebuildDesktop || prebuildDesktop.with?.invocation_mode !== 'stable_app_build' ||
+      prebuildDesktop.with?.platform_policy !== 'stable_desktop_additional' ||
+      prebuildDesktop.with?.skip_code_quality !== true || prebuildDesktop.with?.non_blocking_prebuild !== true ||
+      prebuildDesktop['continue-on-error'] !== undefined || !needsExactly(prebuildDesktop, ['freeze']) ||
+      prebuildDesktop.secrets !== 'inherit',
+    'prebuild-desktop-platforms must run non-blocking optional Desktop prebuilds after freeze with read-only permissions',
+  );
+  for (const standardJobId of ['standard-build', 'seal-standard-identity', 'standard-clean-vm-qualification', 'checkpoint-standard', 'publish-standard']) {
+    const needsRaw = bundleJobs[standardJobId]?.needs;
+    const needsList = Array.isArray(needsRaw) ? needsRaw : typeof needsRaw === 'string' ? [needsRaw] : [];
+    failures += failIf(
+      id,
+      needsList.includes('prebuild-desktop-platforms'),
+      `Bundle:${standardJobId} must not depend on non-blocking prebuild-desktop-platforms`,
+    );
+  }
+  const reusableBuild = parseWorkflow(appRoot, '.github/workflows/_build-reusable.yml', id);
+  const reusableJobs = reusableBuild ? workflowJobs(reusableBuild.workflow) : {};
+  for (const innerJobId of ['prepare-studio-wsl-host', 'build', 'build-summary']) {
+    failures += failIf(
+      id,
+      reusableJobs[innerJobId]?.['continue-on-error'] !== '${{ inputs.non_blocking_prebuild }}',
+      `_build-reusable.yml:${innerJobId} must bind continue-on-error to inputs.non_blocking_prebuild`,
+    );
+  }
 
   const webuiQualify = bundleJobs['webui-qualify'];
   failures += failIf(

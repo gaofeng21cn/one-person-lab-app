@@ -257,3 +257,65 @@ test('Standard macOS build defers inline notarization and refreshes stapled ZIP/
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 });
+
+test('Linux and Windows Desktop prebuilds overlap Standard without blocking publication and reuse verified receipts', () => {
+  const bundle = read('.github/workflows/_release-bundle.yml').jobs;
+  const prebuild = bundle['prebuild-desktop-platforms'];
+  assert.ok(prebuild);
+  assert.deepEqual(prebuild.needs, ['freeze']);
+  assert.equal(prebuild.uses, './.github/workflows/build-manual.yml');
+  assert.equal(prebuild.with.non_blocking_prebuild, true);
+  assert.equal(prebuild.with.skip_code_quality, true);
+  assert.equal(prebuild['continue-on-error'], undefined);
+  assert.deepEqual(prebuild.permissions, { contents: 'read', actions: 'read' });
+  for (const standardJob of ['standard-build', 'seal-standard-identity', 'standard-clean-vm-qualification', 'checkpoint-standard', 'publish-standard']) {
+    const needs = Array.isArray(bundle[standardJob].needs) ? bundle[standardJob].needs : [bundle[standardJob].needs];
+    assert.equal(needs.includes('prebuild-desktop-platforms'), false, `${standardJob} must not depend on prebuild-desktop-platforms`);
+  }
+
+  for (const jobId of ['prepare-studio-wsl-host', 'build', 'build-summary']) {
+    assert.equal(build[jobId]['continue-on-error'], '${{ inputs.non_blocking_prebuild }}');
+  }
+  assert.ok(build.build['timeout-minutes'] <= 60);
+  const writeReceipt = (build.build.steps as any[]).find((s) => s.name === 'Write Stable Desktop prebuild receipt');
+  assert.ok(writeReceipt);
+  assert.match(writeReceipt.run, /opl_app_stable_desktop_prebuild\.v1/);
+
+  const manual = read('.github/workflows/build-manual.yml');
+  assert.equal(manual.on.workflow_call.inputs.non_blocking_prebuild.default, false);
+  assert.equal(manual.jobs['build-pipeline'].with.non_blocking_prebuild, '${{ inputs.non_blocking_prebuild }}');
+
+  const addon = read('.github/workflows/_release-desktop-platform-addon.yml').jobs;
+  assert.equal(addon['verify-standard-quality'].outputs.prebuild_artifact_run_id, '${{ steps.prebuild.outputs.prebuild_artifact_run_id }}');
+  assert.equal(
+    addon['build-platform'].if,
+    "${{ inputs.platform_artifact_run_id == '' && needs.verify-standard-quality.outputs.prebuild_artifact_run_id == '' }}",
+  );
+  assert.match(addon['append-platform'].if, /needs\.verify-standard-quality\.outputs\.prebuild_artifact_run_id != ''/);
+  const downloadStep = (addon['append-platform'].steps as any[]).find((s) => s.name === 'Download exact independently built Desktop platform artifact');
+  assert.equal(
+    downloadStep.with['run-id'],
+    '${{ inputs.platform_artifact_run_id || needs.verify-standard-quality.outputs.prebuild_artifact_run_id || github.run_id }}',
+  );
+});
+
+test('checkpoint-full downloads Standard checkpoint and Full package in parallel and finalize-full avoids duplicate hdiutil verify', () => {
+  const fullAddon = read('.github/workflows/_release-full-addon.yml').jobs;
+  const steps = fullAddon['checkpoint-full'].steps as any[];
+  const parallelDownload = steps.find((s) => s.name === 'Download Standard checkpoint and Full package in parallel');
+  assert.ok(parallelDownload);
+  assert.match(parallelDownload.run, /download-github-artifact\.mjs/);
+  assert.match(parallelDownload.run, /OPL_ARTIFACT_DEST=local-standard-checkpoint/);
+  assert.match(parallelDownload.run, /OPL_ARTIFACT_DEST=full-output/);
+  const restoreStep = steps.find((s) => s.name === 'Restore verified Standard checkpoint');
+  assert.equal(restoreStep.with['local-checkpoint-dir'], 'local-standard-checkpoint');
+  assert.equal(steps.some((s) => s.name === 'Download Full package asset set'), false);
+
+  const finalizeAction = read('.github/actions/finalize-full/action.yml');
+  const trustStep = (finalizeAction.runs.steps as any[]).find(
+    (s) => s.name === 'Verify ARM-finalized Full distribution trust and bind manifest',
+  );
+  assert.match(trustStep.run, /if \[ '\$\{\{ steps\.retained_full\.outputs\.restored \}\}' = 'true' \]; then\s+hdiutil verify "\$dmg_path"/);
+  assert.match(trustStep.run, /codesign --verify --deep --strict/);
+  assert.match(trustStep.run, /xcrun stapler validate "\$dmg_path"/);
+});

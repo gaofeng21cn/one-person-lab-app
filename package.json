@@ -104,6 +104,7 @@
     "release:attestation:verify": "node --experimental-strip-types scripts/verify-release-attestations.ts",
     "release:actions-timing": "node --experimental-strip-types scripts/summarize-github-actions-timing.ts",
     "release:incident-status": "node --experimental-strip-types scripts/release-incident-status.ts",
+    "release:macos-runner": "node --experimental-strip-types scripts/toggle-macos-release-runner.ts",
     "release:full:admission-preflight": "node --experimental-strip-types scripts/validate-full-addon-admission.ts",
     "release:cache-plan": "node --experimental-strip-types scripts/write-actions-cache-plan.ts",
     "release:readiness-summary": "node --experimental-strip-types scripts/summarize-release-readiness.ts",
