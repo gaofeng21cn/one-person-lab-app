@@ -677,7 +677,7 @@ test('frozen platform archive must match the sealed Linux binary for the image a
   }
 });
 
-test('Docker context policy requires recursive tgz exclusion and the sole frozen Codex exception', () => {
+test('Docker context policy requires recursive tgz exclusion and admits only audited frozen input archives', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-webui-docker-context-'));
   const recursiveRule = '**/*.tgz';
   const frozenException = '!.opl-frozen-inputs/codex-cli.tgz';
@@ -690,10 +690,33 @@ test('Docker context policy requires recursive tgz exclusion and the sole frozen
     frozen_codex_exception: frozenException,
   });
 
+  const withAuditedBunRoot = path.join(root, 'audited-bun');
+  fs.mkdirSync(withAuditedBunRoot);
+  const passedWithAuditedBun = verifyDockerContextPolicy(withAuditedBunRoot, [
+    'node_modules',
+    recursiveRule,
+    frozenException,
+    '!.opl-frozen-inputs/npm-lock-cache.tar.gz',
+    '!.opl-frozen-inputs/bun-linux-aarch64.tgz',
+    'dist',
+  ]);
+  assert.equal(passedWithAuditedBun.status, 0, passedWithAuditedBun.stderr || passedWithAuditedBun.stdout);
+  assert.deepEqual(JSON.parse(passedWithAuditedBun.stdout), {
+    schema: 'opl_app_webui_docker_context_policy_verification.v1',
+    status: 'passed',
+    recursive_tgz_rule: recursiveRule,
+    frozen_codex_exception: frozenException,
+  });
+
   for (const [label, rules] of [
     ['root-only', ['*.tgz', frozenException]],
     ['non-adjacent', [recursiveRule, 'dist', frozenException]],
     ['duplicate-exception', [recursiveRule, frozenException, frozenException]],
+    [
+      'duplicate-optional-exception',
+      [recursiveRule, frozenException, '!.opl-frozen-inputs/bun-linux-aarch64.tgz', '!.opl-frozen-inputs/bun-linux-aarch64.tgz'],
+    ],
+    ['unlisted-frozen-tgz', [recursiveRule, frozenException, '!.opl-frozen-inputs/unexpected.tgz']],
     ['additional-tgz-rule', [recursiveRule, frozenException, '!nested/other.tgz']],
   ] as const) {
     const caseRoot = path.join(root, label);
@@ -702,7 +725,7 @@ test('Docker context policy requires recursive tgz exclusion and the sole frozen
     assert.notEqual(rejected.status, 0, label);
     assert.match(
       rejected.stderr,
-      /recursively exclude tgz files and admit only the frozen Codex artifact/,
+      /recursively exclude tgz files and admit only audited frozen input archives/,
       label,
     );
   }
