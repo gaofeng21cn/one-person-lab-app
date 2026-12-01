@@ -4,6 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readActiveShellBuildProfile } from '../active-shell-build-profile.ts';
 import {
+  hostedMacReleaseRunner,
+  ownedMacReleaseRunner,
+} from '../macos-release-runner.ts';
+import {
   buildPreNonceDispatchGuard,
 } from '../release-dispatch-guard.ts';
 import {
@@ -12,6 +16,7 @@ import {
   stableOperationCriticalBlobs,
   stableOperationIdForFrozenCohort,
 } from '../stable-operation-control.ts';
+import { sourceGateMatchesObjectiveFingerprint } from '../stable-operation-control/schema.ts';
 import {
   isFullCheckpointArtifact,
   selectReusableStandardCheckpointArtifact,
@@ -373,11 +378,23 @@ export function buildStandardPlan(input: {
   priorStandardArtifactRunId?: string;
   compositionFingerprint?: string;
   smokeHarnessSha?: string;
+  macosReleaseRunner?: string;
   reusableSourceGate?: unknown;
 }): StableDispatchPlan {
   if (input.smokeHarnessSha && !input.priorStandardArtifactRunId) {
     throw new Error('A Standard verification harness override requires an existing signed artifact run.');
   }
+  const macosReleaseRunner = input.macosReleaseRunner === undefined
+    ? undefined
+    : (() => {
+        const value = text(input.macosReleaseRunner, 'macos_release_runner');
+        if (value !== hostedMacReleaseRunner && value !== ownedMacReleaseRunner) {
+          throw new Error(
+            `--macos-release-runner must be ${hostedMacReleaseRunner} or ${ownedMacReleaseRunner}.`,
+          );
+        }
+        return value;
+      })();
   const smokeHarnessSha = input.smokeHarnessSha
     ? sha(input.smokeHarnessSha, 'smoke_harness_ref')
     : undefined;
@@ -401,7 +418,10 @@ export function buildStandardPlan(input: {
   const objective = input.compositionFingerprint
     ?? (input.priorStandardArtifactRunId ? priorComposition : undefined)
     ?? 'opl-desktop-stable-release';
-  const objectiveFingerprint = smokeHarnessSha ? `${objective}:smoke-harness:${smokeHarnessSha}` : objective;
+  const withSmokeHarness = smokeHarnessSha ? `${objective}:smoke-harness:${smokeHarnessSha}` : objective;
+  const objectiveFingerprint = macosReleaseRunner
+    ? `${withSmokeHarness}:macos-runner:${macosReleaseRunner}`
+    : withSmokeHarness;
   const criticalBlobs = stableOperationCriticalBlobs(appRoot);
   const operationId = stableOperationIdForFrozenCohort({
     objectiveFingerprint,
@@ -413,7 +433,10 @@ export function buildStandardPlan(input: {
   const nonce = input.runtime.randomBytes(16).toString('hex');
   const authorityId = `authority-${operationId}-${nonce.slice(0, 8)}`;
   const reusableSourceGate = input.reusableSourceGate
-    && record(input.reusableSourceGate, 'reusable_source_gate').operation_fingerprint === objectiveFingerprint
+    && sourceGateMatchesObjectiveFingerprint(
+      record(input.reusableSourceGate, 'reusable_source_gate').operation_fingerprint,
+      objectiveFingerprint,
+    )
     ? input.reusableSourceGate
     : undefined;
   const report = reusableSourceGate ?? sourceGate(

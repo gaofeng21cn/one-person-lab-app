@@ -253,7 +253,7 @@ function parsePlatforms(value: string | undefined): string[] {
 
 function usage(): never {
   process.stderr.write(`Usage:
-  npm run release:stable-dispatch -- new-product-release --product-change-summary <summary> [--composition-run-id <tested-studio-run>] [--reuse-standard-run-id <failed-run> --smoke-harness-ref <sha>] [--execute]
+  npm run release:stable-dispatch -- new-product-release --product-change-summary <summary> [--composition-run-id <tested-studio-run>] [--macos-release-runner <macos-latest|opl-release-macos-arm64>] [--reuse-standard-run-id <failed-run> --smoke-harness-ref <sha>] [--execute]
   npm run release:stable-dispatch -- publish-qualified-standard --run-id <qualification-run> [--source-artifact <exact-publication-checkpoint>] [--execute]
   npm run release:stable-dispatch -- append-full --source-run-id <standard-or-full-checkpoint-run> [--source-artifact <exact-full-checkpoint>] [--smoke-harness-ref <sha>] [--verification-app-ref <sha>] [--execute]
 
@@ -285,6 +285,7 @@ async function main(argv: string[], runtime: Runtime = defaultRuntime): Promise<
       'framework-executor-ref': { type: 'string' },
       'smoke-harness-ref': { type: 'string' },
       'verification-app-ref': { type: 'string' },
+      'macos-release-runner': { type: 'string' },
       'desktop-additional-platforms': { type: 'string' },
       'product-change-summary': { type: 'string' },
       output: { type: 'string' },
@@ -294,6 +295,9 @@ async function main(argv: string[], runtime: Runtime = defaultRuntime): Promise<
   const workflow = text(values.workflow, 'workflow');
   if (values['composition-run-id'] && command !== 'new-product-release') {
     throw new Error('--composition-run-id is only used to admit a Standard build.');
+  }
+  if (values['macos-release-runner'] && command !== 'new-product-release') {
+    throw new Error('--macos-release-runner is only used when dispatching a Standard build.');
   }
   if (values['smoke-harness-ref']) validateShellSmokeHarness(runtime, values['smoke-harness-ref']);
   const executorSha = wireSha(runtime, 'origin');
@@ -328,6 +332,7 @@ async function main(argv: string[], runtime: Runtime = defaultRuntime): Promise<
       priorStandardArtifactRunId,
       compositionFingerprint,
       smokeHarnessSha: values['smoke-harness-ref'],
+      macosReleaseRunner: values['macos-release-runner'],
       reusableSourceGate: (values['source-gate-run-id'] || priorStandardArtifactRunId)
         ? readReusableStandardSourceGate(runtime, repository,
           runId(values['source-gate-run-id'] || priorStandardArtifactRunId!, 'source_gate_run_id'),

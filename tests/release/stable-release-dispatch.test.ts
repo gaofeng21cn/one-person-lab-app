@@ -30,10 +30,13 @@ import {
   workflowDispatchArgs,
 } from '../../scripts/stable-release-dispatch.ts';
 import {
+  decodeStableOperationAuthorityCarrier,
   stableOperationCriticalBlobs,
   stableOperationCriticalBlobPaths,
   stableOperationIdForFrozenCohort,
+  validateStableOperationAuthority,
 } from '../../scripts/stable-operation-control.ts';
+import { verifyPreDispatchAuthorityEvidence } from '../../scripts/release-dispatch-guard.ts';
 
 const appRoot = path.resolve(import.meta.dirname, '../..');
 const appSha = '1'.repeat(40);
@@ -1002,4 +1005,108 @@ test('release command errors retain transport context but redact signed URLs and
   assert.match(detail, /EOF/);
   assert.match(detail, /connection reset/);
   assert.equal(commandDetail({ status: 1, stdout: '', stderr: 'fatal: missing local file' }), 'fatal: missing local file');
+});
+
+test('macOS runner failover produces a distinct operation_id while reusing the verified source gate', () => {
+  let ranSourceGate = false;
+  const reusableSourceGate = {
+    schema: 'opl_app_release_source_gate.v1',
+    status: 'passed',
+    operation_fingerprint: 'opl-desktop-stable-release',
+    typed_blocker: null,
+    admission: { status: 'passed', immutable_cohort: { app_sha: appSha, shell_sha: shellSha, framework_sha: frameworkSha } },
+    checks: [{ id: 'app_frozen_commit_reachable', status: 'passed' }],
+  };
+  const runtime = {
+    runner(command: string, args: string[]) {
+      if (command === 'git' && args.join(' ') === 'rev-parse HEAD') {
+        return { status: 0, stdout: `${appSha}\n`, stderr: '' };
+      }
+      if (command === process.execPath && args.includes('--test')) {
+        return { status: 0, stdout: '', stderr: '' };
+      }
+      if (command === process.execPath) {
+        ranSourceGate = true;
+        return { status: 1, stdout: '', stderr: 'unexpected sourceGate execution' };
+      }
+      if (command === 'gh' && args.join(' ') === 'api user --jq .login') {
+        return { status: 0, stdout: 'gaofeng21cn\n', stderr: '' };
+      }
+      if (command === 'gh') {
+        return { status: 0, stdout: JSON.stringify([{ total_count: 0, workflow_runs: [] }]), stderr: '' };
+      }
+      return { status: 0, stdout: '', stderr: '' };
+    },
+    now: () => new Date('2026-12-01T16:00:00.000Z'),
+    randomBytes: (size: number) => Buffer.alloc(size, 2),
+    wait: async () => {},
+  };
+
+  const plan = buildStandardPlan({
+    runtime,
+    workflow: '.github/workflows/release-stable.yml',
+    appSha,
+    shellSha,
+    frameworkSha,
+    desktopAdditionalPlatforms: ['linux-x64', 'windows-x64'],
+    productChangeSummary: 'Fail over hosted macOS build to owned ARM64 pool.',
+    macosReleaseRunner: 'opl-release-macos-arm64',
+    reusableSourceGate,
+  });
+
+  assert.equal(ranSourceGate, false);
+  const expectedFingerprint = 'opl-desktop-stable-release:macos-runner:opl-release-macos-arm64';
+  assert.equal(plan.authority?.operation_id, stableOperationIdForFrozenCohort({
+    objectiveFingerprint: expectedFingerprint,
+    appSha,
+    shellSha,
+    frameworkSha,
+    criticalBlobs: stableOperationCriticalBlobs(appRoot),
+  }));
+  assert.notEqual(plan.authority?.operation_id, stableOperationIdForFrozenCohort({
+    objectiveFingerprint: 'opl-desktop-stable-release',
+    appSha,
+    shellSha,
+    frameworkSha,
+    criticalBlobs: stableOperationCriticalBlobs(appRoot),
+  }));
+
+  const decoded = validateStableOperationAuthority(decodeStableOperationAuthorityCarrier({
+    carrier: plan.workflow_inputs.authority_carrier!,
+    authorityDigest: plan.authority!.authority_digest,
+    authorityId: plan.authority!.authority_id,
+  }));
+  assert.equal(decoded.objective_fingerprint, expectedFingerprint);
+  const evidence = verifyPreDispatchAuthorityEvidence({
+    expectedAppSha: appSha,
+    expectedShellSha: shellSha,
+    expectedFrameworkSha: frameworkSha,
+    expectedObjectiveFingerprint: decoded.objective_fingerprint,
+    expectedOperationId: decoded.operation_id,
+    sourceGateReport: decoded.pre_dispatch_evidence.source_gate,
+    preNonceGuardReport: decoded.pre_dispatch_evidence.pre_nonce_guard,
+  });
+  assert.equal(evidence.status, 'passed');
+
+  assert.throws(() => verifyPreDispatchAuthorityEvidence({
+    expectedAppSha: appSha,
+    expectedShellSha: shellSha,
+    expectedFrameworkSha: frameworkSha,
+    expectedObjectiveFingerprint: 'opl-desktop-stable-release:other-objective',
+    expectedOperationId: decoded.operation_id,
+    sourceGateReport: decoded.pre_dispatch_evidence.source_gate,
+    preNonceGuardReport: decoded.pre_dispatch_evidence.pre_nonce_guard,
+  }), /objective fingerprint/);
+
+  assert.throws(() => buildStandardPlan({
+    runtime,
+    workflow: '.github/workflows/release-stable.yml',
+    appSha,
+    shellSha,
+    frameworkSha,
+    desktopAdditionalPlatforms: [],
+    productChangeSummary: 'Invalid pool test',
+    macosReleaseRunner: 'invalid-runner-pool',
+    reusableSourceGate,
+  }), /--macos-release-runner must be macos-latest or opl-release-macos-arm64/);
 });
