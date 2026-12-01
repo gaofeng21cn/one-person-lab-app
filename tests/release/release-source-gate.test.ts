@@ -146,6 +146,44 @@ test('Shell product-profile consumer uses the frozen Studio validator while pres
   }
 });
 
+test('Shell product-profile consumer enforces Docker context policy on committed .dockerignore', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-shell-consumer-dockerignore-'));
+  const shellRoot = path.join(root, 'shell');
+  fs.mkdirSync(path.join(shellRoot, 'node_modules'), { recursive: true });
+  fs.mkdirSync(path.join(shellRoot, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(shellRoot, '.gitignore'), 'node_modules/\n', 'utf8');
+  fs.writeFileSync(path.join(shellRoot, 'package.json'), '{"name":"opl-studio"}\n', 'utf8');
+  fs.writeFileSync(path.join(shellRoot, 'scripts', 'validate-opl-studio-candidate.mjs'), 'process.exit(0);\n', 'utf8');
+
+  const git = (...args: string[]): string => {
+    const result = spawnSync('git', args, { cwd: shellRoot, encoding: 'utf8' });
+    assert.equal(result.status, 0, [result.stderr, result.stdout].filter(Boolean).join('\n'));
+    return result.stdout.trim();
+  };
+
+  try {
+    git('init', '-q');
+    git('config', 'user.name', 'OPL Release Test');
+    git('config', 'user.email', 'release-test@example.invalid');
+    fs.writeFileSync(path.join(shellRoot, '.dockerignore'), '**/*.tgz\n!.opl-frozen-inputs/codex-cli.tgz\n', 'utf8');
+    git('add', '.gitignore', '.dockerignore', 'package.json', 'scripts/validate-opl-studio-candidate.mjs');
+    git('commit', '-qm', 'compliant dockerignore');
+    const compliantSha = git('rev-parse', 'HEAD');
+    assert.equal(runShellProductProfileConsumerGate({ shellRoot, expectedShellSha: compliantSha, shellId: 'opl-studio' }).status, 'passed');
+
+    fs.writeFileSync(path.join(shellRoot, '.dockerignore'), '**/*.tgz\n', 'utf8');
+    git('add', '.dockerignore');
+    git('commit', '-qm', 'drifted dockerignore');
+    const driftedSha = git('rev-parse', 'HEAD');
+    assert.throws(
+      () => runShellProductProfileConsumerGate({ shellRoot, expectedShellSha: driftedSha, shellId: 'opl-studio' }),
+      /Shell Docker context must recursively exclude tgz files/,
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('Framework release CLI consumer validates the exact archive while preserving local edits', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-framework-release-cli-command-'));
   const frameworkRoot = path.join(root, 'framework');
