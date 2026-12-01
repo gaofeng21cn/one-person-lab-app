@@ -70,6 +70,31 @@ Standard 与 Full 使用同一个 provider id、server id、registry writer、�
 结构化行为、system Chrome 要求和 Codex session authority。`dsh-cua` 只负责视觉桌面操作，
 或在结构化路径无法表达任务时作为桌面视觉兜底，不得替代 Playwright MCP 的默认浏览器角色。
 
+## 技术路线评估、跨平台演进与生态共存（2026-12-01 决策）
+
+结合上游 [DSH Computer Use 子系统](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/computer-use.md) 与开源跨平台驱动 [trycua/cua（`cua-driver`）](https://github.com/trycua/cua/blob/main/libs/cua-driver/README.md) 的全面调研，OPL App 明确以下长期选型与演进边界：
+
+### 1. 默认底座锁定 DSH 原生 `dsh-cua`，不替换为 `cua-driver`
+
+- **单包交付与签名公证闭环**：`dsh-cua-macos/native/bin` 已随 Studio 打包并保留上游签名，Standard 与 Full 载荷完全一致，用户无需额外安装外部常驻守护进程（如独立 `CuaDriver.app` 或要求 macOS 26+、采用 FSL-1.1-MIT 协议的 Cua Spaces）。
+- **审批与权限控制面已闭环**：OPL App 已基于 `dsh-cua` 完成 `elicit`/`allow` 同意模式、持久化应用授权撤销/重试以及 Unix socket 真实 macOS TCC 探测，替换为上游原生工具目录会破坏既有产品控制面。
+- **执行器与浏览器职责契合**：OPL App 主执行器为 Codex，契合 `dsh-cua` 的代码化操控（`cua_run_code`）；浏览器自动化已由 `playwright-mcp` 独占，避免与 `cua-driver` 内置 CDP 浏览器能力产生职责重叠。
+- **明确排除 `Cua Driver native`（进程内 SDK）**：上游 [`@deepseek-ai/dsh-experimental-computer-use-cua-driver-native`](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/experimental/computer-use-cua-driver-native/README.zh.md) 将原生运行时直接加载进宿主进程，桌面权限耦合宿主应用且原生崩溃会连带终止 Studio 主进程，不符合桌面产品的稳定性红线。
+
+### 2. Windows / Linux 跨平台现状与演进触发条件
+
+当前 `opl-studio`（`plugins/core/opl-codex-native/src/computer-use.mjs`）仅在 `darwin` 平台启用并解析 `@deepseek-ai/dsh-cua-macos` helper；Windows 侧虽在 `optionalDependencies` 声明了 `@deepseek-ai/dsh-cua-windows`，但上游 `0.2.3-alpha.2` 尚未随包打包 `dsh-cua-windows.exe`，Linux 侧无 DSH 原生 CUA 实现。后续跨平台演进遵循两级路径：
+
+- **默认路径（优先）**：持续跟进官方 DSH `0.2.3-alpha.3+` / 正式版随包打包 `dsh-cua-windows.exe`，在 Windows 上沿用同一 `dsh-cua` 产品合同实现零外部依赖开箱可用。
+- **可选增强路径（按触发条件评估）**：仅当出现以下任一明确需求时——（a）需要补齐 **Linux 桌面** Computer Use、（b）官方 DSH Windows 随包 helper 长期缺席、或（c）产品明确将“**后台操控不抢前台焦点**”列为核心能力——再考虑以**默认关闭的可选外部连接器**方式接入独立安装的 `cua-driver mcp`，绝不取代默认内建的 `dsh-cua`，亦不改变 Standard/Full 单包交付契约。
+
+### 3. 与 `opl-dsh` 及本机全局 Codex `cua-driver` 的共存边界
+
+`opl-dsh` 作为多 Harness 本地 Agent 中台，在跨 Antigravity / Codex / Claude Code 场景下推荐共享本机独立安装的 `cua-driver`（MCP 形态，详见 `opl-dsh/docs/computer-use.md`）。当同一台 Mac 上同时使用 OPL App 与全局注册了 `cua-driver` 的 Codex CLI 时，由于 OPL App 会通过 `-c mcp_servers.dsh_cua.*` 动态注入 `dsh_cua` 而 Codex 同时读取 `~/.codex/config.toml`，会话内可能同时出现 `dsh_cua` 与 `cua-driver` 两套桌面操控工具。推荐规避方式二选一：
+
+- 若希望本机所有 Codex 入口统一使用 `cua-driver`，可在 OPL App「设置 → Capabilities → Computer Use」中关闭内建 `dsh_cua`；
+- 若希望 OPL App 继续使用内建 `dsh_cua`，则将 `cua-driver` 配置在需要它的受信任项目级 `.codex/config.toml` 中，避免在 `~/.codex/config.toml` 全局注册。
+
 ## 机器合同与验证入口
 
 - 产品策略：`contracts/app-gui-product-contract.json#computer_use_policy`
