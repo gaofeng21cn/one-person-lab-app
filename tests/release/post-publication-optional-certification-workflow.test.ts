@@ -109,7 +109,8 @@ test('Desktop recovery consumes a completed Linux follow-up and the successful S
   assert.match(authority.run, /[.]event == "workflow_dispatch" and [.]conclusion == "success"\s+and [.]display_title == \("Desktop linux-x64 reconcile for Stable run " \+ \$source\)/);
   assert.match(authority.run, /if \[ "\$standard_published" = false \] && \[ "\$certification_kind" = desktop_artifacts \]/);
   assert.match(authority.run, /resume-standard \/ publish-standard-nonlatest"\)\s+and [.]status == "completed" and [.]conclusion == "success"\s+\)\] \| length == 1/);
-  assert.match(authority.run, /startswith\("Desktop "\).*then\s+certify_macos=false/);
+  assert.match(authority.run, /\bcertify_macos=false\b/);
+  assert.doesNotMatch(authority.run, /\bcertify_macos=true\b/);
   const receiptGate = workflow.jobs.receipt.steps.find((step: Record<string, unknown>) => step.name === 'Require the selected Linux certification');
   assert.equal(receiptGate.if, "${{ needs.resolve-app-release.outputs.applicable == 'true' }}");
 });

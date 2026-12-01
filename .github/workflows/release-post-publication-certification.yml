@@ -321,10 +321,12 @@ jobs:
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          certify_macos=true
-          if jq -e '.display_title | startswith("Desktop ")' followup-run.json >/dev/null; then
-            certify_macos=false
-          fi
+          # Pre-publication Standard clean-VM qualification already certifies
+          # the exact published macOS DMG bytes under release-stable credentials.
+          # Keep automatic Desktop artifact certification scoped to Linux
+          # clean-install verification instead of re-running macOS VM smoke
+          # without release-stable credentials or a bound build cohort.
+          certify_macos=false
           {
             echo "applicable=true"
             echo "reason_code=desktop_artifacts_followup"
