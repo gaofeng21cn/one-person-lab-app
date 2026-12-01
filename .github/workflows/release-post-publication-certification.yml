@@ -631,6 +631,8 @@ jobs:
     outputs:
       eligible: ${{ steps.capability.outputs.eligible }}
       reason_code: ${{ steps.capability.outputs.reason_code }}
+      cohort_run_id: ${{ steps.cohort.outputs.run_id }}
+      cohort_ref: ${{ steps.cohort.outputs.cohort_ref }}
     steps:
       - name: Mint read-only Ops GitHub App token
         id: ops_app_token
@@ -671,6 +673,45 @@ jobs:
             echo 'reason_code=operator_deferred' >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Resolve sealed Standard cohort producer
+        id: cohort
+        if: ${{ steps.capability.outputs.eligible == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve-app-release.outputs.tag }}
+          APP_SHA: ${{ needs.resolve-app-release.outputs.app_sha }}
+          SHELL_SHA: ${{ needs.resolve-app-release.outputs.shell_sha }}
+          FRAMEWORK_SHA: ${{ needs.resolve-app-release.outputs.framework_sha }}
+          DMG_NAME: ${{ needs.resolve-app-release.outputs.standard_artifact_name }}
+          DMG_DIGEST: ${{ needs.resolve-app-release.outputs.standard_artifact_digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          attestation=opl-release-attestation.json
+          expected_digest="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" | jq -er --arg name "$attestation" '
+            [.assets[] | select(.name == $name)] | select(length == 1) | .[0].digest | select(test("^sha256:[0-9a-f]{64}$"))
+          ')"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$attestation"
+          test "sha256:$(sha256sum "$attestation" | awk '{print $1}')" = "$expected_digest"
+
+          # A resumed publication still uses the original Standard producer.
+          run_id="$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg tag "$RELEASE_TAG" \
+            --arg app "$APP_SHA" --arg shell "$SHELL_SHA" --arg framework "$FRAMEWORK_SHA" \
+            --arg dmg_name "$DMG_NAME" --arg dmg_digest "$DMG_DIGEST" '
+            select(.schema == "opl_app_release_attestation.v1" and .status == "passed")
+            | .publication_record
+            | select(.schema == "opl_app_stable_operation_publication_record.v1"
+              and .publication_target == {repository:$repo,tag:$tag}
+              and .operation.authority.cohort == {app_sha:$app,shell_sha:$shell,framework_sha:$framework}
+              and ([.publication_intent.payload_assets[] | select(.name == $dmg_name and .digest == $dmg_digest)] | length == 1))
+            | .operation.run_bound_control.run_id | strings | select(test("^[1-9][0-9]*$"))
+          ' "$attestation")"
+          cohort_ref="$(jq -er '.release.bundle_digest | strings | select(test("^sha256:[0-9a-f]{64}$"))' "$attestation")"
+          {
+            echo "run_id=$run_id"
+            echo "cohort_ref=$cohort_ref"
+          } >> "$GITHUB_OUTPUT"
+
   certify-standard-vm:
     if: ${{ needs.resolve-app-release.outputs.applicable == 'true' && needs.resolve-app-release.outputs.certify_macos == 'true' && needs.admit-macos-vm.outputs.eligible == 'true' }}
     needs: [resolve-app-release, admit-macos-vm]
@@ -682,6 +723,9 @@ jobs:
       release_tag: ${{ needs.resolve-app-release.outputs.tag }}
       published_artifact_name: ${{ needs.resolve-app-release.outputs.standard_artifact_name }}
       published_artifact_digest: ${{ needs.resolve-app-release.outputs.standard_artifact_digest }}
+      release_cohort_artifact_name: ${{ format('opl-release-standard-vm-bound-{0}-cohort', needs.admit-macos-vm.outputs.cohort_run_id) }}
+      release_artifact_run_id: ${{ needs.admit-macos-vm.outputs.cohort_run_id }}
+      release_cohort_ref: ${{ needs.admit-macos-vm.outputs.cohort_ref }}
       artifact_app_ref: ${{ needs.resolve-app-release.outputs.app_sha }}
       shell_ref: ${{ needs.resolve-app-release.outputs.shell_sha }}
       smoke_harness_ref: ${{ needs.resolve-app-release.outputs.shell_sha }}

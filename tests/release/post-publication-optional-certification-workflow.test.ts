@@ -143,6 +143,9 @@ test('Desktop macOS certification remains read-only and Standard-only', () => {
   assert.equal(certify.uses, './.github/workflows/opl-first-run-vm.yml');
   assert.deepEqual(certify.permissions, { contents: 'read', actions: 'read' });
   assert.equal(certify.with.release_tag, '${{ needs.resolve-app-release.outputs.tag }}');
+  assert.equal(certify.with.release_cohort_artifact_name, "${{ format('opl-release-standard-vm-bound-{0}-cohort', needs.admit-macos-vm.outputs.cohort_run_id) }}");
+  assert.equal(certify.with.release_artifact_run_id, '${{ needs.admit-macos-vm.outputs.cohort_run_id }}');
+  assert.equal(certify.with.release_cohort_ref, '${{ needs.admit-macos-vm.outputs.cohort_ref }}');
   assert.equal(certify.with.package_profile, 'standard');
   assert.equal(workflow.jobs['certify-full-vm'], undefined);
 });
