@@ -142,6 +142,19 @@ export function objectiveFingerprint(value: unknown): string {
   return normalized;
 }
 
+const macosRunnerFailoverSuffix = /:macos-runner:(?:macos-latest|opl-release-macos-arm64)$/;
+
+export function sourceGateMatchesObjectiveFingerprint(
+  sourceGateFingerprint: unknown,
+  expectedObjectiveFingerprint: string,
+): boolean {
+  if (typeof sourceGateFingerprint !== 'string') return false;
+  const expected = objectiveFingerprint(expectedObjectiveFingerprint);
+  if (sourceGateFingerprint === expected) return true;
+  const withoutRunnerFailover = expected.replace(macosRunnerFailoverSuffix, '');
+  return withoutRunnerFailover !== expected && sourceGateFingerprint === withoutRunnerFailover;
+}
+
 export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;

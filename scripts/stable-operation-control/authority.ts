@@ -16,6 +16,7 @@ import {
   record,
   runAttempt,
   runId,
+  sourceGateMatchesObjectiveFingerprint,
   text,
 } from './schema.ts';
 import type {
@@ -45,7 +46,7 @@ function preDispatchEvidence(input: {
   if (
     sourceGate.schema !== 'opl_app_release_source_gate.v1'
     || sourceGate.status !== 'passed'
-    || sourceGate.operation_fingerprint !== objectiveFingerprint(input.objectiveFingerprint)
+    || !sourceGateMatchesObjectiveFingerprint(sourceGate.operation_fingerprint, input.objectiveFingerprint)
     || !sourceGateCohort
     || typeof sourceGateCohort !== 'object'
     || Array.isArray(sourceGateCohort)

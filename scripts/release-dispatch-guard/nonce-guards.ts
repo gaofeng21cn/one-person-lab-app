@@ -1,4 +1,5 @@
 import { classifyStableSourceOperation } from '../stable-followup-router.ts';
+import { sourceGateMatchesObjectiveFingerprint } from '../stable-operation-control/schema.ts';
 import {
   normalizeStableFailureFingerprint,
   stableFailureFingerprintsEqual,
@@ -310,8 +311,10 @@ export function verifyPreDispatchAuthorityEvidence(input: {
     !input.sourceGateReport
     || typeof input.sourceGateReport !== 'object'
     || Array.isArray(input.sourceGateReport)
-    || (input.sourceGateReport as Record<string, unknown>).operation_fingerprint
-      !== input.expectedObjectiveFingerprint
+    || !sourceGateMatchesObjectiveFingerprint(
+      (input.sourceGateReport as Record<string, unknown>).operation_fingerprint,
+      input.expectedObjectiveFingerprint,
+    )
   ) {
     throw new Error('Pre-dispatch source-gate evidence does not match the issued authority objective fingerprint.');
   }
