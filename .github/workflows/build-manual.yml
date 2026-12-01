@@ -57,6 +57,11 @@ on:
         description: DSH composition selected by the published Standard source gate.
         type: string
         default: ''
+      non_blocking_prebuild:
+        description: When true, run optional Desktop builds in non-blocking prebuild mode for same-run reuse.
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       platform:
@@ -359,6 +364,8 @@ jobs:
       shell_ref: ${{ inputs.shell_ref }}
       framework_ref: ${{ inputs.framework_ref }}
       cache_role: ${{ inputs.invocation_mode == 'stable_app_build' && 'stable_desktop_additional' || '' }}
+      non_blocking_prebuild: ${{ inputs.non_blocking_prebuild }}
+      prebuild_source_run_id: ${{ inputs.invocation_mode == 'stable_app_build' && inputs.source_run_id || '' }}
       stable_composition_fingerprint: ${{ inputs.stable_composition_fingerprint }}
       release_bundle_digest: ${{ inputs.invocation_mode == 'stable_app_build' && inputs.source_bundle_digest || '' }}
       release_cohort_ref: ${{ inputs.invocation_mode == 'stable_app_build' && inputs.source_bundle_digest || '' }}

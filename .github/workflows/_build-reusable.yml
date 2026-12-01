@@ -95,6 +95,14 @@ on:
         description: Main-owned cache admission role. Empty except audited Desktop additional callers.
         type: string
         default: ''
+      non_blocking_prebuild:
+        description: When true, inner build jobs continue-on-error and emit per-platform prebuild receipts without blocking Standard publication.
+        type: boolean
+        default: false
+      prebuild_source_run_id:
+        description: Outer Stable source run ID bound into optional Desktop prebuild receipts.
+        type: string
+        default: ''
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -311,6 +319,7 @@ jobs:
     runs-on: ${{ fromJSON(github.ref == 'refs/heads/main' && inputs.cache_role == 'stable_desktop_additional' && vars.OPL_RELEASE_LINUX_X64_RUNNER_LABELS || '["ubuntu-latest"]') }}
     needs: [resolve-active-shell-ref]
     if: ${{ contains(inputs.matrix, 'windows') && needs.resolve-active-shell-ref.outputs.shell_id == 'opl-studio' }}
+    continue-on-error: ${{ inputs.non_blocking_prebuild }}
     steps:
       - name: Checkout frozen App bootstrap authority
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -447,6 +456,8 @@ jobs:
 
   build:
     name: Build ${{ matrix.platform }}
+    timeout-minutes: 60
+    continue-on-error: ${{ inputs.non_blocking_prebuild }}
     runs-on: >-
       ${{ github.ref == 'refs/heads/main' && inputs.cache_role == 'stable_desktop_additional' && matrix.platform == 'linux-x64'
         && fromJSON(vars.OPL_RELEASE_LINUX_X64_RUNNER_LABELS || '["ubuntu-latest"]')
@@ -1660,6 +1671,56 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+      - name: Write Stable Desktop prebuild receipt
+        if: ${{ success() && inputs.non_blocking_prebuild && inputs.cache_role == 'stable_desktop_additional' && (matrix.platform == 'linux-x64' || matrix.platform == 'windows-x64') }}
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          PREBUILD_SOURCE_RUN_ID: ${{ inputs.prebuild_source_run_id || github.run_id }}
+          PREBUILD_PLATFORM: ${{ matrix.platform }}
+          PREBUILD_VERSION: ${{ inputs.opl_release_version }}
+          PREBUILD_UPDATER_VERSION: ${{ inputs.opl_updater_version }}
+          PREBUILD_BUNDLE_DIGEST: ${{ inputs.release_bundle_digest }}
+          PREBUILD_COMPOSITION_FINGERPRINT: ${{ inputs.stable_composition_fingerprint }}
+          PREBUILD_APP_SHA: ${{ inputs.ref }}
+          PREBUILD_SHELL_SHA: ${{ needs.resolve-active-shell-ref.outputs.shell_sha }}
+          PREBUILD_FRAMEWORK_SHA: ${{ inputs.framework_ref }}
+          PREBUILD_ARTIFACT_NAME: ${{ inputs.append_commit_hash && format('{0}-{1}', matrix.artifact-name, steps.commit.outputs.short) || matrix.artifact-name }}
+        run: |
+          set -euo pipefail
+          actual_app_sha="$(git rev-parse HEAD)"
+          test "$actual_app_sha" = "$PREBUILD_APP_SHA"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const receipt = {
+            schema: 'opl_app_stable_desktop_prebuild.v1',
+            status: 'passed',
+            source_run_id: process.env.PREBUILD_SOURCE_RUN_ID,
+            build_run_id: process.env.GITHUB_RUN_ID,
+            platform: process.env.PREBUILD_PLATFORM,
+            version: process.env.PREBUILD_VERSION,
+            updater_version: process.env.PREBUILD_UPDATER_VERSION,
+            source_bundle_digest: process.env.PREBUILD_BUNDLE_DIGEST,
+            stable_composition_fingerprint: process.env.PREBUILD_COMPOSITION_FINGERPRINT || '',
+            cohort: {
+              app_sha: process.env.PREBUILD_APP_SHA,
+              shell_sha: process.env.PREBUILD_SHELL_SHA,
+              framework_sha: process.env.PREBUILD_FRAMEWORK_SHA,
+            },
+            artifact_name: process.env.PREBUILD_ARTIFACT_NAME,
+          };
+          fs.writeFileSync('prebuild-receipt.json', `${JSON.stringify(receipt, null, 2)}\n`);
+          NODE
+
+      - name: Upload Stable Desktop prebuild receipt
+        if: ${{ success() && inputs.non_blocking_prebuild && inputs.cache_role == 'stable_desktop_additional' && (matrix.platform == 'linux-x64' || matrix.platform == 'windows-x64') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opl-stable-desktop-prebuild-${{ inputs.prebuild_source_run_id || github.run_id }}-${{ matrix.platform }}
+          path: prebuild-receipt.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload macOS DMG-only artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: success() && startsWith(matrix.platform, 'macos')
@@ -1677,6 +1738,7 @@ jobs:
     runs-on: ${{ fromJSON(github.ref == 'refs/heads/main' && (inputs.operation == 'standard' || inputs.cache_role == 'stable_desktop_additional') && vars.OPL_RELEASE_CONTROL_RUNNER_LABELS || '["ubuntu-latest"]') }}
     needs: [workflow-lint, lint-format, typecheck, release-boundary, active-shell-tests, build]
     if: ${{ always() }}
+    continue-on-error: ${{ inputs.non_blocking_prebuild }}
 
     steps:
       - name: Require every applicable source and artifact gate

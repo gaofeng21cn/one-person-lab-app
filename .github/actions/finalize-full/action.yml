@@ -349,7 +349,9 @@ runs:
           rm -rf "$mount_point" "$extracted_runtime_dir"
         }
         trap cleanup_mount EXIT
-        hdiutil verify "$dmg_path"
+        if [ '${{ steps.retained_full.outputs.restored }}' = 'true' ]; then
+          hdiutil verify "$dmg_path"
+        fi
         hdiutil attach "$dmg_path" -nobrowse -readonly -mountpoint "$mount_point" >/dev/null
         mounted=true
         app_paths=()

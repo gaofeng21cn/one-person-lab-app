@@ -965,6 +965,29 @@ jobs:
       source_cutoff_observed_at: ${{ needs.webui-source-authority.outputs.source_cutoff_observed_at }}
     secrets: inherit
 
+  prebuild-desktop-platforms:
+    if: ${{ inputs.channel == 'stable' && inputs.stable_desktop_additional_platforms != '' && inputs.stable_desktop_additional_platforms != '[]' }}
+    needs: [freeze]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/build-manual.yml
+    with:
+      invocation_mode: stable_app_build
+      platform_policy: stable_desktop_additional
+      platform_ids: ${{ inputs.stable_desktop_additional_platforms }}
+      app_ref: ${{ needs.freeze.outputs.app_sha }}
+      shell_ref: ${{ needs.freeze.outputs.shell_sha }}
+      framework_ref: ${{ needs.freeze.outputs.framework_sha }}
+      skip_code_quality: true
+      opl_release_version: ${{ needs.freeze.outputs.version }}
+      opl_updater_version: ${{ needs.freeze.outputs.updater_version }}
+      source_run_id: ${{ github.run_id }}
+      source_bundle_digest: ${{ needs.freeze.outputs.bundle_digest }}
+      stable_composition_fingerprint: ${{ needs.freeze.outputs.stable_composition_fingerprint }}
+      non_blocking_prebuild: true
+    secrets: inherit
+
   prepare-standard-vm-inputs:
     if: ${{ inputs.channel == 'stable' && inputs.prior_standard_artifact_run_id == '' }}
     needs: [freeze]

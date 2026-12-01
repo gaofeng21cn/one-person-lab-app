@@ -1619,6 +1619,41 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: '${{ github.sha }}', path: app-source }
 
+      - name: Download Standard checkpoint and Full package in parallel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STANDARD_RUN_ID: ${{ needs.restore-standard.outputs.source_run_id }}
+          STANDARD_ARTIFACT: ${{ needs.restore-standard.outputs.source_artifact }}
+          FULL_ARTIFACT: opl-full-first-install-dmg-${{ needs.restore-standard.outputs.version }}-mac-arm64
+          OPL_ARTIFACT_CACHE: ${{ runner.temp }}/opl-checkpoint-full-download-cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf local-standard-checkpoint full-output
+          mkdir -p "$OPL_ARTIFACT_CACHE"
+          (
+            OPL_ARTIFACT_RUN_ID="$STANDARD_RUN_ID" \
+              OPL_ARTIFACT_NAME="$STANDARD_ARTIFACT" \
+              OPL_ARTIFACT_DEST=local-standard-checkpoint \
+              node --use-env-proxy app-source/scripts/download-github-artifact.mjs
+          ) &
+          pid_std=$!
+          (
+            OPL_ARTIFACT_RUN_ID="$GITHUB_RUN_ID" \
+              OPL_ARTIFACT_NAME="$FULL_ARTIFACT" \
+              OPL_ARTIFACT_DEST=full-output \
+              node --use-env-proxy app-source/scripts/download-github-artifact.mjs
+          ) &
+          pid_full=$!
+          rc_std=0
+          rc_full=0
+          wait "$pid_std" || rc_std=$?
+          wait "$pid_full" || rc_full=$?
+          if [ "$rc_std" -ne 0 ] || [ "$rc_full" -ne 0 ]; then
+            echo "::error::Parallel checkpoint-full artifact download failed (standard=$rc_std, full=$rc_full)."
+            exit 1
+          fi
+
       - name: Restore verified Standard checkpoint
         id: checkpoint
         uses: ./app-source/.github/actions/restore-release-checkpoint
@@ -1627,12 +1662,7 @@ jobs:
           source-run-id: ${{ needs.restore-standard.outputs.source_run_id }}
           source-artifact: ${{ needs.restore-standard.outputs.source_artifact }}
           github-token: ${{ github.token }}
-
-      - name: Download Full package asset set
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: opl-full-first-install-dmg-${{ needs.restore-standard.outputs.version }}-mac-arm64
-          path: full-output
+          local-checkpoint-dir: local-standard-checkpoint
 
       - name: Download exact hosted Full core qualification
         if: ${{ needs.full-qualification.result == 'success' && needs.full-clean-vm-qualification.result == 'success' }}
