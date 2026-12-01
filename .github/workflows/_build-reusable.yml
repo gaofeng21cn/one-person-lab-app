@@ -686,6 +686,22 @@ jobs:
           fi
           echo "admitted=$admitted" >> "$GITHUB_OUTPUT"
 
+      - name: Exclude build workspace from Windows Defender scanning (hosted Windows)
+        if: startsWith(matrix.platform, 'windows') && runner.environment == 'github-hosted'
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Continue'
+          foreach ($candidate in @($env:GITHUB_WORKSPACE, $env:RUNNER_TEMP)) {
+            if ([string]::IsNullOrWhiteSpace($candidate) -or -not (Test-Path -LiteralPath $candidate)) { continue }
+            try {
+              Add-MpPreference -ExclusionPath $candidate -ErrorAction Stop
+              Write-Host "Added Windows Defender exclusion: $candidate"
+            } catch {
+              Write-Host "::notice::Skipping Windows Defender exclusion for ${candidate}: $($_.Exception.Message)"
+            }
+          }
+
       - name: Restore Electron artifacts cache
         id: electron-cache
         if: ${{ steps.cache-admission.outputs.admitted == 'true' && runner.environment == 'github-hosted' }}
@@ -1178,6 +1194,7 @@ jobs:
           CI: true
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           OPL_REQUIRE_MACOS_GATEKEEPER: ${{ inputs.require_macos_gatekeeper }}
+          OPL_MACOS_DEFER_NOTARIZATION: ${{ inputs.require_macos_gatekeeper }}
           OPL_APP_REPO_ROOT: ${{ github.workspace }}
 
       - name: Verify signed macOS App before distributable finalization
@@ -1319,9 +1336,52 @@ jobs:
           node --experimental-strip-types scripts/notarize-macos-dmg.ts \
             --dmg "$dmg_path" \
             --output ${{ needs.resolve-active-shell-ref.outputs.shell_root }}/out/standard-apple-notarization-receipt.json
+          out_dir="${{ needs.resolve-active-shell-ref.outputs.shell_root }}/out"
+          zip_path="${out_dir}/One-Person-Lab-${OPL_RELEASE_VERSION}-mac-${target_arch}.zip"
+          app_paths=()
+          while IFS= read -r candidate; do app_paths+=("$candidate"); done < <(
+            find "$out_dir" -maxdepth 2 -type d -name 'One Person Lab.app' -print | LC_ALL=C sort
+          )
+          test "${#app_paths[@]}" -eq 1 || {
+            echo "::error::Expected exactly one packaged One Person Lab.app bundle under ${out_dir}; found ${#app_paths[@]}."
+            exit 1
+          }
+          app_path="${app_paths[0]}"
+          test -d "$app_path" && test ! -L "$app_path"
+          if ! xcrun stapler validate "$app_path" >/dev/null 2>&1; then
+            xcrun stapler staple "$app_path"
+            xcrun stapler validate "$app_path"
+            if [ -f "$zip_path" ]; then
+              metadata_backup="$(mktemp -d "$RUNNER_TEMP/opl-mac-updater-metadata.XXXXXX")"
+              cp "$out_dir"/latest*.yml "$metadata_backup"/
+              app_abs_path="$(cd "$(dirname "$app_path")" && pwd)/$(basename "$app_path")"
+              (
+                cd "${{ needs.resolve-active-shell-ref.outputs.shell_root }}"
+                ulimit -S -n 65536
+                test -f "$RUNNER_TEMP/opl-macos-signing-fs.cjs"
+                export NODE_OPTIONS="--max-old-space-size=8192 --require=\"$RUNNER_TEMP/opl-macos-signing-fs.cjs\""
+                OPL_DESKTOP_RELEASE_IDENTITY=stable CI=true \
+                  node node_modules/electron-builder/cli.js \
+                  --config "${{ needs.resolve-active-shell-ref.outputs.builder_config }}" \
+                  --mac zip \
+                  "--${target_arch}" \
+                  --prepackaged "$app_abs_path" \
+                  --publish=never \
+                  --config.mac.notarize=false \
+                  --config.extraMetadata.version="$OPL_UPDATER_VERSION" \
+                  --config.extraMetadata.oplReleaseVersion="$OPL_RELEASE_VERSION"
+              )
+              cp "$metadata_backup"/latest*.yml "$out_dir"/
+              rm -rf "$metadata_backup"
+              test -f "$zip_path" && test -f "${zip_path}.blockmap"
+              node --experimental-strip-types scripts/update-electron-updater-metadata.ts \
+                --artifact "$zip_path" \
+                --metadata-dir "$out_dir"
+            fi
+          fi
           node --experimental-strip-types scripts/update-electron-updater-metadata.ts \
             --artifact "$dmg_path" \
-            --metadata-dir ${{ needs.resolve-active-shell-ref.outputs.shell_root }}/out
+            --metadata-dir "$out_dir"
 
       - name: Verify Standard final distribution trust
         if: startsWith(matrix.platform, 'macos') && inputs.require_macos_gatekeeper
@@ -1342,6 +1402,7 @@ jobs:
           test "${#app_paths[@]}" -eq 1
           app_path="${app_paths[0]}"
           spctl --assess --type execute --verbose=4 "$app_path"
+          xcrun stapler validate "$app_path"
           codesign --verify --strict --verbose=2 "$dmg_path"
           xcrun stapler validate "$dmg_path"
           spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg_path"

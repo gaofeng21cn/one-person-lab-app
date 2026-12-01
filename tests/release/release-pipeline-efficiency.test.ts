@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { parse } from 'yaml';
 import { validateCompositeActionExpressionPolicy } from '../../scripts/validate-release-boundary/text-check-runner.ts';
+import { updateElectronUpdaterMetadataForArtifact } from '../../scripts/update-electron-updater-metadata.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (file: string) => parse(fs.readFileSync(path.join(root, file), 'utf8'));
@@ -190,4 +191,69 @@ test('composite actions forbid vars.* expressions and stable admission bounds ma
   }
   const stable = read('.github/workflows/release-stable.yml');
   assert.ok(stable.jobs['stable-admission-manifest']['timeout-minutes'] <= 8);
+});
+
+test('Standard macOS build defers inline notarization and refreshes stapled ZIP/metadata from one DMG notarization', () => {
+  const steps = build.build.steps as any[];
+  const defenderIndex = steps.findIndex((s) => s.name === 'Exclude build workspace from Windows Defender scanning (hosted Windows)');
+  const installIndex = steps.findIndex((s) => s.name === 'Install dependencies');
+  assert.notEqual(defenderIndex, -1);
+  assert.ok(defenderIndex < installIndex);
+  const defender = steps[defenderIndex];
+  assert.equal(defender.if, "startsWith(matrix.platform, 'windows') && runner.environment == 'github-hosted'");
+  assert.equal(defender['continue-on-error'], true);
+  assert.match(defender.run, /Add-MpPreference -ExclusionPath/);
+
+  const macBuild = steps.find((s) => s.name === 'Build with electron-builder (macOS)');
+  assert.equal(macBuild.env.OPL_MACOS_DEFER_NOTARIZATION, '${{ inputs.require_macos_gatekeeper }}');
+  for (const key of ['appleId', 'appleIdPassword', 'teamId', 'identity']) {
+    assert.ok(macBuild.env[key], `must retain ${key} env mapping`);
+  }
+
+  const finalize = steps.find((s) => s.name === 'Finalize Standard Developer ID signing and notarization');
+  assert.match(finalize.run, /xcrun stapler staple "\$app_path"/);
+  assert.match(finalize.run, /--mac zip/);
+  assert.match(finalize.run, /--prepackaged "\$app_abs_path"/);
+  assert.match(finalize.run, /--config\.mac\.notarize=false/);
+  assert.match(finalize.run, /--artifact "\$zip_path"/);
+  assert.match(finalize.run, /--artifact "\$dmg_path"/);
+
+  const verify = steps.find((s) => s.name === 'Verify Standard final distribution trust');
+  assert.match(verify.run, /xcrun stapler validate "\$app_path"/);
+
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-mac-updater-metadata-sync-'));
+  try {
+    const zipFile = path.join(tempDir, 'One-Person-Lab-26.12.2-mac-arm64.zip');
+    const dmgFile = path.join(tempDir, 'One-Person-Lab-26.12.2-mac-arm64.dmg');
+    fs.writeFileSync(zipFile, 'stapled-zip-bytes');
+    fs.writeFileSync(dmgFile, 'notarized-dmg-bytes');
+    const initial = [
+      'version: 26.12.291',
+      'files:',
+      '  - url: One-Person-Lab-26.12.2-mac-arm64.zip',
+      '    sha512: stale-zip',
+      '    size: 1',
+      '  - url: One-Person-Lab-26.12.2-mac-arm64.dmg',
+      '    sha512: stale-dmg',
+      '    size: 1',
+      'path: One-Person-Lab-26.12.2-mac-arm64.zip',
+      'sha512: stale-zip',
+      'releaseDate: "2026-12-01T17:32:12.815Z"',
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(tempDir, 'latest-mac.yml'), initial);
+    fs.writeFileSync(path.join(tempDir, 'latest-arm64-mac.yml'), initial);
+    updateElectronUpdaterMetadataForArtifact(zipFile, tempDir);
+    updateElectronUpdaterMetadataForArtifact(dmgFile, tempDir);
+    const macYaml = fs.readFileSync(path.join(tempDir, 'latest-mac.yml'), 'utf8');
+    const arm64Yaml = fs.readFileSync(path.join(tempDir, 'latest-arm64-mac.yml'), 'utf8');
+    assert.equal(macYaml, arm64Yaml);
+    const parsed = parse(macYaml);
+    assert.equal(parsed.files[0].size, Buffer.byteLength('stapled-zip-bytes'));
+    assert.equal(parsed.files[1].size, Buffer.byteLength('notarized-dmg-bytes'));
+    assert.equal(parsed.sha512, parsed.files[0].sha512);
+    assert.equal(parsed.releaseDate, '2026-12-01T17:32:12.815Z');
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
 });
