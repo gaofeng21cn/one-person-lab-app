@@ -7037,7 +7037,7 @@
       "official_ui_reuse": {
         "page_identity": "软件中心",
         "upstream_page": "deepseek-harness/packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx",
-        "upstream_ref": "4b399c39a6d1479cd84ca591b4d7c88e24d38a96",
+        "upstream_ref": "841f76d3c51966375ebed9b25512ebce4ac02079",
         "reused_interaction_and_visuals": [
           "grouped plugin cards and compact metadata",
           "official artwork and state dots",

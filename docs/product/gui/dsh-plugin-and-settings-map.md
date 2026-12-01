@@ -2,7 +2,7 @@
 
 Owner: `one-person-lab-app`
 State: `active`
-Scope: DeepSeek Harness `dsh-v0.2.3-alpha.2@4b399c39a6d1479cd84ca591b4d7c88e24d38a96`（`0.2.3-alpha.2` package cohort）与 OPL Studio 适配。GUI 源码与 npm cohort 均绑定同一官方 release tag。
+Scope: DeepSeek Harness `dsh-v0.2.3-alpha.3@841f76d3c51966375ebed9b25512ebce4ac02079`（`0.2.3-alpha.3` package cohort）与 OPL Studio 适配。GUI 源码与 npm cohort 均绑定同一官方 release tag。
 
 这份文档说明插件的源码和安装位置、开发归口、DSH 官方插件在 OPL 中的状态，以及设置归属。统一分类和仓库决策以 [插件组合与仓库边界](plugin-composition-map.md) 及 [插件组合分类合同](../../../contracts/app-plugin-composition-taxonomy.json) 为准；插件 UI/设置的四统一理想标准、三级接入规范与通用表单/槽位演进详见新 SSOT [插件 UI、设置接入与全插件理想态标准](plugin-ui-and-settings-standard.md)。当前源码组成用 `scripts/plugin-composition-inventory.mjs` 动态读取。默认策略是吸收 DSH 的有价值能力；已有 OPL owner 时复用 DSH 的 UI、协议和交互，再接入现有 owner。只有明确与 OPL 设计冲突、会制造第二份 authority 或无法满足安全/数据边界的部分才排除。
 
@@ -129,8 +129,8 @@ OPL Studio 当前由 `cordis.yml` 与 Web 层 `web.patch.yml` 加载 DSH 服务�
 
 | 类别 | 插件/服务 | 状态 | 责任 |
 | --- | --- | --- | --- |
-| DSH 基础 | `dsh-system-prompt`、`dsh-tools`、`dsh-host-webserver`、`dsh-host-plugin-inventory` | 启用 | 提供系统提示、原生工具注册、HTTP host 和插件目录。系统提示关闭 DSH identity/runtime context 注入。 |
-| GUI | DSH Client Modules 与选定 UI 包 | 启用 | 提供 AppFrame、侧栏、会话、输入栏、SettingsRoot、文件树、模型/Agent preset 等界面原语。 |
+| DSH 基础 | `dsh-system-prompt`、`dsh-tools`、`dsh-tool-registry-native`、`dsh-host-webserver`、`dsh-host-plugin-inventory` | 启用 | 提供系统提示、原生工具注册表（`getAll` / `projectToolSchema` / `ToolStep`）、HTTP host 和插件目录。系统提示关闭 DSH identity/runtime context 注入。 |
+| GUI | DSH Client Modules、`ui-slots`/`ui-primitives`/`ui-dockkit`（`immediately: true`）与选定 UI 包 | 启用 | 上游 `0.2.3-alpha.3` 将三个核心 UI 包转为 `/client` 动态插件并在 `cordis.yml` 预装载；Studio 通过 `SlotRegistry.provideRoot` 注入 `useDocumentPortal`、`useDocumentViewport`、`useMobile`、`useMediaQuery`，并由 `useSessionStatus` 映射到 Codex 线程状态，提供 AppFrame、侧栏、会话、输入栏、SettingsRoot、文件树、模型/Agent preset 等界面原语。React 19.3.1 已由上游原生支持，`react19.patch` 正式退役。 |
 | OPL Host | `opl-dsh-tool-mcp` | 启用 | 将 DSH `ctx.tools` 通过认证 loopback MCP 暴露给持久 Codex App Server。 |
 | OPL Runtime | `opl-codex-native` | 启用 | 唯一持有持久 App Server、canonical threads/turns、审批和实时事件。 |
 | OPL Framework | `opl-framework-bridge` | 启用 | 只消费 Framework 的 app state/action、认证和 channel callbacks。 |
@@ -193,7 +193,7 @@ Cordis boot/profile、插件 metadata/inventory、Client Modules、SlotRegistry 
 
 计划任务由 Framework 的 **Runway** 调度与 SQLite（`opl.db`）运行历史持有，Studio 通过 `opld` 贡献接口（`app.contribution.read` / `app.action.execute`）及 `app_state.services.runway` 读取任务与历史、预览并确认管理操作，使用当前 canonical Codex App Server 执行。DSH `dsh-schedule` 是另一套 Host-wide durable schedule：它可投递到已有、新建一次或每次新建的 DSH Session，并保留 delivery history；其成功回执表示目标 Session 持久化收件箱已接收消息，不代表模型 turn 完成。官方 `schedule/resolve-agent` hook 返回 DSH Agent，并非通用 executor 注入点。OPL 页面保留只读/工作区权限、超时和 Codex thread/turn 结果。
 
-任务页复用官方 `TaskManagerPage`/`TaskDetail` 组件及其列表、筛选、编辑与详情结构；OPL owner adapter 负责 catalog 和操作的映射，并通过有界组件扩展补入权限、超时及 Runway 执行历史。官方 Schedule Host 不加载，DSH Session target 不成为执行 owner。显示 Runway 执行历史时保留 Codex status 与结果入口，不把它改名为 DSH inbox delivery receipt。该适配与 React 19 兼容改动一并进入 source manifest 和升级 replay。
+任务页复用官方 `TaskManagerPage`/`TaskDetail` 组件及其列表、筛选、编辑与详情结构；OPL owner adapter 负责 catalog 和操作的映射，并通过有界组件扩展补入权限、超时及 Runway 执行历史。官方 Schedule Host 不加载，DSH Session target 不成为执行 owner。显示 Runway 执行历史时保留 Codex status 与结果入口，不把它改名为 DSH inbox delivery receipt。该适配与 `plugin-manager-owner.patch`、`sidebar-customization.patch` 一并进入 source manifest 和升级 replay（React 19 已原生支持，`react19.patch` 已退役；SQLite 空闲会话归档压缩属于协作/独立 profile 既有后端范围，主 OPL 对话仍归 Codex App Server，Framework 状态库仍归 `opl.db`）。
 
 `/scheduled` 指向侧栏计划任务页；任务可设单次、每天、每周或固定间隔，写入明确时区、权限和用户指定的正整数分钟超时，不设固定两小时上限。修改单次任务的标题或提示词可以保留原执行时间，新建或改变执行时刻才要求未来时间。Framework Runway 持有补跑与重叠策略，在 `opld` 与应用运行期内执行调度。源码实现与实际发布、安装验收分别记录，不以合同或源码状态替代安装后的服务回读。
 

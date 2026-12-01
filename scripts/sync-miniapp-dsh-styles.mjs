@@ -23,9 +23,9 @@ const selectors = {
   primary: '.dsh-button.primary', ghost: '.dsh-button.quiet',
   outline: '.dsh-button:not(.primary):not(.quiet)', toolbar: '.dsh-button.toolbar', icon: '.dsh-button-icon'
 };
-const button = (await read('ui-primitives/src/Button.module.css'))
+const button = (await read('ui-primitives/src/client/Button.module.css'))
   .replace(/\.(button|md|sm|primary|ghost|outline|toolbar|icon)\b/g, (_, name) => selectors[name]);
-const input = await read('ui-primitives/src/Input.module.css');
+const input = await read('ui-primitives/src/client/Input.module.css');
 const declaration = selector => {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const match = input.match(new RegExp(escaped + '\\s*\\{([^}]+)\\}'));

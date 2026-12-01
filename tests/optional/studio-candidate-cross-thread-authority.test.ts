@@ -267,7 +267,7 @@ test('OPL Studio candidate evidence binds layout and interaction semantics to pi
       product_layout_contract: alignment,
       primary_visual_reference: {
         reference_product: 'DeepSeek Harness',
-        reference_version: '4b399c39a6d1479cd84ca591b4d7c88e24d38a96',
+        reference_version: '841f76d3c51966375ebed9b25512ebce4ac02079',
         reference_date: '2026-08-22',
         source_usage: 'direct_gui_source_reuse_with_application_host_cohort',
         left_side: 'persistent project and conversation rail with search and Settings only',
@@ -276,7 +276,7 @@ test('OPL Studio candidate evidence binds layout and interaction semantics to pi
       },
       visual_style_reference: {
         reference_product: 'DeepSeek Harness',
-        reference_version: '4b399c39a6d1479cd84ca591b4d7c88e24d38a96',
+        reference_version: '841f76d3c51966375ebed9b25512ebce4ac02079',
         reference_date: '2026-08-22',
         scope: 'eleven_pinned_gui_package_source_trees_with_opl_slot_adapters',
         token_source: 'vendor/deepseek-harness/packages/client/ui-theme/src/styles/design-platform.css',

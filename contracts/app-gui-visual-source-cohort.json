@@ -6,7 +6,7 @@
   "machine_boundary": "Pins the DSH shell components, theme, icons and primitives reused by Studio. OPL adapters supply product data and actions; DSH gains no Codex, Framework, credential or release authority.",
   "upstream": {
     "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
-    "commit": "4b399c39a6d1479cd84ca591b4d7c88e24d38a96",
+    "commit": "841f76d3c51966375ebed9b25512ebce4ac02079",
     "default_branch_at_review": "master",
     "license": "MIT",
     "license_source_path": "LICENSE",
@@ -17,34 +17,34 @@
     "floating_ref_allowed": false
   },
   "runtime_vendored_source_paths": [
-    "packages/client/ui-primitives/src/icons/index.tsx",
-    "packages/client/ui-primitives/src/icons/props.ts",
+    "packages/client/ui-primitives/src/client/icons/index.tsx",
+    "packages/client/ui-primitives/src/client/icons/props.ts",
     "packages/client/ui-theme/src/styles/base.css",
     "packages/client/ui-theme/src/styles/design-platform.css",
     "packages/client/ui-theme/src/styles/gradient-shadow-text.css",
     "packages/client/ui-theme/src/styles/scrollbar.css",
-    "packages/client/ui-primitives/src/Button.module.css",
-    "packages/client/ui-primitives/src/Input.module.css",
-    "packages/client/ui-primitives/src/Pill.module.css",
-    "packages/client/ui-primitives/src/StateDot.module.css",
-    "packages/client/ui-primitives/src/Tooltip.module.css",
-    "packages/client/ui-primitives/src/Menu.module.css"
+    "packages/client/ui-primitives/src/client/Button.module.css",
+    "packages/client/ui-primitives/src/client/Input.module.css",
+    "packages/client/ui-primitives/src/client/Pill.module.css",
+    "packages/client/ui-primitives/src/client/StateDot.module.css",
+    "packages/client/ui-primitives/src/client/Tooltip.module.css",
+    "packages/client/ui-primitives/src/client/Menu.module.css"
   ],
   "adapter_reference_source_paths": [
     "packages/client/ui-layout/src/client/AppFrame.module.css",
     "packages/client/ui-sidebar/src/client/SidebarRoot.module.css",
     "packages/client/ui-conversation/src/client/skeleton/InputBar.module.css",
     "packages/client/ui-settings-general/src/client/chrome.module.css",
-    "packages/client/ui-primitives/src/Button.tsx",
-    "packages/client/ui-primitives/src/Input.tsx",
-    "packages/client/ui-primitives/src/Pill.tsx",
-    "packages/client/ui-primitives/src/StateDot.tsx",
-    "packages/client/ui-primitives/src/Tooltip.tsx",
-    "packages/client/ui-primitives/src/Menu.tsx"
+    "packages/client/ui-primitives/src/client/Button.tsx",
+    "packages/client/ui-primitives/src/client/Input.tsx",
+    "packages/client/ui-primitives/src/client/Pill.tsx",
+    "packages/client/ui-primitives/src/client/StateDot.tsx",
+    "packages/client/ui-primitives/src/client/Tooltip.tsx",
+    "packages/client/ui-primitives/src/client/Menu.tsx"
   ],
   "deferred_reference_source_paths": [
-    "packages/client/ui-primitives/src/markdown/MessageText.tsx",
-    "packages/client/ui-primitives/src/markdown/MessageText.module.css"
+    "packages/client/ui-primitives/src/client/markdown/MessageText.tsx",
+    "packages/client/ui-primitives/src/client/markdown/MessageText.module.css"
   ],
   "shell_adoption": {
     "active_shell": "opl-studio",
@@ -57,7 +57,7 @@
     "existing_handler_policy": "DSH slots and presentation stores receive OPL Codex and Framework callbacks",
     "theme_application_policy": "App theme state sets the official body attributes; desktop preload supplies the real host platform",
     "legacy_icon_policy": "Lucide remains on OPL-owned content surfaces only",
-    "vendor_file_modification_policy": "pinned_upstream_plus_manifest_bound_reviewed_react19_compatibility_patch",
+    "vendor_file_modification_policy": "pinned_upstream_plus_manifest_bound_reviewed_compatibility_patches",
     "allowed_vendor_normalizations": [],
     "app_product_authority_transfer_allowed": false,
     "framework_abi_change_allowed": false,
