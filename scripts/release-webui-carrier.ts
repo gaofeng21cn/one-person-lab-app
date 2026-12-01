@@ -129,16 +129,21 @@ function verifyDockerContextPolicy(dockerIgnorePath: string): JsonRecord {
   }
   const recursiveTgzRule = '**/*.tgz';
   const frozenCodexException = '!.opl-frozen-inputs/codex-cli.tgz';
+  const optionalAuditedFrozenTgzExceptions = new Set([
+    '!.opl-frozen-inputs/bun-linux-aarch64.tgz',
+  ]);
   const recursiveIndex = rules.indexOf(recursiveTgzRule);
   const tgzRules = rules.filter((rule) => rule.endsWith('.tgz'));
   if (
     recursiveIndex < 0 ||
     rules[recursiveIndex + 1] !== frozenCodexException ||
-    tgzRules.length !== 2 ||
+    tgzRules.length < 2 ||
     tgzRules[0] !== recursiveTgzRule ||
-    tgzRules[1] !== frozenCodexException
+    tgzRules[1] !== frozenCodexException ||
+    new Set(tgzRules).size !== tgzRules.length ||
+    !tgzRules.slice(2).every((rule) => optionalAuditedFrozenTgzExceptions.has(rule))
   ) {
-    fail('Shell Docker context must recursively exclude tgz files and admit only the frozen Codex artifact');
+    fail('Shell Docker context must recursively exclude tgz files and admit only audited frozen input archives');
   }
   return {
     schema: 'opl_app_webui_docker_context_policy_verification.v1',
