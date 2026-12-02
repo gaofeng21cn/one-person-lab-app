@@ -24,6 +24,7 @@
 ## Release Execution Discipline
 
 - 发布、跟进与恢复统一从 `docs/delivery/release/stable-release-sop.md` 进入；专用 Skill 源位于 `skills/opl-app-release`。Skill 只路由，不能建立第二套发布规则或扩大用户授权。普通流程优化不触发产品发布。
+- 发布或更新前先按 `docs/delivery/release/stable-release-sop.md` 第 1 节与 `docs/delivery/dsh-plugin-publication.md` 分流：若改动仅涉及 `opl-studio/plugins/*` 或共享 `packages/*`（未改 Electron、`desktop/`、`src/host/`、`AppWebEntry` 或 DSH cohort），且用户未要求刷新首装基线，走插件快更通道（在 `opl-studio` 执行 `dsh:plugins:bump` → PR 合入 → 跟进 `release-dsh-plugins.yml` 与 `release-plugin-composition-test.yml` 绿灯并回读 `dsh-plugins-latest`）；用户明确要求本机立刻试用时执行 `manual:plugins:apply`（连续调试 `manual:plugins:link`，还原基线 `manual:plugins:reset`），不盲目触发重型 Stable 整包发版。
 - 新增或轮转发布凭据前，先核对实际写入入口、目标仓库、所需权限和现有发布身份。优先复用能在现有授权范围内完成写入的凭据。构建前只检查凭据是否可用，凭据值只传给实际写入步骤。只有已证实的权限或隔离缺口无法通过现有身份解决时，才申请或轮转凭据。Nightly 的 App tag 和 GitHub Release 写入使用 [发布路径](docs/delivery/release/release-paths.md#正式入口和附加发布) 记录的共享 App 发布凭据。
 
 - GitHub 发布遇到认证或上传失败时，先查目标仓库或包的归属、现有发布工作流和具体失败步骤，分别核对源码读取、跨仓派发和产物写入所用的身份。跨仓操作优先复用已有的最小权限授权，GHCR 写入使用目标包已授权的发布工作流及其 `GITHUB_TOKEN`（`packages: write`）。如果本机凭据权限不足，先走现有发布入口。根据失败证据区分传输、目标状态和权限问题，确需新增授权或用户认证时再说明具体目标、缺少的权限和所需动作。见 [Framework Package 发布规则](https://github.com/gaofeng21cn/one-person-lab/blob/main/docs/delivery/artifact-package-lifecycle-boundary.md#软件包的发布入口)。

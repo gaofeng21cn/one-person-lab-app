@@ -13,6 +13,8 @@
 | “看看状态／为什么慢” | 只读检查和解释；不能因此修代码、取消或重新派发。 |
 | “跟进发布，确保成功” | 沿用已有发布范围和授权，跟进当前唯一 owner；失败时修复并恢复。 |
 | “发布最新版稳定版及所有附加发布” | 根据当前合同列出 Desktop Standard、Full、平台安装包、Homebrew、Docker 等适用交付；逐项回读终态。不同渠道保持各自 authority 和版本策略。 |
+| “发布／更新刚改的 UI 或插件功能（外壳、Electron、DSH cohort 未变）” | 走插件快更通道，不触发重型 Stable 整包：在 `opl-studio` 执行 `npm run dsh:plugins:bump`（对齐 `package-lock.json`）→ PR 合入 `main` → 跟进 `release-dsh-plugins.yml`（Track 1）与 `release-plugin-composition-test.yml`（Track 2）绿灯并回读 `dsh-plugins-latest`；已安装桌面自动或手动检查更新即得新版（纯前端三包切入 profile 后走 `renderer_reload`，详见 [DSH 插件发布模型](../dsh-plugin-publication.md)）。仅在改了壳层／cohort 或明确要求刷新新用户首装基线时，再带 `--composition-run-id` 走 Stable 整包。 |
+| “把刚改的插件／UI 立刻应用到本机桌面（不等发版）” | 经用户明确要求本机应用时，执行 `npm run manual:plugins:apply`（连续调试用 `manual:plugins:link`，还原签名基线用 `manual:plugins:reset`）；只覆写本机原生 DSH profile 并优雅重启，不改 `app.asar`、不发版，也不代替公开交付。 |
 | “只发布／修复某一渠道” | 仅推进该渠道及必要依赖，不自动升级为全家族发布。 |
 | “优化流程／整理 SOP 或 Skill” | 修改并验证流程文件，不因此发布一个产品版本。 |
 
