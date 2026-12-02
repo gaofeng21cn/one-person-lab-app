@@ -10,7 +10,7 @@ import {
   windowsValidationTestPaths,
 } from '../../release-platform-validation.ts';
 import { sameStringSet } from './types.ts';
-import type { ReleaseValidationProfile } from '../release-checks.ts';
+import type { ReleaseValidationProfile } from '../validation-profile.ts';
 
 export function validateReleasePlatformMatrix(
   releaseContract: Record<string, any>,

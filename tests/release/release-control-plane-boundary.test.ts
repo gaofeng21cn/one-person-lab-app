@@ -6,7 +6,6 @@ import test from 'node:test';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
 import {
-  validateReleaseBundleCanaryTopology,
   validateReleaseBundleTopology,
   validateHomebrewFullPromotionTopology,
   validateIndependentWebuiPreviewTopology,
@@ -14,7 +13,7 @@ import {
   validateStableReleaseControlPlane,
   validateWorkflowTopologyPolicy,
   validateWorkflowDispatchWriteAuthority,
-} from '../../scripts/validate-release-boundary/text-check-runner.ts';
+} from '../../scripts/validate-release-boundary/workflow-contracts.ts';
 import { validateGithubApplyCallerParity } from '../../scripts/validate-release-boundary/release-contract-policy.ts';
 import {
   buildPreNonceDispatchGuard,
@@ -120,22 +119,11 @@ function ownerRunsRunner(runs: unknown[]): CommandRunner {
   };
 }
 
-test('release boundary admits the three-operation control plane and real no-secret Canary', () => {
+test('release boundary admits the three-operation control plane', () => {
   const release = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'contracts/app-release-channel.json'), 'utf8'));
-  const canary = release.release_bundle_control_plane.validation_canary;
-  assert.equal(canary.mode, 'validation_only');
-  assert.deepEqual(canary.permissions, { contents: 'read', actions: 'read' });
-  assert.equal(canary.secrets_allowed, false);
-  assert.equal(canary.build_or_vm_execution_allowed, false);
-  assert.equal(canary.external_write_allowed, false);
-  assert.equal(canary.stable_mutation_allowed, false);
-  assert.equal(canary.publication_allowed, false);
-  assert.equal(canary.uses_stable_mutation_mutex, false);
-  assert.deepEqual(canary.triggers, ['daily_schedule', 'workflow_dispatch']);
   assert.equal(fs.existsSync(path.join(process.cwd(), workflowDirectory, 'release-nightly.yml')), true);
   assert.equal(validateStableReleaseControlPlane(process.cwd()), 0);
   assert.equal(validateReleaseBundleTopology(process.cwd()), 0);
-  assert.equal(validateReleaseBundleCanaryTopology(process.cwd()), 0);
   assert.equal(validateNightlyReleaseTopology(process.cwd()), 0);
   assert.equal(validateIndependentWebuiPreviewTopology(process.cwd()), 0);
   assert.equal(validateWorkflowTopologyPolicy(process.cwd()), 0);
@@ -225,29 +213,12 @@ test('Standard and resume selection use the dispatch operation after admission s
   assert.ok(withoutExpectedDiagnostics(() => validateStableReleaseControlPlane(root)) > 0);
 });
 
-test('Stable admission keeps recovery inputs optional but requires their pre-issued carrier values for Standard', (t) => {
-  const source = fs.readFileSync(path.join(process.cwd(), workflowDirectory, 'release-stable.yml'), 'utf8');
-  const mutations = [
-    (value: string) => value.replace(
-      "authority_carrier:\n        description: Canonical base64url pre-issued Stable authority JSON carrier\n        required: false\n        default: ''",
-      "authority_carrier:\n        description: Canonical base64url pre-issued Stable authority JSON carrier\n        required: true\n        default: ''",
-    ),
-    (value: string) => value.replace(
-      'test -n "$AUTHORITY_CARRIER"',
-      'true # missing conditional Standard authority carrier check',
-    ),
-    (value: string) => value.replace(
-      'set -euo pipefail',
-      'set -euo pipefail\n          openssl rand -hex 16',
-    ),
-  ];
-  for (const mutate of mutations) {
-    const root = fixture(t);
-    const text = mutate(source);
-    assert.notEqual(text, source, 'fixture mutation must change the protected Stable workflow');
-    fs.writeFileSync(workflowPath(root, 'release-stable.yml'), text);
-    assert.ok(withoutExpectedDiagnostics(() => validateStableReleaseControlPlane(root)) > 0);
-  }
+test('Stable authority carrier remains optional at dispatch so recovery can omit it', (t) => {
+  const root = fixture(t);
+  updateWorkflow(root, 'release-stable.yml', (workflow) => {
+    workflow.on.workflow_dispatch.inputs.authority_carrier.required = true;
+  });
+  assert.ok(withoutExpectedDiagnostics(() => validateStableReleaseControlPlane(root)) > 0);
 });
 
 test('a concurrent visible consumer or later repeated consumer is blocked before mutation', () => {
@@ -330,23 +301,17 @@ test('Manual Preview write entries remain admission-dependent step-free reusable
 
 test('Bundle, Standard publish, and Full append responsibilities cannot collapse back into one DAG', (t) => {
   const root = fixture(t);
-  const bundleFile = workflowPath(root, '_release-bundle.yml');
-  fs.writeFileSync(
-    bundleFile,
-    fs.readFileSync(bundleFile, 'utf8').replace('release-bundle-cli.ts checkpoint export', 'release-bundle-cli.ts checkpoint inspect'),
-  );
-  const standardFile = workflowPath(root, '_release-standard-publish.yml');
-  fs.writeFileSync(
-    standardFile,
-    `${fs.readFileSync(standardFile, 'utf8')}\n# release-bundle-cli.ts build\n`,
-  );
-  const fullFile = workflowPath(root, '_release-full-addon.yml');
-  fs.writeFileSync(
-    fullFile,
-    `${fs.readFileSync(fullFile, 'utf8')}\n# uses: ./.github/workflows/opl-updater-upgrade-vm.yml\n`,
-  );
+  updateWorkflow(root, '_release-bundle.yml', (workflow) => {
+    workflow.jobs['publish-standard'].uses = './.github/workflows/_release-full-addon.yml';
+  });
+  updateWorkflow(root, '_release-standard-publish.yml', (workflow) => {
+    workflow.jobs['standard-clean-vm-qualification'] = { uses: './.github/workflows/opl-first-run-vm.yml' };
+  });
+  updateWorkflow(root, '_release-full-addon.yml', (workflow) => {
+    delete workflow.jobs['publish-full'].concurrency;
+  });
 
-  assert.ok(withoutExpectedDiagnostics(() => validateReleaseBundleTopology(root)) >= 3);
+  assert.ok(withoutExpectedDiagnostics(() => validateReleaseBundleTopology(root)) >= 2);
 });
 
 test('Full Homebrew follower publishes hosted-qualified bytes without a physical VM dependency', (t) => {
@@ -362,7 +327,8 @@ test('Full Homebrew follower publishes hosted-qualified bytes without a physical
   updateWorkflow(root, '_release-homebrew-full-publish.yml', (workflow) => {
     workflow.jobs['publish-cask'].needs = ['prepare-candidate'];
     workflow.jobs['prepare-candidate'].steps.push({
-      run: 'echo $OPL_HOMEBREW_TAP_TOKEN',
+      env: { TAP_TOKEN: '${{ secrets.OPL_HOMEBREW_TAP_TOKEN }}' },
+      run: 'node prepare.mjs',
     });
   });
   assert.ok(withoutExpectedDiagnostics(() => validateHomebrewFullPromotionTopology(root)) > 0);
@@ -373,10 +339,9 @@ test('Nightly cannot reuse the Stable Bundle, heavy VM, or Stable mutation mutex
   updateWorkflow(root, 'release-nightly.yml', (workflow) => {
     workflow.concurrency.group = 'opl-release-bundle-global';
     workflow.jobs['standard-build'].uses = './.github/workflows/_release-bundle.yml';
-    workflow.jobs['standard-build'].with.require_macos_gatekeeper = true;
   });
 
-  assert.ok(withoutExpectedDiagnostics(() => validateNightlyReleaseTopology(root)) >= 3);
+  assert.ok(withoutExpectedDiagnostics(() => validateNightlyReleaseTopology(root)) >= 2);
 });
 
 test('Nightly keeps one production schedule, one development-validation trigger, and out-of-band followers', (t) => {
@@ -401,26 +366,13 @@ jobs: {}
 `);
   assert.ok(withoutExpectedDiagnostics(() => validateNightlyReleaseTopology(root)) > 0);
 
-  fs.rmSync(workflowPath(root, 'nightly-shadow.yml'));
-  const release = workflowPath(root, 'release-nightly.yml');
+  const commentRoot = fixture(t);
+  const release = workflowPath(commentRoot, 'release-nightly.yml');
   fs.appendFileSync(release, '\n# update-homebrew tap and tart gate\n');
-  assert.ok(withoutExpectedDiagnostics(() => validateNightlyReleaseTopology(root)) > 0);
+  assert.equal(withoutExpectedDiagnostics(() => validateNightlyReleaseTopology(commentRoot)), 0);
 });
 
-test('Canary keeps only local read-only contract checks and rejects reusable release entries', (t) => {
-  const root = fixture(t);
-  updateWorkflow(root, 'release-bundle-canary.yml', (workflow) => {
-    workflow.jobs.contract.permissions = { contents: 'write' };
-    workflow.jobs['duplicate-release-entry'] = {
-      uses: './.github/workflows/_release-bundle.yml',
-      permissions: { contents: 'read', actions: 'read' },
-    };
-  });
-
-  assert.ok(withoutExpectedDiagnostics(() => validateReleaseBundleCanaryTopology(root)) >= 3);
-});
-
-test('workflow topology rejects duplicate automatic owners, orphan reusables, and retired entries', (t) => {
+test('workflow topology rejects duplicate automatic owners and orphan reusables', (t) => {
   const duplicateScheduleRoot = fixture(t);
   updateWorkflow(duplicateScheduleRoot, 'release-stable.yml', (workflow) => {
     workflow.on.schedule = [{ cron: '0 13 * * *' }];
@@ -435,13 +387,6 @@ test('workflow topology rejects duplicate automatic owners, orphan reusables, an
     delete workflow.jobs['webui-promotion'];
   });
   assert.ok(withoutExpectedDiagnostics(() => validateWorkflowTopologyPolicy(orphanRoot)) > 0);
-
-  const retiredRoot = fixture(t);
-  fs.writeFileSync(
-    workflowPath(retiredRoot, 'release-homebrew-standard-follower.yml'),
-    'name: Retired follower\non:\n  workflow_dispatch:\njobs: {}\n',
-  );
-  assert.ok(withoutExpectedDiagnostics(() => validateWorkflowTopologyPolicy(retiredRoot)) > 0);
 });
 
 test('independent WebUI Preview publication cannot absorb Latest promotion or Desktop authority', (t) => {

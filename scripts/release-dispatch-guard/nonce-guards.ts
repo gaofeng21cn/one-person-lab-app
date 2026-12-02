@@ -19,7 +19,6 @@ import {
   type OwnerWorkflowRun,
   type PostDispatchReconcileInput,
   type PreNonceGuardInput,
-  type WireRefResult,
 } from './types.ts';
 
 const fullShaPattern = /^[0-9a-f]{40}$/i;
@@ -116,11 +115,6 @@ export function buildPreNonceDispatchGuard(
   const operationId = input.operationId ?? null;
   const runId = input.currentRunId ?? null;
   const failureFingerprintGuard = evaluateFailureFingerprintGuard(input);
-  const identities: Record<'app' | 'shell' | 'framework', WireRefResult | null> = {
-    app: null,
-    shell: null,
-    framework: null,
-  };
   if (failureFingerprintGuard.status === 'blocked_unchanged') {
     return {
       schema: 'opl_release_dispatch_guard.v1',
@@ -132,7 +126,7 @@ export function buildPreNonceDispatchGuard(
       reason: 'The prior Stable failure fingerprint is unchanged; repair source or change the bound environment receipt before dispatch.',
       source_gate: sourceGate,
       failure_fingerprint_guard: failureFingerprintGuard,
-      wire_identities: identities,
+      wire_identities: { app: null, shell: null, framework: null },
       owner_run_query: null,
       owner_run_match_count: null,
       authority_id: authorityId,
@@ -164,7 +158,7 @@ export function buildPreNonceDispatchGuard(
       reason: ownerRuns.detail,
       source_gate: sourceGate,
       failure_fingerprint_guard: failureFingerprintGuard,
-      wire_identities: identities,
+      wire_identities: { app: null, shell: null, framework: null },
       owner_run_query: ownerRuns,
       owner_run_match_count: null,
       authority_id: authorityId,
@@ -191,7 +185,7 @@ export function buildPreNonceDispatchGuard(
       reason: 'Owner workflow-runs API returned a malformed run.',
       source_gate: sourceGate,
       failure_fingerprint_guard: failureFingerprintGuard,
-      wire_identities: identities,
+      wire_identities: { app: null, shell: null, framework: null },
       owner_run_query: {
         endpoint: ownerRuns.endpoint,
         attempts: ownerRuns.attempts,
@@ -268,7 +262,7 @@ export function buildPreNonceDispatchGuard(
         : `Authority reconciliation requires exactly the current authority run, no prior frozen-operation consumer, and no other active Stable authority run; observed current=${ownRunMatches.length} prior=${priorOperationMatches.length} other_active=${otherActiveStableMatches.length}.`,
     source_gate: sourceGate,
     failure_fingerprint_guard: failureFingerprintGuard,
-    wire_identities: identities,
+    wire_identities: { app: null, shell: null, framework: null },
     owner_run_query: {
       endpoint: ownerRuns.endpoint,
       attempts: ownerRuns.attempts,

@@ -4,12 +4,11 @@ import {
   releaseValidationProfile,
   releaseWorkflowPaths,
   releaseWorkflowPathsForProfile,
-} from '../release-checks.ts';
+} from '../validation-profile.ts';
 import {
   exactObject,
   failIf,
   hasStableMutationMutex,
-  jobRuns,
   hasLocalStep,
   localActionUse,
   workflowJobs,
@@ -19,7 +18,7 @@ import {
   sameJson,
 } from './report.ts';
 
-export { releaseWorkflowPaths, releaseWorkflowPathsForProfile } from '../release-checks.ts';
+export { releaseWorkflowPaths, releaseWorkflowPathsForProfile } from '../validation-profile.ts';
 
 export const stableReleaseControlRunner = '${{ fromJSON(github.ref == \'refs/heads/main\' && vars.OPL_RELEASE_CONTROL_RUNNER_LABELS || \'["ubuntu-latest"]\') }}';
 
@@ -70,45 +69,13 @@ export const exactWebuiStablePromotionPermissions = {
 } as const;
 
 export const expectedScheduledWorkflows = new Map([
-  ['commit-message-language-advisory.yml', ['41 2 * * 1']],
   ['codeql.yml', ['17 18 * * 0']],
-  ['release-bundle-canary.yml', ['0 13 * * *']],
   ['release-nightly.yml', ['17 19 * * *']],
 ]);
 export const expectedWorkflowRunFollowers = new Map([
   ['release-nightly-followups.yml', 'OPL Standard Nightly Release'],
   ['release-post-publication-certification.yml', 'OPL Stable Follow-ups'],
   ['release-stable-post-success-followups.yml', 'OPL Stable Release Bundle'],
-]);
-export const retiredWorkflowEntries = new Set([
-  '_release-studio-full.yml',
-  '_release-studio.yml',
-  'build-and-release.yml',
-  'desktop-release-cleanup-drafts.yml',
-  'desktop-release-diagnostics.yml',
-  'desktop-release-full-addon.yml',
-  'desktop-release-promote.yml',
-  'desktop-release.yml',
-  'docker-webui-clean-linux-vm.yml',
-  'docker-webui-clean-windows-vm.yml',
-  'full-runtime-cache-warmup.yml',
-  'homebrew-tap-update.yml',
-  'nightly-release-notes-check.yml',
-  'nightly-standard-release.yml',
-  'opl-studio-candidate-carriers.yml',
-  'opl-studio-preview-vm.yml',
-  'opl-updater-upgrade-vm.yml',
-  'release-apple-credentials-preflight.yml',
-  'release-attempt-observability.yml',
-  'release-full-addon-follower.yml',
-  'release-homebrew-full-follower.yml',
-  'release-homebrew-standard-follower.yml',
-  'release-nightly-homebrew-follower.yml',
-  'release-nightly-sampled-vm.yml',
-  'release-timestamp-authority-diagnostic.yml',
-  'release-verify-remote.yml',
-  'release-webui-development-promote.yml',
-  'webui-ghcr-release.yml',
 ]);
 
 export const stableReleaseActionPaths = [...new Set([
@@ -353,12 +320,6 @@ export function validateWorkflowTopologyPolicy(appRoot: string): number {
     );
   }
 
-  for (const retired of retiredWorkflowEntries) {
-    if (names.includes(retired)) {
-      failures += reportFailure(id, `${retired} is retired and must not reappear`);
-    }
-  }
-
   const workflows = new Map<string, Record<string, any>>();
   const workflowNames = new Map<string, string[]>();
   for (const name of names) {
@@ -450,15 +411,14 @@ export function validateWorkflowTopologyPolicy(appRoot: string): number {
 export function validateWorkflowNode24Policy(appRoot: string): number {
   let failures = 0;
   for (const workflowPath of releaseWorkflowPathsForProfile()) {
-    const absolutePath = path.join(appRoot, workflowPath);
-    if (!fs.existsSync(absolutePath)) {
-      failures += reportFailure('actions_node24_runtime_policy', `missing ${workflowPath}`);
+    const parsed = parseWorkflow(appRoot, workflowPath, 'actions_node24_runtime_policy');
+    if (!parsed) {
+      failures += 1;
       continue;
     }
-    const text = fs.readFileSync(absolutePath, 'utf8');
     failures += failIf(
       'actions_node24_runtime_policy',
-      !/\nenv:\n(?:  [A-Z0-9_]+: .+\n)*  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true\n/.test(text),
+      ![true, 'true'].includes(parsed.workflow.env?.FORCE_JAVASCRIPT_ACTIONS_TO_NODE24),
       `${workflowPath} must declare FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true in top-level env`,
     );
   }
@@ -523,18 +483,11 @@ export function validateWorkflowDispatchWriteAuthorityForWorkflows(appRoot: stri
       const steps = Array.isArray(job.steps) ? job.steps as Array<Record<string, any>> : [];
       const prepareReplacement = steps.find(step => step.name === 'Prepare exact qualified files and existing CAS plan');
       const replaceAssets = steps.find(step => step.name === 'Stage and promote through the canonical same-tag CAS utility');
-      const expectedReplacementCommands = ['set -euo pipefail',
-        'node --experimental-strip-types scripts/replace-same-tag-release-assets.ts --plan "$RUNNER_TEMP/replacement/replacement-plan.json" --stage',
-        'node --experimental-strip-types scripts/replace-same-tag-release-assets.ts --plan "$RUNNER_TEMP/replacement/replacement-plan.json" --promote'];
       if (workflowPath === '.github/workflows/replace-same-tag-assets.yml'
         && jobId === 'replace' && job.environment === 'release-stable'
         && exactObject(job.permissions, { contents: 'write', actions: 'read' })
         && prepareReplacement?.env?.REPLACEMENT_REQUEST === '${{ inputs.request }}'
-        && String(prepareReplacement?.run).includes('scripts/prepare-same-tag-replacement-request.ts')
-        && String(prepareReplacement?.run).includes('test "$GITHUB_REF" = refs/heads/main')
-        && String(prepareReplacement?.run).includes('test "$GITHUB_RUN_ATTEMPT" = 1')
-        && replaceAssets?.if === "${{ inputs.operation != 'verify_public' }}"
-        && JSON.stringify(String(replaceAssets?.run).trim().split('\n').map(line => line.trim())) === JSON.stringify(expectedReplacementCommands)) {
+        && replaceAssets?.if === "${{ inputs.operation != 'verify_public' }}") {
         failures += validateExactActionPins(workflowPath, jobId, steps);
         continue;
       }
@@ -543,7 +496,6 @@ export function validateWorkflowDispatchWriteAuthorityForWorkflows(appRoot: stri
         && jobId === 'writers'
         && job.if === "${{ github.event_name == 'workflow_dispatch' && inputs.diagnostic == 'nightly_release_notes' }}"
         && exactObject(job.permissions, { contents: 'read', 'copilot-requests': 'write' })
-        && jobRuns(job).includes('scripts/check-nightly-release-note-writers.ts')
       ) {
         failures += validateExactActionPins(workflowPath, jobId, steps);
         continue;

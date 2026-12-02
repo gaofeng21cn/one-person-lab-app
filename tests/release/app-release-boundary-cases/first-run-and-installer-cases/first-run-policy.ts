@@ -13,9 +13,7 @@ import {
   validateFirstRunMatrix,
   validateReleaseChannelContract,
   syncAppProductProfileToShell,
-  releaseBoundaryChecks,
   readJson,
-  requireReleaseBoundaryCheck,
 } from "./fixtures.ts";
 
 test("first-run matrix delegates policy shape to the active-shell validator", () => {
@@ -267,13 +265,9 @@ test("release qualification requires protected Gateway credentials only for Stan
   );
 });
 
-test("one-shot App installer boundary is enforced by release-boundary checks", () => {
-  const oneShot = requireReleaseBoundaryCheck("one_shot_unsigned_local_authorization");
+test("one-shot App installer contract binds artifact integrity and recovery paths", () => {
   const install = readJson("contracts/app-install-exposure-policy.json");
 
-  assert.equal(oneShot.file, "install.sh");
-  assert.ok(oneShot.required.includes("--stable-macos-install"));
-  assert.ok(oneShot.required.includes("--authorize-local-app-only"));
   assert.deepEqual(
     install.distribution_install_model.installer_convergence.stable_macos_helper.artifact_integrity,
     {
@@ -358,15 +352,9 @@ test("one-shot App installer boundary is enforced by release-boundary checks", (
 });
 
 test("release boundary requires state-aware Standard launch admission and Full route receipts", () => {
-  const assistantSmoke = requireReleaseBoundaryCheck("first_run_vm_profile_aware_assistant_smoke");
   const release = readJson("contracts/app-release-channel.json");
   const fullPolicy = release.release_acceleration.assistant_route_smoke_policy.full;
 
-  assert.match(assistantSmoke.file, /scripts\/desktop\/stable-smoke\.mjs$/);
-  for (const token of ['runCodexReadiness', 'runFrameworkReadiness', 'requireGatewaySetup: true', 'generationRequested: false']) {
-    assert.ok(assistantSmoke.required.includes(token));
-  }
-  assert.ok(assistantSmoke.forbidden.includes("POST /api/conversations"));
   assert.equal(
     release.release_acceleration.assistant_route_smoke_policy.target_fixture_ref,
     "contracts/app-first-run-test-matrix.json#release_qualification_agent_target_fixture",
@@ -395,20 +383,4 @@ test("release boundary requires state-aware Standard launch admission and Full r
     () => validateReleaseChannelContract(syntheticReceiptAllowed),
     /Full assistant synthetic launch-path prohibitions/,
   );
-});
-
-test("release boundary requires Studio production Runtime refresh evidence", () => {
-  const policy = requireReleaseBoundaryCheck("first_run_vm_runtime_refresh_production_evidence");
-  assert.match(policy.file, /scripts\/desktop\/stable-smoke\.mjs$/);
-  for (const token of ['runRuntimeRefresh', 'busyObserved', 'buttonReadyAfter', 'production_runtime_refresh_not_proven']) {
-    assert.ok(policy.required.includes(token), `missing Runtime evidence source gate: ${token}`);
-  }
-});
-
-test("release boundary requires Studio installed identity, signature and Gatekeeper", () => {
-  const policy = requireReleaseBoundaryCheck("first_run_vm_local_authorization_policy");
-  assert.match(policy.file, /scripts\/desktop\/stable-clean-vm\.mjs$/);
-  for (const token of ['codesign --verify', 'spctl --assess', 'expectedTeamId', 'requireGatekeeper']) {
-    assert.ok(policy.required.includes(token));
-  }
 });

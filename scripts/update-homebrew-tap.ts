@@ -6,12 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs as parseNodeArgs } from 'node:util';
+// Vendored from gaofeng21cn/homebrew-one-person-lab@5d8292c6b189f42cf43aea920a438404fc8bda86.
+// OPL Source Validation runs without a Tap checkout.
 import {
   CASK_CONFLICT_MAP,
   renderAppHomebrewCask,
   renderHomebrewDownloadUrl,
   renderHomebrewVersion,
-} from './homebrew-cask-renderer.mjs';
+} from './vendor/homebrew-cask-renderer.mjs';
 import { readAppComponentManifestIdentity } from './read-opl-app-component-manifest-identity.ts';
 import {
   assertReleaseVersionNotFuture,

@@ -1,6 +1,12 @@
+#!/usr/bin/env node
+
 // Canonical Homebrew App Cask renderer.
-// Single source of truth: one-person-lab-app/scripts/homebrew-cask-renderer.mjs
-// Downstream mirror: homebrew-one-person-lab/scripts/homebrew-cask-renderer.mjs
+// Single source of truth: homebrew-one-person-lab/scripts/homebrew-cask-renderer.mjs
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 
 export const DEFAULT_APP_REPO = 'gaofeng21cn/one-person-lab-app';
 
@@ -174,4 +180,148 @@ export function renderAppHomebrewCask({
     'end',
     '',
   ].join('\n');
+}
+
+const cliChecksumPattern = /^(?:sha256:)?(?<hash>[a-f0-9]{64})$/i;
+
+function rendererUsage() {
+  return [
+    'Usage: homebrew-cask-renderer.mjs --channel <stable|nightly|full> --version <ver> --checksum-sha256 <sha256> --manifest-url <url> [options]',
+    '',
+    'Options:',
+    '  --channel <stable|nightly|full>         Release channel (default: stable)',
+    '  --package-kind <kind>                   app_standard or app_full_first_install',
+    '  --version <ver>                         Display version (e.g. 26.12.2 or 26.12.2-nightly)',
+    '  --updater-version <ver>                 Monotonic updater version (defaults to --version)',
+    '  --checksum-sha256 <hash>                64-char SHA-256 hex digest (optional sha256: prefix)',
+    '  --manifest-url <url>                    Release manifest asset URL',
+    '  --download-url <url>                    Optional explicit DMG download URL',
+    '  --dmg-asset-name <name>                 Optional explicit DMG filename',
+    '  --token <cask-token>                    Optional cask token override',
+    '  --app-repo <owner/repo>                 Optional App GitHub repo (default: gaofeng21cn/one-person-lab-app)',
+    '  --with-opl-formula / --no-opl-formula   Toggle Formula opl dependency (forbidden for Full)',
+    '  --output <path>                         Write rendered cask atomically instead of stdout',
+    '  --help                                  Show this usage message',
+  ].join('\n');
+}
+
+export function parseRendererArgs(argv = process.argv.slice(2)) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      channel: { type: 'string', default: 'stable' },
+      'package-kind': { type: 'string' },
+      version: { type: 'string' },
+      'updater-version': { type: 'string' },
+      'checksum-sha256': { type: 'string' },
+      'manifest-url': { type: 'string' },
+      'download-url': { type: 'string' },
+      'dmg-asset-name': { type: 'string' },
+      token: { type: 'string' },
+      'app-repo': { type: 'string', default: DEFAULT_APP_REPO },
+      'with-opl-formula': { type: 'boolean', default: false },
+      'no-opl-formula': { type: 'boolean', default: false },
+      output: { type: 'string' },
+      help: { type: 'boolean', default: false },
+    },
+    allowPositionals: false,
+    strict: true,
+  });
+
+  if (values.help) return { help: true };
+
+  const rawChannel = values.channel ?? 'stable';
+  if (!['stable', 'nightly', 'full'].includes(rawChannel)) {
+    throw new Error('--channel must be stable, nightly, or full.');
+  }
+  const packageKind = values['package-kind']
+    ?? (rawChannel === 'full' ? 'app_full_first_install' : 'app_standard');
+  if (!['app_standard', 'app_full_first_install'].includes(packageKind)) {
+    throw new Error('--package-kind must be app_standard or app_full_first_install.');
+  }
+  if (rawChannel === 'full' && packageKind !== 'app_full_first_install') {
+    throw new Error('--channel full requires package kind app_full_first_install.');
+  }
+  if (rawChannel === 'nightly' && packageKind === 'app_full_first_install') {
+    throw new Error('Full first-install casks must use the stable channel.');
+  }
+
+  const version = values.version ?? '';
+  if (!version || version.startsWith('--')) {
+    throw new Error('--version is required.');
+  }
+  const updaterVersion = values['updater-version'] || version;
+  const checksumMatch = String(values['checksum-sha256'] ?? '').trim().match(cliChecksumPattern);
+  if (!checksumMatch?.groups?.hash) {
+    throw new Error('--checksum-sha256 must be a 64-character SHA-256 hex digest.');
+  }
+  const manifestUrl = values['manifest-url'] ?? '';
+  if (!manifestUrl || manifestUrl.startsWith('--')) {
+    throw new Error('--manifest-url is required.');
+  }
+  if (values['with-opl-formula'] && values['no-opl-formula']) {
+    throw new Error('Cannot combine --with-opl-formula and --no-opl-formula.');
+  }
+  if (packageKind === 'app_full_first_install' && values['with-opl-formula']) {
+    throw new Error('Full casks consume the embedded Base and must not depend on Formula opl.');
+  }
+
+  const dependsOnOplFormula = packageKind === 'app_full_first_install'
+    ? false
+    : values['no-opl-formula']
+      ? false
+      : values['with-opl-formula']
+        ? true
+        : true;
+
+  return {
+    help: false,
+    token: values.token || null,
+    channel: packageKind === 'app_full_first_install' ? 'stable' : rawChannel,
+    packageKind,
+    version,
+    updaterVersion,
+    checksumSha256: checksumMatch.groups.hash.toLowerCase(),
+    manifestUrl,
+    downloadUrl: values['download-url'] || null,
+    dmgAssetName: values['dmg-asset-name'] || null,
+    dependsOnOplFormula,
+    appRepo: values['app-repo'] || DEFAULT_APP_REPO,
+    output: values.output || null,
+  };
+}
+
+function writeRenderedAtomically(targetPath, content) {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  const tempPath = `${targetPath}.tmp-${process.pid}`;
+  try {
+    fs.writeFileSync(tempPath, content, { encoding: 'utf8', mode: 0o644 });
+    fs.renameSync(tempPath, targetPath);
+  } finally {
+    fs.rmSync(tempPath, { force: true });
+  }
+}
+
+export function runRendererCli(argv = process.argv.slice(2)) {
+  const options = parseRendererArgs(argv);
+  if (options.help) {
+    process.stdout.write(`${rendererUsage()}\n`);
+    return 0;
+  }
+  const rendered = renderAppHomebrewCask(options);
+  if (options.output) {
+    writeRenderedAtomically(options.output, rendered);
+  } else {
+    process.stdout.write(rendered);
+  }
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+  try {
+    process.exitCode = runRendererCli();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
 }

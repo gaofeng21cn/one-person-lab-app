@@ -236,11 +236,11 @@ export function freezeReleaseBundle(input: {
 }
 
 function buildWithReceipt(input: ReleaseBundleOperationInput & ReleaseBundleOperationInvocation & {
-  executorReceiptPath: string;
+  executorReceipt: ReleaseBundleExecutorReceipt;
   reconcile: boolean;
 }) {
   const stored = readStoredReleaseBundle(input.bundleDigest, input.storeRoot);
-  const executorReceipt = readReleaseBundleExecutorReceipt(input.executorReceiptPath);
+  const { executorReceipt } = input;
   assertExecutorBinding(stored.bundle, executorReceipt, 'build');
   assertExecutorOperationBinding(executorReceipt, input);
   const operation = requireReleaseBundleOperation(stored.paths, input.bundleDigest, input, {
@@ -372,7 +372,8 @@ export function buildReleaseBundle(input: ReleaseBundleOperationInput & ReleaseB
 }) {
   const paths = releaseBundleStorePaths(input.bundleDigest, input.storeRoot);
   return withReleaseBundleStateLock(paths, () => {
-    const result = buildWithReceipt({ ...input, reconcile: false });
+    const executorReceipt = readReleaseBundleExecutorReceipt(input.executorReceiptPath);
+    const result = buildWithReceipt({ ...input, executorReceipt, reconcile: false });
     return {
       version: 'g2' as const,
       release_bundle_build: {
@@ -592,11 +593,11 @@ function assertStablePromotionBarrier(
 }
 
 function publishWithReceipt(input: ReleaseBundleOperationInput & ReleaseBundleOperationInvocation & {
-  executorReceiptPath: string;
+  executorReceipt: ReleaseBundleExecutorReceipt;
   reconcile: boolean;
 }) {
   const stored = readStoredReleaseBundle(input.bundleDigest, input.storeRoot);
-  const executorReceipt = readReleaseBundleExecutorReceipt(input.executorReceiptPath);
+  const { executorReceipt } = input;
   assertExecutorBinding(stored.bundle, executorReceipt, 'remote_inspect');
   assertExecutorOperationBinding(executorReceipt, input);
   const operation = requireReleaseBundleOperation(stored.paths, input.bundleDigest, input, {
@@ -804,7 +805,8 @@ export function publishReleaseBundle(input: ReleaseBundleOperationInput & Releas
 }) {
   const paths = releaseBundleStorePaths(input.bundleDigest, input.storeRoot);
   return withReleaseBundleStateLock(paths, () => {
-    const result = publishWithReceipt({ ...input, reconcile: false });
+    const executorReceipt = readReleaseBundleExecutorReceipt(input.executorReceiptPath);
+    const result = publishWithReceipt({ ...input, executorReceipt, reconcile: false });
     return {
       version: 'g2' as const,
       release_bundle_publish: {
@@ -826,8 +828,8 @@ export function reconcileReleaseBundle(input: ReleaseBundleOperationInput & Rele
   return withReleaseBundleStateLock(paths, () => {
     const executorReceipt = readReleaseBundleExecutorReceipt(input.executorReceiptPath);
     const result = executorReceipt.operation === 'build'
-      ? buildWithReceipt({ ...input, reconcile: true })
-      : publishWithReceipt({ ...input, reconcile: true });
+      ? buildWithReceipt({ ...input, executorReceipt, reconcile: true })
+      : publishWithReceipt({ ...input, executorReceipt, reconcile: true });
     return {
       version: 'g2' as const,
       release_bundle_reconcile: {

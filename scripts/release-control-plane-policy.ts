@@ -37,7 +37,6 @@ export function hasLiveReleaseAuthority(live: ReleasePolicySection): boolean {
     live?.stable_workflow_mutation_sink !== '.github/workflows/release-stable.yml' ||
     live?.direct_stable_workflow_dispatch_allowed !== false ||
     live?.attempt_identity_separate_from_release_version !== true ||
-    live?.validation_canary_entry !== '.github/workflows/release-bundle-canary.yml_schedule' ||
     live?.app_session_broker_or_operator_may_authorize_mutation !== false ||
     live?.framework_checkpoint_required_for_resume_or_executor_switch !== true
   );

@@ -31,11 +31,13 @@
 3. 执行当前写集所需检查和合同要求的源码门禁。`validate:release-boundary` 会先运行 `typecheck:release`，覆盖 App release executor 的入口脚本；普通 App `typecheck` 只证明产品源码类型正确，不能替代这条检查。记录已有结果的准确候选、依赖与环境；仅在相关事实变化使旧结果失效时重跑。controller 已负责的检查不在旁路重复执行。
 4. 确认正式发布前提：授权、唯一 writer、可用的签名／公证环境、专用普通测试账号及其既有瞬态凭据桥。使用现有预检，不能把密码写到命令参数、仓库、GitHub Secrets、日志或回执，也不能换用管理员账号绕过失败。该账号无模型额度；VM 只做登录、就绪读回和不调用 LLM 的确定性检查，不自动执行 Codex AI self-check 或生成式模型探测。
 
+签发或轮转凭据前，核对实际写入入口、目标仓库、所需权限和现有发布身份。优先复用可完成写入的最小权限身份，仅在已证实的权限或隔离缺口无法解决时新增或轮转。构建前只检查凭据可用性，凭据值只传给写入步骤。Nightly 的 tag 和 Release 使用[发布入口记录的 App 凭据](release-paths.md#正式入口和附加发布)。缺少已授权的专用普通测试凭据时，验收进入 `NEEDS_ACTION`。
+
 云环境源码门禁保留既有代理与 CA 信任配置；GitHub CLI 的认证变量只传给只读 owner 核验，不传给依赖脚本或 Shell 测试，也不写入门禁回执。
 
 Stable controller 在签发授权前运行当前执行器的 Bundle 工作流合同测试。复用冻结产品源码的验证结果时，仍以当前执行器的同一组工作流测试核对本次执行路径。
 
-The Standard Bundle freeze job follows the canary setup. It builds the frozen Framework workspaces before running Runway and Pack checks. The standalone Runway Node probes resolve the compiled workspaces through the default package exports.
+The Standard Bundle freeze job builds the frozen Framework workspaces before running Runway and Pack checks. The standalone Runway Node probes resolve the compiled workspaces through the default package exports.
 
 Standard 冻结验证同一运行的 Apple 凭据回执后，把预检结论交给构建；构建仍在 macOS 执行 Developer ID 签名、公证和 Gatekeeper 验证。没有已核验回执的构建继续执行自己的凭据预检。
 
@@ -115,7 +117,7 @@ npm run release:stable-dispatch -- new-product-release \
 
 只有这个新产品入口可以申请分配 Stable 版本。`.github/workflows/release-stable.yml` 是受保护执行端，不能在 GitHub UI 手工拼入参、点部分 rerun 或另写一个 `gh workflow run` 绕过 controller。
 
-省略 `--execute` 可查看派发计划，但生成计划仍可能读取远端、准备本地候选并执行源码门禁；它不是廉价状态查询，也不是每次正式执行前必须再跑一遍的步骤。必需门禁和 authority 已成立后，下一生产性动作就是一次正式 dispatch，不再插入格式化、历史检索或重复检查。
+省略 `--execute` 可查看派发计划，但生成计划仍可能读取远端、准备本地候选并执行源码门禁；它不是廉价状态查询，也不是每次正式执行前必须再跑一遍的步骤。必需门禁、canonical main 与 cohort 回读、authority 均已成立后，同一执行轮次立即正式派发一次。冻结后的普通主线提交不触发重建或重验。只有用户明确要求换候选，或新事实证明现有候选不再合法、可构建或可验收时，才生成新 operation。
 
 保留 controller 返回的 owner run、候选和恢复信息。返回 `owner_identified` 或已发布状态时绑定现有结果；派发结果未知时只读对账，不能再点一次“试试看”。
 
@@ -194,6 +196,8 @@ Full 构建对签名、复制、压缩与磁盘映像挂载操作输出阶段起
 ## 5. 修复首个断点并最小恢复
 
 先读取最早真实失败 step 和必要日志；取消造成的后续上传失败不自动是根因。选择直接修复真实 owner、最小兼容恢复，或指出不可替代的外部阻塞。修复后执行受影响验证；保留仍然有效的候选检查。新的恢复 operation 继续原发布目标，不以原 run 失败结束任务。
+
+GitHub 认证或上传失败时，从精确失败步骤核对目标仓库或包的归属、现有发布工作流及源码读取、跨仓派发、产物写入分别使用的身份。GHCR 写入使用包已授权工作流的 `GITHUB_TOKEN`（`packages: write`）。本机权限不足时优先走现有发布入口。核实传输和目标状态后仍缺少权限时，报告目标、缺少的权限及需要用户完成的操作。见 [Framework Package 发布规则](https://github.com/gaofeng21cn/one-person-lab/blob/main/docs/delivery/artifact-package-lifecycle-boundary.md#软件包的发布入口)。
 
 Apple 凭据预检失败时读取已脱敏的失败原因及诊断回执；通用失败文本不能证明凭据失效。独立 `apple_credentials` 诊断只验证现有签名与公证能力，不执行公开发布。
 

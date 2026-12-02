@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
-  evaluateReleaseBrokerAuthorityReadiness,
   validateReleaseAccelerationPolicy,
 } from '../../scripts/validate-release-boundary/release-contract-policy.ts';
 import { validateAppGuiProductContract } from '../../scripts/validate-active-shell/gui-product-contract-validator.ts';
@@ -14,18 +13,17 @@ function readJson(relativePath: string): Record<string, any> {
   return JSON.parse(fs.readFileSync(path.join(appRoot, relativePath), 'utf8')) as Record<string, any>;
 }
 
-function validateSilently(releaseContract: Record<string, any>, brokerAuthority: unknown): number {
+function validateSilently(releaseContract: Record<string, any>): number {
   const originalError = console.error;
   console.error = () => {};
   try {
-    return validateReleaseAccelerationPolicy(appRoot, releaseContract, brokerAuthority);
+    return validateReleaseAccelerationPolicy(releaseContract);
   } finally {
     console.error = originalError;
   }
 }
 
 test('follow-up scheduling cannot restore completion writers or make Latest wait for add-ons', () => {
-  const broker = readJson('contracts/app-release-broker-authority.json');
   for (const change of [
     { completion_event: 'dispatch_addons' },
     { standard_latest_waits_for_addons: true },
@@ -33,16 +31,15 @@ test('follow-up scheduling cannot restore completion writers or make Latest wait
   ]) {
     const release = readJson('contracts/app-release-channel.json');
     Object.assign(release.release_acceleration.stable_followup_scheduling, change);
-    assert.ok(validateSilently(release, broker) > 0);
+    assert.ok(validateSilently(release) > 0);
   }
 });
 
 test('Framework checkpoint plus the App executor is the only live release mutation authority', () => {
   const release = readJson('contracts/app-release-channel.json');
-  const broker = readJson('contracts/app-release-broker-authority.json');
   const control = release.release_bundle_control_plane;
 
-  assert.equal(validateReleaseAccelerationPolicy(appRoot, release, broker), 0);
+  assert.equal(validateReleaseAccelerationPolicy(release), 0);
   assert.equal(control.live_authority.single_live_mutation_authority, true);
   assert.equal(control.live_authority.state_owner, 'one-person-lab-app release-bundle-cli');
   assert.equal(control.live_authority.state_surface, 'opl_release_bundle_checkpoint.v1');
@@ -516,19 +513,7 @@ test('reconcile requires a persisted unknown and exact Framework track status wi
 
 test('legacy broker, session, and operator contracts are historical receipt readers only', () => {
   const release = readJson('contracts/app-release-channel.json');
-  const broker = readJson('contracts/app-release-broker-authority.json');
-  const readiness = evaluateReleaseBrokerAuthorityReadiness(broker);
 
-  assert.equal(broker.lifecycle, 'retired_historical_receipt_verification_only');
-  assert.equal(broker.live_mutation_authority, false);
-  assert.equal(broker.new_admission_allowed, false);
-  assert.equal(broker.current_release_admission.live_admission_authority, false);
-  assert.equal(broker.mutation_broker.execution_allowed, false);
-  assert.equal(broker.workflow_lookup.new_lookup_or_mutation_allowed, false);
-  assert.equal(readiness.current_release_admission_readiness.status, 'retired');
-  assert.equal(readiness.current_release_admission_readiness.mode, 'framework_checkpoint_app_executor');
-  assert.equal(readiness.isolated_broker_hardening.status, 'retired');
-  assert.equal(readiness.isolated_broker_hardening.disposition, 'historical_receipt_verification_only');
   const legacy = release.release_bundle_control_plane.legacy_compatibility;
   assert.equal(legacy.lifecycle, 'retired_historical_receipt_compatibility');
   assert.equal(legacy.authority_class, 'historical_read_only');
@@ -614,25 +599,6 @@ test('legacy broker, session, and operator contracts are historical receipt read
   });
   assert.equal(release.operator_evidence_bundle.release_owner_verdict.post_owner_receipt_fast_path, undefined);
   assert.equal(release.operator_evidence_bundle.release_owner_verdict.may_dispatch_rerun_cancel_publish_or_promote, false);
-  assert.deepEqual(release.release_bundle_control_plane.validation_canary, {
-    workflow: '.github/workflows/release-bundle-canary.yml',
-    mode: 'validation_only',
-    triggers: ['daily_schedule', 'workflow_dispatch'],
-    local_contract_checks: [
-      'framework_checkpoint_roundtrip',
-      'release_bundle_workflow_cutover',
-      'release_control_plane_boundary',
-    ],
-    reusable_release_workflow_jobs_allowed: false,
-    permissions: { contents: 'read', actions: 'read' },
-    secrets_allowed: false,
-    build_or_vm_execution_allowed: false,
-    external_write_allowed: false,
-    stable_mutation_allowed: false,
-    publication_allowed: false,
-    uses_stable_mutation_mutex: false,
-    synthetic_identity_may_authorize_release: false,
-  });
 });
 
 test('known failed Bundle remains permanently ineligible', () => {
@@ -642,10 +608,9 @@ test('known failed Bundle remains permanently ineligible', () => {
   ]);
 });
 
-test('release boundary rejects live authority, checkpoint, resilience, and broker retirement drift', () => {
+test('release boundary rejects live authority, checkpoint, resilience, and historical compatibility drift', () => {
   const canonicalRelease = readJson('contracts/app-release-channel.json');
-  const canonicalBroker = readJson('contracts/app-release-broker-authority.json');
-  const mutations: Array<(release: Record<string, any>, broker: Record<string, any>) => void> = [
+  const mutations: Array<(release: Record<string, any>) => void> = [
     (release) => {
       release.release_bundle_control_plane.live_authority.app_session_broker_or_operator_may_authorize_mutation = true;
     },
@@ -745,9 +710,6 @@ test('release boundary rejects live authority, checkpoint, resilience, and broke
       release.release_bundle_control_plane.resilience_policy.homebrew_retry_push_on_unknown_allowed = true;
     },
     (release) => {
-      release.release_bundle_control_plane.validation_canary.secrets_allowed = true;
-    },
-    (release) => {
       release.homebrew_tap_distribution.tap_update_policy.full.homebrew_publish_allowed = false;
     },
     (release) => {
@@ -771,15 +733,11 @@ test('release boundary rejects live authority, checkpoint, resilience, and broke
     (release) => {
       release.release_bundle_control_plane.legacy_compatibility.accepted_read_only_commands.push('assemble');
     },
-    (_release, broker) => {
-      broker.live_mutation_authority = true;
-    },
   ];
 
   for (const mutate of mutations) {
     const release = structuredClone(canonicalRelease);
-    const broker = structuredClone(canonicalBroker);
-    mutate(release, broker);
-    assert.ok(validateSilently(release, broker) > 0);
+    mutate(release);
+    assert.ok(validateSilently(release) > 0);
   }
 });

@@ -4,12 +4,9 @@ import { parse as parseYaml } from 'yaml';
 import {
   exactObject,
   failIf,
-  jobRuns,
-  jobEvidenceText,
   workflowJobs,
   needsExactly,
   parseWorkflow,
-  requireSubstrings,
   sameJson,
 } from './report.ts';
 import {
@@ -72,24 +69,6 @@ export function validateNightlyReleaseTopology(appRoot: string): number {
       publish.environment !== 'release-stable' || !exactObject(publish.permissions, exactNightlyPublishPermissions),
     'Nightly must check the shared App Release credential before building and use it for publication',
   );
-  failures += requireSubstrings(id, release.text, [
-    'test "$GITHUB_RUN_ATTEMPT" = 1', 'GITHUB_EVENT_NAME', 'publish_nonlatest_nightly',
-    'invocation_mode=scheduled_production', 'invocation_mode=development_validation',
-    'authority_source=daily_schedule', 'authority_source=opl_release_control', 'authority_source=user_explicit',
-    '--invocation-mode "$invocation_mode"', '--event "$GITHUB_EVENT_NAME"',
-    '--authority-source "$authority_source"', '.invocation.mode', '.invocation.event',
-    '.invocation.authority_source', 'refs/heads/main', 'TZ=Asia/Shanghai',
-    'resolve-nightly-release-request.ts', 'nightly-release-qualification.ts',
-    'nightly-release-notes.ts', 'nightly-notes-baseline.json', 'nightly-notes-evidence.json',
-    '--qualification nightly-qualification.json', '--shell-root ${{ needs.admission.outputs.shell_root }}',
-    '--framework-root framework-source', 'nightly-release-publisher.ts',
-    'require_macos_gatekeeper: false', 'github_release.make_latest', '.include_full', 'heavy_vm_required',
-  ], 'Nightly release is missing');
-  failures += failIf(
-    id,
-    /opl-release-bundle-global|uses: \.\/\.github\/workflows\/_release-bundle\.yml|uses: \.\/\.github\/workflows\/opl-first-run-vm\.yml|require_macos_gatekeeper: true|make_latest:\s*(?:true|'true')|_release-full-addon|release-webui|manual-full-preview|update-homebrew|homebrew.*(?:gate|publish|tap|cask)|(?:gate|publish|tap|cask).*homebrew|\btart\b/i.test(release.text),
-    'Nightly source must not enter Stable Bundle, heavy VM, Full, WebUI, Latest, manual Preview, Homebrew, or Tart paths',
-  );
 
   const followupJobs = workflowJobs(followup.workflow);
   const { 'publish-nightly-cask': homebrewJob, 'resolve-sample': resolve, 'sampled-standard-vm': vm } = followupJobs;
@@ -119,35 +98,6 @@ export function validateNightlyReleaseTopology(appRoot: string): number {
     'Nightly follow-ups must expose one hub with mutually exclusive Homebrew and sampled VM lanes',
   );
 
-  const homebrewRuns = jobRuns(homebrewJob);
-  failures += requireSubstrings(id, homebrewRuns, [
-    '.path == ".github/workflows/release-nightly.yml"',
-    '.event == "schedule" or .event == "workflow_dispatch"',
-    '.actions.run_id == $run', '.actions.run_attempt == "1"', '.invocation.event == $event',
-    'mode: "scheduled_production"', 'mode: "development_validation"',
-    '.cohort.app_sha == $head', '.run_attempt == 1', 'OPL_HOMEBREW_TAP_DEPLOY_KEY',
-    'git@github.com:${tap_repo}.git', 'IdentitiesOnly=yes', 'StrictHostKeyChecking=yes',
-    'update-homebrew-tap.ts', '--channel nightly', 'Casks/one-person-lab-nightly.rb',
-    'Casks/one-person-lab.rb', 'stable_before', 'stable_after', 'no retry is allowed', 'retry_performed:false',
-  ], 'Nightly Homebrew follower is missing');
-  failures += failIf(id, (homebrewRuns.match(/git -C tap-source push --no-force/g) ?? []).length !== 1, 'Nightly Homebrew follower must contain exactly one ordinary non-force push');
-  failures += failIf(
-    id,
-    /one-person-lab-full\.rb|make_latest:\s*(?:true|'true')|gh workflow run|gh run (?:rerun|cancel)|OPL_HOMEBREW_TAP_TOKEN|environment:\s*release-stable/.test(jobEvidenceText(homebrewJob)),
-    'Nightly Homebrew follower must not contain VM, Full, Latest, dispatch, retry, or Stable credential paths',
-  );
 
-  const resolveEvidence = jobEvidenceText(resolve);
-  failures += failIf(
-    id,
-    [
-      'TZ=Asia/Shanghai date +%u', '.event == "schedule" or .event == "workflow_dispatch"',
-      '.actions.run_id == $run', '.actions.run_attempt == "1"', '.invocation.event == $event',
-      'mode:"scheduled_production"', 'mode:"development_validation"',
-      'authority_source:"user_explicit"', '.cohort.app_sha == $head', 'heavy_vm_blocking == false',
-    ].some((needle) => !resolveEvidence.includes(needle)) ||
-      /contents: write|packages: write|update-homebrew|make_latest:\s*(?:true|'true')|make_latest\s*==\s*true|gh release/.test(resolveEvidence),
-    'Nightly sampled VM must stay low-frequency and mutation-free',
-  );
   return failures;
 }

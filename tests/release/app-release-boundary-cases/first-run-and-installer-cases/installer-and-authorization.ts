@@ -13,9 +13,7 @@ import {
   validateFirstRunMatrix,
   validateReleaseChannelContract,
   syncAppProductProfileToShell,
-  releaseBoundaryChecks,
   readJson,
-  requireReleaseBoundaryCheck,
 } from "./fixtures.ts";
 
 const installerScenarioGroup = process.env.OPL_INSTALLER_SCENARIO_GROUP;

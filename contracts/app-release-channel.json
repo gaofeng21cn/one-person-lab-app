@@ -406,8 +406,7 @@
         "manual_full_preview",
         "container_webui_manual_independent_preview",
         "desktop_nightly_automated_standard_prerelease",
-        "homebrew_nightly_post_publication_follower",
-        "canary_validation_only"
+        "homebrew_nightly_post_publication_follower"
       ]
     },
     "orthogonal_dimensions": {
@@ -1722,7 +1721,6 @@
       "stable_workflow_mutation_sink": ".github/workflows/release-stable.yml",
       "direct_stable_workflow_dispatch_allowed": false,
       "attempt_identity_separate_from_release_version": true,
-      "validation_canary_entry": ".github/workflows/release-bundle-canary.yml_schedule",
       "app_session_broker_or_operator_may_authorize_mutation": false,
       "framework_checkpoint_required_for_resume_or_executor_switch": true,
       "rule": "App-owned portable checkpoint state plus one App-owned Stable executor is the only live release mutation path. Daily validation uses the no-secret Canary and cannot authorize, schedule, dispatch, publish, rebuild, promote, or cancel."
@@ -2480,41 +2478,14 @@
       "legacy_contract_role": "historical_receipt_verification_only",
       "rule": "Legacy App session, broker, and operator implementations are absent. Historical evidence remains readable through the retained Bundle status commands and JSON contracts; no legacy implementation can create state or authorize a live release action."
     },
-    "validation_canary": {
-      "workflow": ".github/workflows/release-bundle-canary.yml",
-      "mode": "validation_only",
-      "triggers": [
-        "daily_schedule",
-        "workflow_dispatch"
-      ],
-      "local_contract_checks": [
-        "framework_checkpoint_roundtrip",
-        "release_bundle_workflow_cutover",
-        "release_control_plane_boundary"
-      ],
-      "reusable_release_workflow_jobs_allowed": false,
-      "permissions": {
-        "contents": "read",
-        "actions": "read"
-      },
-      "secrets_allowed": false,
-      "build_or_vm_execution_allowed": false,
-      "external_write_allowed": false,
-      "stable_mutation_allowed": false,
-      "publication_allowed": false,
-      "uses_stable_mutation_mutex": false,
-      "synthetic_identity_may_authorize_release": false
-    },
     "cutover": {
       "new_external_mutation_allowed_before_framework_cli_and_workflows_activate": false,
       "activation_requires": [
         "framework_release_cli_on_framework_main",
         "app_adapter_on_app_main",
         "release_stable_workflow_is_only_stable_dispatch",
-        "daily_schedule_uses_validation_canary_only",
         "lower_level_release_workflows_are_workflow_call_only",
-        "release_stable_protected_environment_readback",
-        "no_public_mutation_canary"
+        "release_stable_protected_environment_readback"
       ],
       "rejected_artifact_receipts": [
         "docs/delivery/release/incidents/2026-07-20-v26.7.20-full-catalog-mismatch.json"

@@ -153,25 +153,6 @@ const stableFailureFingerprintFields = [
   'artifact_digest_or_input_digest',
   'environment_receipt_digest',
 ];
-const validationCanaryContract = {
-  workflow: '.github/workflows/release-bundle-canary.yml',
-  mode: 'validation_only',
-  triggers: ['daily_schedule', 'workflow_dispatch'],
-  local_contract_checks: [
-    'framework_checkpoint_roundtrip',
-    'release_bundle_workflow_cutover',
-    'release_control_plane_boundary',
-  ],
-  reusable_release_workflow_jobs_allowed: false,
-  permissions: { contents: 'read', actions: 'read' },
-  secrets_allowed: false,
-  build_or_vm_execution_allowed: false,
-  external_write_allowed: false,
-  stable_mutation_allowed: false,
-  publication_allowed: false,
-  uses_stable_mutation_mutex: false,
-  synthetic_identity_may_authorize_release: false,
-};
 
 export {
   exactUnknownMarkerFields,
@@ -186,5 +167,4 @@ export {
   stableStageAxes,
   standardLatestAdmissionContract,
   standardPrePublicationAdmissionContract,
-  validationCanaryContract,
 };

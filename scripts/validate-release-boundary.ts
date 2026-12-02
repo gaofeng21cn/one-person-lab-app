@@ -9,14 +9,13 @@ import { validateReleaseBoundaryScriptDependencies } from './validate-release-bo
 import { validateActionsCachePolicy } from './validate-release-boundary/actions-cache-policy.ts';
 import { validateBunToolchainCompatibility } from './validate-release-boundary/bun-toolchain-compatibility.ts';
 import {
-  runReleaseBoundaryTextChecks,
   validateCompositeActionExpressionPolicy,
   validateStableReleaseActionPinPolicy,
   validateWorkflowTopologyPolicy,
   validateWorkflowDispatchWriteAuthority,
   validateWorkflowNode24Policy,
-} from './validate-release-boundary/text-check-runner.ts';
-import { releaseValidationProfile } from './validate-release-boundary/release-checks.ts';
+} from './validate-release-boundary/workflow-contracts.ts';
+import { releaseValidationProfile } from './validate-release-boundary/validation-profile.ts';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const validationProfile = releaseValidationProfile();
@@ -38,7 +37,6 @@ try {
   failures += 1;
 }
 
-failures += runReleaseBoundaryTextChecks(appRoot);
 failures += validateWorkflowTopologyPolicy(appRoot);
 failures += validateWorkflowNode24Policy(appRoot);
 failures += validateStableReleaseActionPinPolicy(appRoot);

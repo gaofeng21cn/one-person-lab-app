@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { parse as parseYaml } from 'yaml';
-import { stableReleaseActionPaths } from '../../scripts/validate-release-boundary/text-check-runner.ts';
+import { stableReleaseActionPaths } from '../../scripts/validate-release-boundary/workflow-contracts.ts';
 
 const workflowRoot = path.join(process.cwd(), '.github', 'workflows');
 const readWorkflow = (name: string) => fs.readFileSync(path.join(workflowRoot, name), 'utf8');

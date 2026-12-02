@@ -12,22 +12,6 @@ import {
   appRoot,
 } from './helpers.ts';
 
-const requiredScripts = {
-  'validate:app-root-boundary': 'node --experimental-strip-types scripts/app-root-boundary.ts',
-  'typecheck': 'tsc --noEmit -p tsconfig.json',
-  'gui': 'node --experimental-strip-types scripts/gui-launcher.ts',
-  'validate:active-shell': 'node --experimental-strip-types scripts/validate-active-shell.ts',
-  'validate:release-boundary': 'node --experimental-strip-types scripts/validate-release-boundary.ts',
-  'validate:windows-platform-factory': 'node --experimental-strip-types scripts/validate-windows-platform-factory.ts',
-  'release:prepare-standard': 'node --experimental-strip-types scripts/prepare-standard-release-payload.ts',
-  'release:framework-adapter': 'node --experimental-strip-types scripts/framework-release-adapter.ts',
-  'release:deadline': 'node --experimental-strip-types scripts/release-operation-deadline.ts',
-  'release:bind-standard': 'node --experimental-strip-types scripts/bind-standard-release-track.ts',
-  'release:historical-candidate-record:status': 'node --experimental-strip-types scripts/validate-release-candidate-record.ts --status',
-  'release:historical-bundle:status': 'node --experimental-strip-types scripts/release-bundle.ts status',
-  'build-mac:arm64': 'node --experimental-strip-types scripts/prepare-standard-release-payload.ts && node --experimental-strip-types scripts/run-active-shell-command.ts npm run build-mac:arm64',
-};
-
 function writeRootPackage(root: string, overrides = {}): void {
   fs.writeFileSync(
     path.join(root, 'package.json'),
@@ -36,14 +20,9 @@ function writeRootPackage(root: string, overrides = {}): void {
       version: '1.9.25',
       private: true,
       type: 'module',
-      scripts: requiredScripts,
+      scripts: { gui: 'node scripts/gui-launcher.ts' },
       devDependencies: {
-        '@types/node': '22.15.3',
-        ajv: '8.18.0',
-        'ajv-formats': '3.0.1',
-        'chrome-remote-interface': '0.34.0',
-        typescript: '5.8.3',
-        yaml: '2.9.1',
+        typescript: '^5.9.0',
       },
       ...overrides,
     }, null, 2)}\n`,

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { ReleaseValidationProfile } from './release-checks.ts';
+import type { ReleaseValidationProfile } from './validation-profile.ts';
 import {
   validateGithubReleaseName,
   validateReleaseAssetIntegrity,
@@ -32,11 +32,7 @@ function readJson(appRoot: string, relativePath: string): any {
 
 export { validateGithubApplyCallerParity };
 export {
-  evaluateReleaseBrokerAuthorityReadiness,
   validateReleaseAccelerationPolicy,
-} from './release-contract-policy/acceleration.ts';
-export type {
-  ReleaseBrokerAuthorityReadiness,
 } from './release-contract-policy/acceleration.ts';
 export { validateReleasePlatformMatrix };
 
@@ -45,7 +41,6 @@ export function validateReleaseContractPolicies(
   profile: ReleaseValidationProfile = 'aggregate',
 ): number {
   const releaseContract = readJson(appRoot, 'contracts/app-release-channel.json');
-  const brokerAuthority = readJson(appRoot, 'contracts/app-release-broker-authority.json');
   const firstRunMatrix = readJson(appRoot, 'contracts/app-first-run-test-matrix.json');
   let failures = 0;
 
@@ -62,7 +57,7 @@ export function validateReleaseContractPolicies(
   failures += validatePhysicalVmOptionalCertificationPolicy(releaseContract);
   failures += validateHomebrewVmGateStaticPolicy(appRoot, releaseContract, firstRunMatrix);
   failures += validateWebuiPackagePolicy(releaseContract);
-  failures += validateReleaseAccelerationPolicy(appRoot, releaseContract, brokerAuthority);
+  failures += validateReleaseAccelerationPolicy(releaseContract);
   failures += validateSourceMaterialRouteContract(appRoot);
   failures += validateReleasePlatformMatrix(releaseContract, profile);
   failures += validateGithubApplyCallerParity(appRoot);
