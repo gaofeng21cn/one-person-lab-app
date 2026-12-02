@@ -24,8 +24,13 @@ Applies to **Layer 2** (DSH Host and Client plugins in `opl-studio/plugins/`).
 ### Track 1 — Per-plugin publish
 
 **Trigger**: a push to `opl-studio` main that adds a publishable package or changes
-its version in `plugins/*/package.json` or `packages/*/package.json`. Source changes
-and shared build inputs run the source validation workflow.
+its version in `plugins/*/*/package.json` or `packages/*/package.json`. To prevent cohort
+or source upgrades from silently skipping publication, `non-release-validation.yml` runs
+`node scripts/check-plugin-version-bumps.mjs` on every PR: if a plugin's runtime source,
+runtime manifest (`engines.dsh`, dependencies, exports), or a transitively imported shared
+package under `packages/*` changed without incrementing `package.json` (or `package-lock.json`
+is out of sync), CI blocks merge until `npm run dsh:plugins:bump` updates the affected
+versions. Source changes and shared build inputs run the source validation workflow.
 
 **CI**: `release-dsh-plugins.yml` in `opl-studio`.
 
@@ -210,7 +215,13 @@ reads `readDshPluginUpdates`, invokes `updateDshPlugins` for available updates (
 manually or from background `managed-update-maintenance`), translates failures into
 localized actionable messages with a one-click re-check, and invokes `restartNativeApp`.
 
-When only plugins or Framework runtime changed (no downloaded Electron shell DMG),
+When only pure client-only plugins (`@gaofeng21cn/opl-studio-client`,
+`@gaofeng21cn/opl-runtime-status`, `@gaofeng21cn/opl-flow-workbench`) are already
+resolving from the native profile (including `link:` dev symlinks) and successfully rebuild
+inside `clientModules`, `classifyAndRefreshDshPluginUpdate` returns `renderer_reload` so
+the UI can refresh cleanly without restarting the Host; first-time overrides or server/mixed
+batches continue to require a clean restart. When only plugins or Framework runtime changed
+(no downloaded Electron shell DMG),
 `desktop/relaunch.mjs` performs a safe idle-leased `hostCore.close()` followed by
 `app.relaunch()` and `app.quit()` instead of rejecting with `downloaded_update_required`.
 
@@ -268,6 +279,12 @@ baseline is always the floor.
 ## Daily update workflow
 
 ```bash
+# 10-second local plugin apply for modified plugins + transitive shared packages:
+npm run manual:plugins:apply          # builds affected plugins, installs tarballs into native profile, gracefully restarts One Person Lab.app
+npm run manual:plugins:link           # dev symlink mode (link:<dir>) + restart; rebuild plugins and reload/restart to iterate
+npm run manual:plugins:reset          # remove first-party @gaofeng21cn/opl-* profile overrides + restart to restore bundled baseline
+npm run manual:plugins:bump           # increment versions for affected plugins/SDKs & sync package-lock.json before PR
+
 # Check current profile overrides
 npm run manual:plugins -- inspect
 
@@ -383,12 +400,14 @@ npm run manual:plugins -- update-registry --package opl-superagent --token ghp_.
 Token is written to the profile `.npmrc` (mode 0600) on first use. Subsequent runs
 reuse the stored token automatically.
 
-The local operator lane, GitHub Packages publication, registry composition, local
-profile installation and restart activation are verified at the commits above. The public
-zero-token feed resolver (`dsh-plugin-index.json`), SHA-512 tarball verification, bundled
-pnpm discovery, background DSH sync, and non-downloaded Desktop relaunch have unit/workbench
-coverage; live CI public-feed upload and installed clean-VM end-to-end acceptance remain to
-be verified on the next Track 1 / Stable run. The product Client graph is loaded through
+The local operator lane (`manual:plugins:apply`, `manual:plugins:link`, `manual:plugins:reset`),
+GitHub Packages publication (`release-dsh-plugins.yml`), public zero-token feed upload
+(`dsh-plugins-latest`), Track 2 composition (`release-plugin-composition-test.yml` on
+`DSH 0.2.3-alpha.3`), `check:dsh-plugin-bumps` PR guard, pure-client `renderer_reload`
+(covering `opl-studio-client`, `opl-runtime-status`, and `opl-flow-workbench`), and
+local profile activation are verified against live feeds and unit/workbench suites. Clean-VM
+end-to-end auto-update acceptance on an ordinary installed machine remains a separate
+qualification check. The product Client graph is loaded through
 official DSH client modules; `engines.dsh` is declared in all publishable plugin manifests,
 `cordis.yml` lists Host plugin names only, and DSH resolves active Host/Client package
 versions at runtime.
