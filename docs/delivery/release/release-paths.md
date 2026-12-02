@@ -78,8 +78,15 @@ DSH Host/Client 插件（`opl-studio/plugins/<plugin-id>/`）通过独立 CI 发
 | 复用插件组合的 Stable | App controller 的 `new-product-release --composition-run-id <run>` | 从 Studio 的成功组合 run 获取验证过的 tarballs 和 lockfile，进入正式打包、签名、公证、首装验收和公开流程 |
 
 插件版本和 App 版本相互独立。`opl-studio-client` 是 DSH Client Plugin，随其它
-Host/Client 插件走此通道；只有 Electron、AppWebEntry boot shell 或上游 DSH cohort
-变化才需要完整 carrier 构建。
+Host/Client 插件走此通道；`opl-studio` 的 PR 检查（`check:dsh-plugin-bumps`）会在插件源码、
+`engines.dsh` 或传递共享包（`packages/*`）改动时要求运行 `npm run dsh:plugins:bump`
+递增版本，合入 `main` 后 3～5 分钟自动完成 Track 1 发布与 Track 2 组合测试。日常仅涉及插件层
+的修复通过插件快更通道交付给已安装桌面（纯前端插件 `@gaofeng21cn/opl-studio-client`、
+`@gaofeng21cn/opl-runtime-status`、`@gaofeng21cn/opl-flow-workbench` 在切入 profile 覆写后
+可走轻量 `renderer_reload` 免重启刷新；本机开发迭代亦可使用 `npm run manual:plugins:apply` /
+`manual:plugins:link` / `manual:plugins:reset` 在 10 秒内直接应用并重启）；只有 Electron、
+`desktop/`、`src/host/`、`AppWebEntry` boot shell 或上游 DSH cohort 变化（以及周期性刷新
+新用户首装基线）才需要触发完整 Stable DMG/Full/Docker 发版。
 
 ### Shell-unchanged 发布入口（插件层变化，Electron/renderer/cohort 不变）
 

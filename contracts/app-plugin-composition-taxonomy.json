@@ -85,7 +85,7 @@
   },
   "incremental_update_policy": {
     "package_identity_and_resolution_owner": "native_DSH_npm_metadata_profile_and_pnpm",
-    "local_operator_entry": "npm run manual:plugins -- inspect|update-source|update-registry|remove",
+    "local_operator_entry": "npm run manual:plugins -- inspect|update-source [--changed|--all|--link|--restart]|update-registry|remove|reset",
     "target_profile": "opl-studio",
     "source_update_scope": "explicitly_selected_Studio_DSH_packages_only",
     "activation": "restart_App_then_verify_native_inventory_and_functional_readback",
@@ -111,12 +111,13 @@
       "profile_constraint_format": "bundled_baseline_exact_pin_active_profile_semver_caret",
       "composition_test_before_stable": true,
       "composition_receipt_schema": "opl_dsh_plugin_composition_receipt.v1",
+      "pr_version_bump_gate": "check:dsh-plugin-bumps",
       "publishable_packages_include_client_modules": true,
       "excluded_packages": [],
       "design_and_operation_ref": "docs/delivery/dsh-plugin-publication.md",
       "implementation_status": "official_host_and_client_plugin_graph_profile_update_restart_activation_and_composition_admission_implemented",
       "verified_gaps": [
-        "public_registry_publish_and_clean_machine_install_acceptance_still_require_a_real_release_run",
+        "public_feed_publication_and_composition_test_verified_for_0_2_3_alpha_3_while_installed_clean_vm_acceptance_still_requires_a_release_run",
         "electron_dsh_core_cohort_and_app_web_entry_boot_shell_remain_carrier_bound",
         "feature_plugin_update_latency_requires_measurement_on_a_real_installed_app"
       ]

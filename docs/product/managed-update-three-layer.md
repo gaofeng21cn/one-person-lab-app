@@ -91,6 +91,11 @@ Design, public feed format, registry fallback, and version strategy:
 For local development, testing, or debugging before a plugin is published to the registry:
 
 ```bash
+# Fast 10-second local plugin apply for current modifications (transitive over packages/*):
+npm run manual:plugins:apply          # builds affected plugins, installs into native profile, restarts installed App
+npm run manual:plugins:link           # same using pnpm link:<dir> symlinks for rapid iteration
+npm run manual:plugins:reset          # remove @gaofeng21cn/opl-* profile overrides & restart to restore bundled baseline
+
 npm run manual:plugins -- inspect
 npm run manual:plugins -- update-source --package opl-superagent
 # Restart the App and verify the loaded plugin and its functional readback.
@@ -102,8 +107,12 @@ GITHUB_TOKEN=ghp_... npm run dsh:plugins:update
 npm run manual:plugins -- update-registry --package opl-superagent --token ghp_...
 ```
 
-`update-source` builds from local source and packs only the selected package, then
-delegates installation to the official DSH plugin manager. `remove` restores the bundled
+`update-source` builds from local source and packs only the selected package (or uses
+`--link` symlinks with `--changed` auto-detection and optional `--restart`), then
+delegates installation to the official DSH plugin manager. Pure client-only profile updates
+(`@gaofeng21cn/opl-studio-client`, `@gaofeng21cn/opl-runtime-status`,
+`@gaofeng21cn/opl-flow-workbench`) refresh via lightweight `renderer_reload` once
+resolved from the profile directory or its `link:` target. `remove` / `reset` restores the bundled
 baseline. Neither action changes `app.asar`, the desktop signature, Framework Package
 state, or business data. The default target is the installed macOS App and the native
 `opl-studio` profile.
@@ -123,8 +132,9 @@ override crashes Host boot, automatic boot quarantine (`opl_dsh_profile_recovery
 falls back cleanly to the signed bundled baseline without leaving the user on a white screen.
 A saved profile update reports restart required across both Software Center and a
 compact top-bar restart trigger until restarted Host inventory establishes activation.
-While DSH core tracks prerelease `0.2.2-rc.*` builds, plugin `engines.dsh` remains
-exact-pinned to the verified cohort; once DSH reaches stable `0.2.x` GA, plugins
+While DSH core tracks prerelease `0.2.3-alpha.*` builds, plugin `engines.dsh` remains
+exact-pinned to the verified cohort (`check:dsh-plugin-bumps` enforces matching version
+bumps when `engines.dsh` or plugin/shared code changes); once DSH reaches stable `0.2.x` GA, plugins
 transition to `^0.2.x` caret ranges verified against Track 2 composition gates.
 
 Shell-specific maintenance scheduling and activation are implemented against
