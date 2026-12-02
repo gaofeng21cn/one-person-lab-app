@@ -9,4 +9,4 @@
 - OPL Link 用于操作所选电脑的 Harness 对话。手机连接器遵循 `contracts/app-remote-companion-extensions.json`，默认关闭并按当前请求显式启用。缺少可信动态隔离时用一次性原生上下文，扩展故障局部处理。执行限制遵循 Framework 的[必要性与作用范围政策](https://github.com/gaofeng21cn/one-person-lab/blob/main/docs/policies/engineering-boundary-policy.md)。
 - App 内置模型只取所选官方 Codex CLI 在隔离 `CODEX_HOME` 下的 `codex debug models --bundled` 中 `visibility=list` 的条目。模型或 CLI 变更运行 `npm run codex:model-policy:check -- --bundled`，漂移时用 `npm run codex:model-policy:sync -- --bundled` 同步目录。Auto 默认模型、推理档和高级自定义按各自产品合同管理。
 - 发布、跟进与恢复从 [Stable Release SOP](docs/delivery/release/stable-release-sop.md) 进入。插件快更见 [DSH 插件发布](docs/delivery/dsh-plugin-publication.md)。GitHub 上新建的 commit、PR、Issue、comment 和 Release 文本用英文。回复已有讨论时沿用对方语言。评审以当前 diff 的可复现行为和 App 合同为准。
-- 结构检索使用本地、未跟踪的 `.codegraph/`，缺失或过期时运行 `codegraph init .` 或 `codegraph sync .`。字面检索使用 `rg`。
+- 代码检索优先使用 `rg`。
