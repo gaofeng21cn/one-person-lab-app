@@ -1,7 +1,6 @@
 import { assertDeepEqualJson, assertIncludesAll } from '../assertions.ts';
 import {
   retiredReleasePackageScripts,
-  validationCanaryContract,
 } from '../../release-control-plane-policy-values.ts';
 
 function validateLegacyCompatibility(releaseChannel, shellPaths, validationProfile) {
@@ -65,16 +64,4 @@ function validateLegacyCompatibility(releaseChannel, shellPaths, validationProfi
 
 }
 
-function validateValidationCanary(releaseChannel, shellPaths, validationProfile) {
-  const control = releaseChannel?.release_bundle_control_plane;
-  const validationCanary = control?.validation_canary;
-
-  assertDeepEqualJson(
-    validationCanary,
-    validationCanaryContract,
-    'Release validation-only Canary contract',
-  );
-
-}
-
-export { validateLegacyCompatibility, validateValidationCanary };
+export { validateLegacyCompatibility };

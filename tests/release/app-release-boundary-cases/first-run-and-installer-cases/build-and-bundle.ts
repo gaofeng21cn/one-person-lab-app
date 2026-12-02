@@ -13,9 +13,7 @@ import {
   validateFirstRunMatrix,
   validateReleaseChannelContract,
   syncAppProductProfileToShell,
-  releaseBoundaryChecks,
   readJson,
-  requireReleaseBoundaryCheck,
 } from "./fixtures.ts";
 
 test("reusable build validates the Shell consumer after syncing the App product profile", () => {

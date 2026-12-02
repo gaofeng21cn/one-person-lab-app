@@ -12,7 +12,7 @@ import { validateDistributionSemantics, validateWebuiGhcrImage } from './release
 import { validateReleaseExecutionPolicy } from './release-contract-validator/execution-policy.ts';
 import { validateManagedUpdatePlane } from './release-contract-validator/managed-plane-policy.ts';
 import { validateStandardUpdater } from './release-contract-validator/updater-policy.ts';
-import type { ReleaseValidationProfile } from '../validate-release-boundary/release-checks.ts';
+import type { ReleaseValidationProfile } from '../validate-release-boundary/validation-profile.ts';
 
 export { assertManagedRuntimeRootBridgeSemantics } from './release-contract-validator/data-lifecycle-policy.ts';
 

@@ -1,4 +1,5 @@
-import type { ReleaseBoundaryCheck, ReleaseValidationProfile } from './types.ts';
+export type ReleaseValidationProfile = 'aggregate' | 'stable' | 'windows';
+
 
 export function releaseValidationProfile(
   value = process.env.OPL_RELEASE_VALIDATION_PROFILE,
@@ -32,7 +33,6 @@ export const releaseWorkflowPaths = [
   ".github/workflows/full-first-install-release.yml",
   ".github/workflows/release-qualification.yml",
   ".github/workflows/opl-first-run-vm.yml",
-  ".github/workflows/release-bundle-canary.yml",
   ".github/workflows/release-manual-full-preview.yml",
   ".github/workflows/release-stable-post-success-followups.yml",
   ".github/workflows/release-nightly.yml",
@@ -54,27 +54,4 @@ export function releaseWorkflowPathsForProfile(
   if (profile === 'aggregate') return releaseWorkflowPaths;
   if (profile === 'stable') return releaseWorkflowPaths;
   return releaseWorkflowPaths.filter((workflowPath) => windowsProfileWorkflowPaths.has(workflowPath));
-}
-
-export const windowsSpecificCheckIds = new Set([
-  'docker_webui_clean_windows_dispatch_helper',
-  'docker_webui_clean_windows_dispatch_npm_script',
-  'docker_webui_clean_windows_runner_bootstrap_runbook',
-]);
-
-export const windowsSharedCheckIds = new Set([
-  'docker_webui_clean_vm_workflow',
-]);
-
-export function filterReleaseBoundaryChecksForProfile(
-  checks: ReleaseBoundaryCheck[],
-  profile = releaseValidationProfile(),
-): ReleaseBoundaryCheck[] {
-  if (profile === 'aggregate') return checks;
-  if (profile === 'stable') {
-    return checks.filter((check) => !windowsSpecificCheckIds.has(check.id));
-  }
-  return checks.filter((check) =>
-    windowsSpecificCheckIds.has(check.id) || windowsSharedCheckIds.has(check.id)
-  );
 }

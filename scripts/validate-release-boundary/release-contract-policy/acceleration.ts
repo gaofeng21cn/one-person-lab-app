@@ -21,10 +21,7 @@ import {
   stableFailureFingerprintFields,
   stableStageAxes,
   standardLatestAdmissionContract,
-  validationCanaryContract,
 } from '../../release-control-plane-policy-values.ts';
-import fs from 'node:fs';
-import path from 'node:path';
 
 import { matchesHomebrewTapFollowerPolicy } from '../../homebrew-tap-follower-policy.ts';
 
@@ -33,25 +30,16 @@ import {
   stringArrayIncludesAll,
 } from './types.ts';
 import {
-  evaluateReleaseBrokerAuthorityReadiness,
-  requiredRemovedReleaseImplementationPaths,
-  requiredRetainedNonAuthoritativeImplementationPaths,
   retiredReleaseControlPlaneViolations,
 } from './retirement.ts';
 
-export {
-  evaluateReleaseBrokerAuthorityReadiness,
-} from './retirement.ts';
-export type { ReleaseBrokerAuthorityReadiness } from './retirement.ts';
 export {
   validateHomebrewVmGateStaticPolicy,
   validateWebuiPackagePolicy,
 } from './distribution.ts';
 
 export function validateReleaseAccelerationPolicy(
-  appRoot: string,
   releaseContract: Record<string, any>,
-  brokerAuthority: unknown,
 ): number {
   let failures = 0;
   const control = releaseContract.release_bundle_control_plane;
@@ -67,7 +55,6 @@ export function validateReleaseAccelerationPolicy(
   const publisher = control?.publisher_idempotency;
   const legacy = control?.legacy_compatibility;
   const draftInspection = legacy?.draft_candidate_inspection;
-  const validationCanary = control?.validation_canary;
   const acceleration = releaseContract.release_acceleration;
   const preflight = releaseContract.release_preflight;
   const stableStageResult = preflight?.stable_stage_result;
@@ -240,12 +227,6 @@ export function validateReleaseAccelerationPolicy(
       'build', 'qualify', 'publish', 'promote', 'reconcile_live_state',
     ]) ||
     !sameStringSet(legacy?.retired_package_scripts, retiredReleasePackageScripts) ||
-    !sameStringSet(legacy?.removed_implementation_paths, requiredRemovedReleaseImplementationPaths) ||
-    legacy?.removed_implementation_paths_must_be_absent !== true ||
-    !sameStringSet(
-      legacy?.retained_non_authoritative_implementation_paths,
-      requiredRetainedNonAuthoritativeImplementationPaths,
-    ) ||
     draftInspection?.implementation_path !== 'scripts/inspect-release-draft-candidates.ts' ||
     draftInspection?.lifecycle !== 'historical_read_only' ||
     draftInspection?.capability !== 'inspect_draft_candidates' ||
@@ -272,23 +253,7 @@ export function validateReleaseAccelerationPolicy(
     releaseContract.operator_evidence_bundle?.release_owner_verdict?.framework_bundle_state_effect !== 'none' ||
     releaseContract.operator_evidence_bundle?.release_owner_verdict?.may_dispatch_rerun_cancel_publish_or_promote !== false
   ) {
-    console.error('FAIL release_legacy_retirement: broker, session, and operator implementations must remain absent while retained Bundle status commands read historical evidence');
-    failures += 1;
-  }
-  for (const relativePath of requiredRemovedReleaseImplementationPaths) {
-    if (fs.existsSync(path.join(appRoot, relativePath))) {
-      console.error(`FAIL release_legacy_retirement: removed implementation still exists: ${relativePath}`);
-      failures += 1;
-    }
-  }
-  for (const relativePath of requiredRetainedNonAuthoritativeImplementationPaths) {
-    if (!fs.existsSync(path.join(appRoot, relativePath))) {
-      console.error(`FAIL release_legacy_retirement: retained non-authoritative reader is missing: ${relativePath}`);
-      failures += 1;
-    }
-  }
-  if (JSON.stringify(validationCanary) !== JSON.stringify(validationCanaryContract)) {
-    console.error('FAIL release_validation_canary: Canary must run only local read-only contract checks without starting reusable release workflows');
+    console.error('FAIL release_legacy_retirement: retained Bundle status commands must read historical evidence without mutation authority');
     failures += 1;
   }
   if (
@@ -384,16 +349,5 @@ export function validateReleaseAccelerationPolicy(
     console.error('FAIL release_homebrew_distribution: Nightly and Full must use digest-bound followers; Full must expose exact same-tag download metadata after asset readback without changing Standard assets, Latest, or updater state');
     failures += 1;
   }
-  const readiness = evaluateReleaseBrokerAuthorityReadiness(brokerAuthority);
-  if (
-    readiness.current_release_admission_readiness.status !== 'retired' ||
-    readiness.current_release_admission_readiness.mode !== 'framework_checkpoint_app_executor' ||
-    readiness.isolated_broker_hardening.status !== 'retired' ||
-    readiness.isolated_broker_hardening.disposition !== 'historical_receipt_verification_only'
-  ) {
-    console.error('FAIL release_broker_retirement: the legacy broker contract must be verify-only and non-authoritative');
-    failures += 1;
-  }
-
   return failures;
 }

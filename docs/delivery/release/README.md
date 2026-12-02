@@ -214,8 +214,7 @@ in the App, Shell, Framework, and Studio repositories are authored in English; s
 recorded in another language stay in history as they are. Republish a body that still violates the
 boundary in place under the same tag with unchanged assets, then read it back.
 
-`npm run advisory:commit-language` prints the same read-only scan on demand, and the weekly
-`commit-message-language-advisory` workflow reports it through its run summary. Both are advisory:
+`npm run advisory:commit-language` prints a read-only advisory report on demand:
 they never gate a release.
 
 `npm run release:stable-dispatch` is the only operator entry for a Stable release. It resolves and

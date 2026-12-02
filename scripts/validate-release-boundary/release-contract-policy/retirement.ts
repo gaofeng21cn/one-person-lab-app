@@ -1,31 +1,3 @@
-import { sameStringSet, stringArrayIncludesAll } from './types.ts';
-
-export const requiredRemovedReleaseImplementationPaths = [
-  'scripts/run-stable-release.ts',
-  'scripts/release-operator.ts',
-  'scripts/release-mutation-broker.ts',
-  'scripts/release-session-lease.ts',
-  'scripts/publish-full-addon.ts',
-  'scripts/plan-release-candidate.ts',
-  'scripts/validate-release-preflight.ts',
-  'scripts/release-cohort-lock.ts',
-  'scripts/plan-release-cohort.ts',
-  'scripts/plan-release-gate-reuse.ts',
-  'scripts/write-release-cohort-manifest.ts',
-  'scripts/write-release-candidate-record.ts',
-  'scripts/resolve-release-owner-candidate-record.ts',
-  'scripts/verify-release-owner-candidate-record.ts',
-  'scripts/cleanup-draft-release-candidates.ts',
-  'scripts/stable-release-reconcile.ts',
-];
-export const requiredRetainedNonAuthoritativeImplementationPaths = [
-  'scripts/release-bundle.ts',
-  'scripts/validate-release-candidate-record.ts',
-  'scripts/stable-release-session.ts',
-  'scripts/closeout-release-run.ts',
-  'scripts/inspect-release-draft-candidates.ts',
-];
-
 const forbiddenKeys = new Set([
   'stable_release_state_machine',
   'cohort_prepare',
@@ -78,53 +50,4 @@ export function retiredReleaseControlPlaneViolations(releaseContract: unknown): 
     violations.push(`retired ${kind} ${path}`);
   });
   return violations;
-}
-
-export type ReleaseBrokerAuthorityReadiness = {
-  current_release_admission_readiness: {
-    status: 'retired' | 'blocked';
-    mode: 'framework_checkpoint_app_executor';
-    blockers: string[];
-  };
-  isolated_broker_hardening: {
-    status: 'retired' | 'blocked';
-    disposition: 'historical_receipt_verification_only';
-    blockers: string[];
-  };
-};
-
-export function evaluateReleaseBrokerAuthorityReadiness(
-  authority: unknown,
-): ReleaseBrokerAuthorityReadiness {
-  const candidate = authority as Record<string, any> | null;
-  const admission = candidate?.current_release_admission;
-  const blockers: string[] = [];
-  if (
-    candidate?.schema !== 'opl_app_release_broker_authority.v1' ||
-    candidate?.lifecycle !== 'retired_historical_receipt_verification_only' ||
-    candidate?.live_mutation_authority !== false ||
-    candidate?.new_admission_allowed !== false ||
-    candidate?.new_dispatch_publish_promote_rebuild_or_cancel_allowed !== false ||
-    candidate?.replacement_authority_ref !== 'contracts/app-release-channel.json#release_bundle_control_plane.live_authority' ||
-    admission?.lifecycle !== 'retired_historical_projection' ||
-    admission?.live_admission_authority !== false ||
-    admission?.historical_receipt_verification_only !== true ||
-    admission?.new_admission_allowed !== false ||
-    candidate?.mutation_broker?.execution_allowed !== false ||
-    candidate?.mutation_broker?.receipt_verification_only !== true ||
-    candidate?.workflow_lookup?.new_lookup_or_mutation_allowed !== false ||
-    candidate?.workflow_lookup?.historical_receipt_verification_only !== true
-  ) blockers.push('legacy broker contract is not fully retired to historical receipt verification');
-  return {
-    current_release_admission_readiness: {
-      status: blockers.length === 0 ? 'retired' : 'blocked',
-      mode: 'framework_checkpoint_app_executor',
-      blockers,
-    },
-    isolated_broker_hardening: {
-      status: blockers.length === 0 ? 'retired' : 'blocked',
-      disposition: 'historical_receipt_verification_only',
-      blockers,
-    },
-  };
 }

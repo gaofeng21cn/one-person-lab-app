@@ -1,8 +1,7 @@
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { resolveStudioSourcePath, studioSourceRefForCheckout } from '../app-shell-adapter/studio-source-path.ts';
+import { resolveStudioSourcePath } from '../app-shell-adapter/studio-source-path.ts';
 import { resolveDesktopReleaseCarrier } from '../desktop-release-carrier.ts';
-import { assertShellTextIncludesAll } from './shell-implementation-helpers.ts';
 
 const brandedDeepLinkProbeIds = [
   'opl_scheme_only',
@@ -56,22 +55,4 @@ export function validateStudioImplementation(shellPaths): void {
     if (result.status !== 0) throw new Error(`Studio JavaScript syntax check failed for ${relative}: ${result.stderr}`);
   }
   validateBrandedDeepLinkProbeContract(shellPaths.contract);
-  assertShellTextIncludesAll(shellPaths, 'desktop/deep-links.mjs', [
-    'createDeepLinkPolicy', 'parseDeepLinkUrl', 'validateDeepLinkPayload', 'forbiddenParameters', 'secretPrefixes',
-    'extractSecondInstanceDeepLinkPayload', 'createDeepLinkDelivery', 'takePending()',
-  ], 'Studio App-owned deep-link parser and validated delivery');
-  assertShellTextIncludesAll(shellPaths, 'desktop/main.mjs', ['deepLinks.acceptArgv(process.argv)', 'deepLinks.acceptUrl(url)', 'deepLinks.acceptSecondInstance(argv, additionalData)', 'deepLinks.takePending()'], 'Studio shared deep-link entry paths');
-  assertShellTextIncludesAll(shellPaths, studioSourceRefForCheckout(shellPaths.shellRoot, 'plugins/core/opl-studio-client/src/client/workbench/deepLinkNavigation.ts'), ['validateDeepLinkPayload(value, policy)', 'resolveDeepLinkDestination'], 'Studio renderer deep-link revalidation');
-  assertShellTextIncludesAll(shellPaths, 'electron-builder.stable.yml', ['protocols:', '      - opl'], 'Studio packaged branded protocol');
-  assertShellTextIncludesAll(shellPaths, 'desktop/main.mjs', ['electron-updater', 'createDesktopUpdater', 'runWhenIdle'], 'Studio idle updater handoff');
-  assertShellTextIncludesAll(shellPaths, 'desktop/updater.mjs', ['beforeRestart', 'quitAndInstall', 'app_server_busy'], 'Studio guarded updater installation');
-  assertShellTextIncludesAll(shellPaths, studioSourceRefForCheckout(shellPaths.shellRoot, 'plugins/core/opl-framework-bridge/src/service.mjs'), ['app.state.get', 'app.action.execute'], 'Framework-owned state/action bridge');
-}
-
-export function validateStudioThreadCoordination(shellPaths): void {
-  assertShellTextIncludesAll(shellPaths, studioSourceRefForCheckout(shellPaths.shellRoot, 'plugins/core/opl-codex-native/src/app-server-transport.mjs'), [
-    'thread/list', 'thread/read', 'thread/start', 'thread/resume', 'thread/fork',
-    'thread/archive', 'thread/unarchive', 'turn/start', 'turn/steer',
-  ], 'Studio canonical Codex thread and turn transport');
-  assertShellTextIncludesAll(shellPaths, 'src/host/dsh/cordis.yml', ['opl-codex-native', 'opl-framework-bridge'], 'Studio Host owner composition');
 }

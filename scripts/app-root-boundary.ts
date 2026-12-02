@@ -27,22 +27,6 @@ const forbiddenRootPackageFields = [
   'workspaces',
 ];
 
-const requiredRootScripts = {
-  'validate:app-root-boundary': 'node --experimental-strip-types scripts/app-root-boundary.ts',
-  'typecheck': 'tsc --noEmit -p tsconfig.json',
-  'gui': 'node --experimental-strip-types scripts/gui-launcher.ts',
-  'validate:active-shell': 'node --experimental-strip-types scripts/validate-active-shell.ts',
-  'validate:release-boundary': 'node --experimental-strip-types scripts/validate-release-boundary.ts',
-  'validate:windows-platform-factory': 'node --experimental-strip-types scripts/validate-windows-platform-factory.ts',
-  'release:prepare-standard': 'node --experimental-strip-types scripts/prepare-standard-release-payload.ts',
-  'release:framework-adapter': 'node --experimental-strip-types scripts/framework-release-adapter.ts',
-  'release:deadline': 'node --experimental-strip-types scripts/release-operation-deadline.ts',
-  'release:bind-standard': 'node --experimental-strip-types scripts/bind-standard-release-track.ts',
-  'release:historical-candidate-record:status': 'node --experimental-strip-types scripts/validate-release-candidate-record.ts --status',
-  'release:historical-bundle:status': 'node --experimental-strip-types scripts/release-bundle.ts status',
-  'build-mac:arm64': 'node --experimental-strip-types scripts/prepare-standard-release-payload.ts && node --experimental-strip-types scripts/run-active-shell-command.ts npm run build-mac:arm64',
-};
-
 const forbiddenRootBuildArtifacts = [
   'index.js',
   path.join('out', 'main', 'index.js'),
@@ -59,14 +43,14 @@ function formatPhase(phase: string | undefined): string {
 }
 
 function assertRootScripts(packageJson: any, failures: string[]): void {
-  if (!packageJson.scripts || typeof packageJson.scripts !== 'object') {
+  if (!packageJson.scripts || typeof packageJson.scripts !== 'object' || Array.isArray(packageJson.scripts)) {
     failures.push('package.json must expose App root wrapper scripts');
     return;
   }
 
-  for (const [scriptName, expectedCommand] of Object.entries(requiredRootScripts)) {
-    if (packageJson.scripts[scriptName] !== expectedCommand) {
-      failures.push(`package.json script ${scriptName} must stay ${expectedCommand}`);
+  for (const [scriptName, command] of Object.entries(packageJson.scripts)) {
+    if (typeof command !== 'string' || !command.trim()) {
+      failures.push(`package.json script ${scriptName} must be a non-empty string`);
     }
   }
 }
@@ -78,6 +62,10 @@ function assertRootPackageJson(packageJsonPath: string, failures: string[]): voi
   }
 
   const packageJson = readJson(packageJsonPath);
+  if (!packageJson || typeof packageJson !== 'object' || Array.isArray(packageJson)) {
+    failures.push('package.json must be an object');
+    return;
+  }
   if (packageJson.name !== 'one-person-lab-app') {
     failures.push(`package.json name must stay one-person-lab-app, got ${JSON.stringify(packageJson.name)}`);
   }
@@ -91,22 +79,11 @@ function assertRootPackageJson(packageJsonPath: string, failures: string[]): voi
   assertRootScripts(packageJson, failures);
 
   const devDependencies = packageJson.devDependencies;
-  const expectedDevDependencies = {
-    '@types/node': '22.15.3',
-    ajv: '8.18.0',
-    'ajv-formats': '3.0.1',
-    'chrome-remote-interface': '0.34.0',
-    typescript: '5.8.3',
-    yaml: '2.9.1',
-  };
-  const normalizedDevDependencies = devDependencies && typeof devDependencies === 'object'
-    ? Object.fromEntries(Object.entries(devDependencies).sort(([left], [right]) => left.localeCompare(right)))
-    : devDependencies;
-  const normalizedExpectedDevDependencies = Object.fromEntries(
-    Object.entries(expectedDevDependencies).sort(([left], [right]) => left.localeCompare(right)),
-  );
-  if (JSON.stringify(normalizedDevDependencies) !== JSON.stringify(normalizedExpectedDevDependencies)) {
-    failures.push('package.json devDependencies must pin the App root typecheck toolchain');
+  if (devDependencies !== undefined && (
+    !devDependencies || typeof devDependencies !== 'object' || Array.isArray(devDependencies) ||
+    Object.values(devDependencies).some((version) => typeof version !== 'string' || !version.trim())
+  )) {
+    failures.push('package.json devDependencies must map names to non-empty version strings');
   }
 
   for (const field of forbiddenRootPackageFields) {

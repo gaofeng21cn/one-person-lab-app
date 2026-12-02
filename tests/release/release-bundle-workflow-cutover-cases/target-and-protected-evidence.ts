@@ -120,9 +120,8 @@ test('active shell ancestry checks receive full history without broadening routi
   }
 });
 
-test('Stable and protected Manual Preview are isolated from daily-default Nightly and Canary', () => {
+test('Stable and protected Manual Preview are isolated from daily-default Nightly', () => {
   const stable = parseWorkflow('release-stable.yml');
-  const canary = parseWorkflow('release-bundle-canary.yml');
   const nightly = parseWorkflow('release-nightly.yml');
 
   assert.deepEqual(Object.keys(stable.on), ['workflow_dispatch']);
@@ -137,13 +136,6 @@ test('Stable and protected Manual Preview are isolated from daily-default Nightl
   const mutationMutex = { group: 'opl-release-bundle-global', 'cancel-in-progress': false };
   assert.equal(stable.concurrency, undefined);
   assert.deepEqual(stable.jobs['resume-standard'].concurrency, mutationMutex);
-  assert.deepEqual(Object.keys(canary.on).sort(), ['schedule', 'workflow_dispatch']);
-  assert.deepEqual(canary.on.schedule, [{ cron: '0 13 * * *' }]);
-  assert.equal(canary.on.workflow_dispatch, null);
-  assert.deepEqual(canary.concurrency, {
-    group: 'opl-release-validation-canary-${{ github.ref }}',
-    'cancel-in-progress': true,
-  });
   assert.deepEqual(Object.keys(nightly.on).sort(), ['schedule', 'workflow_dispatch']);
   assert.deepEqual(nightly.on.schedule, [{ cron: '17 19 * * *' }]);
   assert.deepEqual(Object.keys(nightly.on.workflow_dispatch.inputs), [

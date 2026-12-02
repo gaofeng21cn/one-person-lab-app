@@ -23,7 +23,7 @@ import {
 import {
   validateManualFullPreviewControlPlane,
   validateWorkflowDispatchWriteAuthority,
-} from '../../scripts/validate-release-boundary/text-check-runner.ts';
+} from '../../scripts/validate-release-boundary/workflow-contracts.ts';
 
 const appSha = 'a'.repeat(40);
 

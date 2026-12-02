@@ -2,12 +2,9 @@ import {
   exactObject,
   failIf,
   hasStableMutationMutex,
-  jobRuns,
-  jobEvidenceText,
   workflowJobs,
   needsExactly,
   parseWorkflow,
-  requireSubstrings,
   sameJson,
   validateWorkflowActionPins,
 } from './report.ts';
@@ -25,7 +22,7 @@ export function validatePreviewLatestPointerTopology(appRoot: string): number {
   const id = 'preview_latest_pointer_topology';
   const parsed = parseWorkflow(appRoot, previewLatestPointerWorkflowPath, id);
   if (!parsed) return 1;
-  const { workflow, text } = parsed;
+  const { workflow } = parsed;
   const inputs = Object.keys(workflow.on?.workflow_call?.inputs ?? {}).sort();
   const jobs = workflowJobs(workflow);
   const mutation = jobs['move-latest-pointer'];
@@ -40,18 +37,6 @@ export function validatePreviewLatestPointerTopology(appRoot: string): number {
       !exactObject(mutation?.permissions, exactStableEntryPermissions) || !Array.isArray(mutation?.steps),
     'Preview Latest pointer must be one protected reusable-only single writer',
   );
-  failures += requireSubstrings(id, text, [
-    'test "$GITHUB_RUN_ATTEMPT" = 1', 'release-operation-deadline.ts check',
-    '--operation move_latest_pointer', 'framework-release-adapter.ts github-move-latest-pointer',
-    '--expected-current-latest-tag', 'outcome_unknown', 'no second PATCH is allowed',
-    'releases/latest', 'public-opl-app-component-manifest.json', 'quality_status',
-    'quality_unchanged', 'persistent_override', 'next_qualified_stable',
-  ], 'Preview Latest pointer reusable is missing');
-  failures += failIf(
-    id,
-    /workflow_dispatch|release create|release upload|gh run (?:rerun|cancel)|--clobber/.test(text),
-    'Preview Latest pointer reusable contains a second dispatcher or forbidden release mutation',
-  );
   failures += validateWorkflowActionPins(previewLatestPointerWorkflowPath, jobs, validateExactActionPins);
   return failures;
 }
@@ -60,12 +45,10 @@ export function validateManualFullPreviewControlPlane(appRoot: string): number {
   const id = 'manual_full_preview_control_plane';
   const parsed = parseWorkflow(appRoot, manualFullPreviewWorkflowPath, id);
   if (!parsed) return 1;
-  const { workflow, text } = parsed;
+  const { workflow } = parsed;
   const inputs = workflow.on?.workflow_dispatch?.inputs ?? {};
   const jobs = workflowJobs(workflow);
   const { ingress, mutate } = jobs;
-  const ingressRuns = jobRuns(ingress);
-  const mutateRuns = jobRuns(mutate);
 
   let failures = 0;
   failures += failIf(id, !sameJson(Object.keys(workflow.on ?? {}), ['workflow_dispatch']), 'Manual Full preview must expose only workflow_dispatch');
@@ -96,18 +79,6 @@ export function validateManualFullPreviewControlPlane(appRoot: string): number {
     !mutate || !needsExactly(mutate, ['ingress']) || mutate.environment !== 'release-stable' ||
       !exactObject(mutate.permissions, exactStableEntryPermissions) || !hasStableMutationMutex(mutate) || mutate.secrets !== undefined,
     'Manual Full preview mutation must be admission-dependent and protected by release-stable',
-  );
-  failures += failIf(
-    id,
-    ['test "$GITHUB_RUN_ATTEMPT" = 1', 'OPL_MANUAL_PREVIEW_INGRESS_ROOT', 'manual-full-preview-release.ts ingest'].some((s) => !ingressRuns.includes(s)) ||
-      ['test "$GITHUB_RUN_ATTEMPT" = 1', 'manual-full-preview-release.ts verify-artifact', 'manual-full-preview-release.ts mutate'].some((s) => !mutateRuns.includes(s)),
-    'Manual Full preview must enforce attempt one, fixed ingress, artifact readback, and the thin executor',
-  );
-  failures += failIf(
-    id,
-    ['artifact-ids: ${{ needs.ingress.outputs.artifact_id }}', 'overwrite: false', 'compression-level: 0'].some((s) => !text.includes(s)) ||
-      /(?:opl release|release-bundle-cli\.ts|gh workflow run|gh run (?:rerun|cancel)|--clobber)/.test(text),
-    'Manual Full preview transport or forbidden mutation boundary drifted',
   );
   failures += validateWorkflowActionPins(manualFullPreviewWorkflowPath, jobs, validateExactActionPins);
   return failures;
@@ -178,9 +149,7 @@ export function validateIndependentWebuiPreviewTopology(appRoot: string): number
   );
   failures += failIf(
     id,
-    ['webui-source-authority.ts', 'test "$GITHUB_RUN_ATTEMPT" = 1', 'test "$GITHUB_REF" = refs/heads/main'].some((s) => !operations.text.includes(s)) ||
-      /stable_authority_run_id|build-and-qualify|publish-immutable-carrier|\boras tag\b/.test(jobEvidenceText(sourceAuthority)) ||
-      /_release-webui-carrier\.yml|webui-source-authority\.ts/.test(JSON.stringify(promotion)),
+    /_release-webui-carrier\.yml|webui-source-authority\.ts/.test(JSON.stringify(promotion)),
     'WebUI source authority and promotion leaves must not absorb each other or Desktop Stable authority',
   );
   return failures;

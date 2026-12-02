@@ -9,9 +9,8 @@ import { parse as parseYaml } from 'yaml';
 import { resolveReleasePlatformMatrix } from '../../scripts/resolve-release-platform-matrix.ts';
 import {
   activeShellReleaseValidationProfile,
-  releaseBoundaryChecksForProfile,
   releaseWorkflowPathsForProfile,
-} from '../../scripts/validate-release-boundary/release-checks.ts';
+} from '../../scripts/validate-release-boundary/validation-profile.ts';
 import { validateReleasePlatformMatrix } from '../../scripts/validate-release-boundary/release-contract-policy.ts';
 import { validateReleaseChannelContract } from '../../scripts/validate-active-shell/release-contract-validator.ts';
 
@@ -296,15 +295,7 @@ test('workflow callers consume resolver output while reusable build keeps generi
   );
 });
 
-test('Stable profile excludes only Windows-specific checks and retains the unified clean-VM workflow', () => {
-  const stableIds = new Set(releaseBoundaryChecksForProfile('stable').map((check) => check.id));
-  const windowsIds = new Set(
-    releaseBoundaryChecksForProfile('windows').map((check) => check.id),
-  );
-  assert.equal(stableIds.has('docker_webui_clean_vm_workflow'), true);
-  assert.equal(windowsIds.has('docker_webui_clean_vm_workflow'), true);
-  assert.equal(stableIds.has('immutable_release_bundle_workflow'), true);
-  assert.equal(stableIds.has('nightly_standard_release_entry'), true);
+test('Stable profile covers the shared build and clean-VM workflows', () => {
   assert.ok(releaseWorkflowPathsForProfile('stable').includes('.github/workflows/_build-reusable.yml'));
   assert.ok(releaseWorkflowPathsForProfile('stable').includes('.github/workflows/build-manual.yml'));
   assert.equal(

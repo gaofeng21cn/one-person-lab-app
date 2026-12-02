@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { parse } from 'yaml';
-import { validateCompositeActionExpressionPolicy } from '../../scripts/validate-release-boundary/text-check-runner.ts';
+import { validateCompositeActionExpressionPolicy } from '../../scripts/validate-release-boundary/workflow-contracts.ts';
 import { updateElectronUpdaterMetadataForArtifact } from '../../scripts/update-electron-updater-metadata.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');

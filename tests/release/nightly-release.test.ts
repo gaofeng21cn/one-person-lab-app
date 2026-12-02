@@ -25,7 +25,7 @@ import {
 } from '../../scripts/resolve-nightly-release-request.ts';
 import { resolveReleasePlatformMatrix } from '../../scripts/resolve-release-platform-matrix.ts';
 import { resolveReleaseVersionIdentity } from '../../scripts/release-version.ts';
-import { validateNightlyReleaseTopology } from '../../scripts/validate-release-boundary/text-check-runner.ts';
+import { validateNightlyReleaseTopology } from '../../scripts/validate-release-boundary/workflow-contracts.ts';
 
 const appSha = 'a'.repeat(40);
 const shellSha = 'b'.repeat(40);

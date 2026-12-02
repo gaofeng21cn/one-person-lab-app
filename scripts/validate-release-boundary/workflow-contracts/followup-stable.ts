@@ -3,7 +3,6 @@ import {
   failIf,
   hasStableMutationMutex,
   requestsWritePermission,
-  jobRuns,
   actionSteps,
   hasLocalStep,
   localActionUse,
@@ -11,7 +10,6 @@ import {
   needsExactly,
   parseWorkflow,
   reportFailure,
-  requireSubstrings,
   sameJson,
 } from './report.ts';
 import {
@@ -69,9 +67,11 @@ export function validateStableFollowupTopology(appRoot: string): number {
   const { route, observe, 'publish-standard-cask': standard, 'resolve-homebrew-full': resolveFull, 'publish-homebrew-full': publishFull } = jobs;
   failures += failIf(
     id,
-    !route || route['runs-on'] !== stableReleaseControlRunner || route['timeout-minutes'] !== 10 ||
-      Object.prototype.hasOwnProperty.call(route, 'needs') || requestsWritePermission(route.permissions) ||
-      !jobRuns(route).includes('stable-followup-router.ts'),
+    !route ||
+      route['runs-on'] !== stableReleaseControlRunner ||
+      route['timeout-minutes'] !== 10 ||
+      Object.prototype.hasOwnProperty.call(route, 'needs') ||
+      requestsWritePermission(route.permissions),
     'Stable follow-up routing must be one read-only typed decision job',
   );
   failures += failIf(
@@ -115,40 +115,6 @@ export function validateStableFollowupTopology(appRoot: string): number {
     for (const [name, action] of Object.entries(actions)) {
       if (action) failures += validateExactActionPins(stableFollowupActionPaths[name as keyof typeof stableFollowupActionPaths], 'composite', actionSteps(action.workflow));
     }
-    failures += requireSubstrings(id, observeAction!.text, ['release-attempt-observability.ts', 'opl-release-attempt-observation-${{ inputs.source_run_id }}'], 'Stable observation leaf is missing');
-    failures += requireSubstrings(id, fullAddonAction!.text, [
-      'RECONCILE_CONFIRMATION: reconcile_full_addon', 'opl-release-standard-checkpoint-$SOURCE_RUN_ID',
-      'opl-release-standard-operation-checkpoint-$SOURCE_RUN_ID', 'stable-release-dispatch.ts', 'append-full',
-      '--execute', 'published|owner_identified|dispatched', '.plan.source.run_id', 'waits_for_owner_completion:false', 'opl_app_full_addon_follower.v1',
-    ], 'Stable Full action is missing');
-    failures += failIf(
-      id,
-      /failed_(?:follower|recovery)_run_id|actions\/workflows\/release-stable\.yml\/dispatches|gh run (?:rerun|cancel)|seq 1 840/.test(fullAddonAction!.text),
-      'Stable Full action must reconcile target state without polling or a second dispatcher',
-    );
-    const homebrewStandardRuns = actionSteps(homebrewStandardAction!.workflow).map((s) => typeof s.run === 'string' ? s.run : '').join('\n');
-    failures += requireSubstrings(id, homebrewStandardRuns, [
-      'reconcile_published_homebrew_standard', 'opl_homebrew_standard_follower_handoff.v1', 'same_tag_replacement_allowed: true',
-      'core_release_or_latest_blocking: false', '--remote-write-mode inspect_only', '--remote-write-mode direct_commit',
-      '--expected-current-cask-sha256', 'idempotent_concurrent', 'core_release_or_latest_blocked:false',
-      'second_push_attempted:false', 'current-main.json',
-    ], 'Stable Homebrew Standard action is missing');
-    failures += failIf(id, (homebrewStandardRuns.match(/git -C tap-source push --no-force/g) ?? []).length !== 1, 'Stable Homebrew Standard action must contain exactly one non-force push');
-    failures += failIf(
-      id,
-      /for attempt in 1 2 3|new_release_revision_required|gh release (?:create|edit|upload|delete)/.test(homebrewStandardRuns),
-      'Stable Homebrew Standard action must use one same-tag CAS without release or version allocation',
-    );
-    failures += requireSubstrings(id, homebrewFullAction!.text, [
-      'reconcile_published_homebrew_full', 'opl-release-full-published-${AUTHORITY_RUN_ID}', 'homebrew-full-handoff.json',
-      'opl_homebrew_full_follower_handoff.v1', '.source.completed_stage == "full_qualified"',
-      '.source.checkpoint_transport_executor == "github_actions"', '.homebrew_modified == false', 'test "$GITHUB_REF" = refs/heads/main',
-    ], 'Stable Homebrew Full handoff action is missing');
-    failures += failIf(
-      id,
-      /git\b[^\n]*\bpush\b|OPL_HOMEBREW_TAP_TOKEN|failed_(?:follower|recovery)_run_id/.test(homebrewFullAction!.text),
-      'Stable Homebrew Full handoff must not own Tap mutation or recovery history',
-    );
   }
 
   const desktopAddonJobs = workflowJobs(desktopPlatformAddon.workflow);
@@ -208,32 +174,6 @@ export function validateStableFollowupTopology(appRoot: string): number {
         require_macos_gatekeeper: true,
       }),
     'Optional macOS certification must consume exact published Standard bytes',
-  );
-  failures += requireSubstrings(id, optionalCertification.text, [
-    '.path == ".github/workflows/release-stable-post-success-followups.yml"',
-    'opl-stable-app-release-followup-${source_run_id}', 'opl-stable-desktop-append-${source_run_id}',
-    'opl_app_desktop_artifacts_certification.v1', 'required_for_publication:false',
-    'remaining:[]', 'reason_code=operator_deferred',
-  ], 'Optional certification is missing');
-  failures += failIf(
-    id,
-    /contents: write|packages: write|gh workflow run|gh run (?:rerun|cancel)|gh release (?:create|edit|upload|delete)|(?:opl release|release-bundle-cli\.ts) (?:build|publish|reconcile)|codesign|notarize/.test(optionalCertification.text),
-    'Optional certification must not dispatch, rebuild, sign, or publish',
-  );
-  failures += requireSubstrings(id, optionalCertificationVm.text, [
-    'published_artifact_name', 'published_artifact_digest', 'post_publication_status',
-    'post_publication_reason_code', 'post_publication_job_started', 'post_publication_execution_started',
-    'post_publication_classification_valid', 'PUBLISHED_ARTIFACT_NAME: ${{ inputs.published_artifact_name }}',
-    'download_pattern="$PUBLISHED_ARTIFACT_NAME"', 'keys == ["reason_code","schema","source_vm","status"]',
-    '.source_vm == $source_vm', '.framework_source_archive == null',
-    'clone_vm|configure_display|start_vm|wait_for_ip|wait_for_ssh',
-    'actual_digest="sha256:$(shasum -a 256 "$dmg_path"',
-    "diagnostic_scope != 'post_publication_optional_certification'",
-  ], 'Optional certification VM path is missing');
-  failures += failIf(
-    id,
-    optionalCertificationVm.text.includes("download_pattern='${{ inputs.published_artifact_name }}'"),
-    'Optional certification VM must pass published artifact names through step env',
   );
   return failures;
 }

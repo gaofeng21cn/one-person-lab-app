@@ -18,17 +18,12 @@ test('release contract keeps Framework checkpoint as the only live release state
   assert.equal(control.checkpoint_transport.completed_stage_behavior, 'skip_with_rebuild_performed_false');
 });
 
-test('release contract exposes only the three Stable operations and validation-only Canary', () => {
+test('release contract exposes only the three Stable operations', () => {
   assert.deepEqual(control.live_authority.stable_operations, [
     'standard',
     'resume_standard',
     'append_full',
   ]);
-  assert.equal(control.validation_canary.mode, 'validation_only');
-  assert.equal(control.validation_canary.secrets_allowed, false);
-  assert.equal(control.validation_canary.build_or_vm_execution_allowed, false);
-  assert.equal(control.validation_canary.external_write_allowed, false);
-  assert.equal(control.validation_canary.stable_mutation_allowed, false);
 });
 
 test('release contract retires broker session and operator mutation authority', () => {
@@ -47,5 +42,4 @@ test('release contract retires broker session and operator mutation authority', 
 test('release contract retains protected environment and credential isolation', () => {
   assert.equal(control.protected_environment_control.environment, 'release-stable');
   assert.equal(control.protected_environment_control.daily_codex_credential_may_mutate, false);
-  assert.equal(control.validation_canary.secrets_allowed, false);
 });

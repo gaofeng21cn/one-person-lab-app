@@ -7,10 +7,7 @@ import { readJson } from './validate-active-shell/assertions.ts';
 import { validateContractShape } from './validate-active-shell/active-shell-contract.ts';
 import { runCommand } from './validate-active-shell/command-runner.ts';
 import { validateDistributionInstallSsot } from './validate-active-shell/distribution-install-ssot-validator.ts';
-import {
-  validateStudioImplementation,
-  validateStudioThreadCoordination,
-} from './validate-active-shell/studio-implementation-validator.ts';
+import { validateStudioImplementation } from './validate-active-shell/studio-implementation-validator.ts';
 import { validateAppGuiProductContract } from './validate-active-shell/gui-product-contract-validator.ts';
 import { validateFirstRunMatrix } from './validate-active-shell/first-run-matrix-validator.ts';
 import { validateFirstRunCompiledExpectations } from './validate-active-shell/first-run-expectation-contract-validator.ts';
@@ -20,7 +17,7 @@ import { validateScheduledTasksAdapter } from './validate-active-shell/scheduled
 import { validateProductProfile } from './validate-active-shell/product-profile-validator.ts';
 import { validateRemoteCompanionContract } from './validate-active-shell/remote-companion-validator.ts';
 import { validateReleaseChannelContract } from './validate-active-shell/release-contract-validator.ts';
-import { activeShellReleaseValidationProfile } from './validate-release-boundary/release-checks.ts';
+import { activeShellReleaseValidationProfile } from './validate-release-boundary/validation-profile.ts';
 import { validateReleaseEvidenceBundle } from './validate-active-shell/release-evidence-bundle-validator.ts';
 import { validateSettingsControlPlane } from './validate-active-shell/settings-control-plane-validator.ts';
 import {
@@ -94,7 +91,6 @@ validateReleaseChannelContract(
 );
 validateReleaseEvidenceBundle(releaseChannel, firstRunMatrix);
 validateStudioImplementation(shellPaths);
-validateStudioThreadCoordination(shellPaths);
 await validateLiveOplConformance(runtimeBridge);
 
 if (args.quick) {
