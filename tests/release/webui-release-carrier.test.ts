@@ -575,14 +575,20 @@ test('the release workflow installs the verified Codex archive in its builder st
   const result = run(dockerfile);
   assert.equal(result.status, 0, result.stderr);
   const frozen = fs.readFileSync(path.join(root, 'webui-carrier/Dockerfile.frozen'), 'utf8');
-  const expected = dockerfile.replace('ARG NODE_IMAGE=source', `ARG NODE_IMAGE=${baseRef}`)
-    .replace('ARG OPL_CODEX_NPM_SPEC\nRUN', [
-      'ARG OPL_CODEX_NPM_SPEC',
-      'COPY .opl-frozen-inputs/codex-cli.tgz /tmp/codex-cli.tgz',
-      'COPY --from=codex-platform /codex-platform.tgz /tmp/codex-platform.tgz',
-      'RUN --network=none',
-    ].join('\n'))
-    .replace(online, 'npm install --offline --omit=optional --ignore-scripts --global --prefix /opt/codex /tmp/codex-cli.tgz "@openai/codex-linux-$(node -p process.arch)@file:/tmp/codex-platform.tgz"');
+  const expected = [
+    `ARG NODE_IMAGE=${baseRef}`,
+    'FROM ${NODE_IMAGE} AS codex-builder',
+    'ARG OPL_CODEX_NPM_SPEC',
+    'COPY .opl-frozen-inputs/codex-cli.tgz /tmp/codex-cli.tgz',
+    'COPY --from=codex-platform /codex-platform.tgz /tmp/codex-platform.tgz',
+    'ARG OPL_CODEX_PACKAGE_VERSION',
+    'RUN --network=none test -n "${OPL_CODEX_NPM_SPEC}" && test -n "${OPL_CODEX_PACKAGE_VERSION}" \\',
+    '  && npm install --offline --omit=optional --ignore-scripts --global --prefix /opt/codex /tmp/codex-cli.tgz "@openai/codex-linux-$(node -p process.arch)@file:/tmp/codex-platform.tgz" \\',
+    '  && /opt/codex/bin/codex --version \\',
+    '  && npm cache clean --force',
+    'FROM ${NODE_IMAGE} AS final',
+    'ARG OPL_CODEX_NPM_SPEC',
+  ].join('\n');
   assert.equal(frozen, expected);
   assert.notEqual(run(dockerfile.replace('AS codex-builder', 'AS different-builder')).status, 0);
 
@@ -612,9 +618,11 @@ test('the release workflow installs the verified Codex archive in its builder st
   const modernFrozen = fs.readFileSync(path.join(root, 'webui-carrier/Dockerfile.frozen'), 'utf8');
   assert.match(modernFrozen, new RegExp(`^ARG NODE_IMAGE=${baseRef}$`, 'm'));
   assert.match(modernFrozen, /^COPY \.opl-frozen-inputs\/codex-cli\.tgz \/tmp\/codex-cli\.tgz$/m);
+  assert.match(modernFrozen, /^COPY --from=codex-platform \/codex-platform\.tgz \/tmp\/codex-platform\.tgz$/m);
   assert.match(modernFrozen, /^RUN --network=none test -n "\$\{OPL_CODEX_NPM_SPEC\}"/m);
   assert.match(modernFrozen, /\/tmp\/codex-cli\.tgz "@openai\/codex-linux-\$\(node -p process\.arch\)@file:\/tmp\/codex-platform\.tgz"/);
   assert.doesNotMatch(modernFrozen, /--mount=type=bind/);
+  assert.doesNotMatch(modernFrozen, /npm install --global/);
   const outputs = fs.readFileSync(path.join(root, 'outputs'), 'utf8');
   assert.match(outputs, /^codex_package_version=1\.2\.3$/m);
 });
@@ -690,33 +698,43 @@ test('Docker context policy requires recursive tgz exclusion and admits only aud
     frozen_codex_exception: frozenException,
   });
 
-  const withAuditedBunRoot = path.join(root, 'audited-bun');
-  fs.mkdirSync(withAuditedBunRoot);
-  const passedWithAuditedBun = verifyDockerContextPolicy(withAuditedBunRoot, [
-    'node_modules',
-    recursiveRule,
-    frozenException,
-    '!.opl-frozen-inputs/npm-lock-cache.tar.gz',
-    '!.opl-frozen-inputs/bun-linux-aarch64.tgz',
-    'dist',
-  ]);
-  assert.equal(passedWithAuditedBun.status, 0, passedWithAuditedBun.stderr || passedWithAuditedBun.stdout);
-  assert.deepEqual(JSON.parse(passedWithAuditedBun.stdout), {
-    schema: 'opl_app_webui_docker_context_policy_verification.v1',
-    status: 'passed',
-    recursive_tgz_rule: recursiveRule,
-    frozen_codex_exception: frozenException,
-  });
+  for (const [subDir, rules] of [
+    ['non-adjacent', ['node_modules', recursiveRule, 'dist', frozenException]],
+    [
+      'audited-bun-and-extra-frozen-archive',
+      [
+        'node_modules',
+        recursiveRule,
+        frozenException,
+        '!.opl-frozen-inputs/npm-lock-cache.tar.gz',
+        '!.opl-frozen-inputs/bun-linux-aarch64.tgz',
+        '!.opl-frozen-inputs/extra-tool.tgz',
+        'dist',
+      ],
+    ],
+  ] as const) {
+    const subRoot = path.join(root, subDir);
+    fs.mkdirSync(subRoot);
+    const ok = verifyDockerContextPolicy(subRoot, rules);
+    assert.equal(ok.status, 0, ok.stderr || ok.stdout);
+    assert.deepEqual(JSON.parse(ok.stdout), {
+      schema: 'opl_app_webui_docker_context_policy_verification.v1',
+      status: 'passed',
+      recursive_tgz_rule: recursiveRule,
+      frozen_codex_exception: frozenException,
+    });
+  }
 
   for (const [label, rules] of [
     ['root-only', ['*.tgz', frozenException]],
-    ['non-adjacent', [recursiveRule, 'dist', frozenException]],
+    ['before-recursive', [frozenException, recursiveRule]],
     ['duplicate-exception', [recursiveRule, frozenException, frozenException]],
     [
       'duplicate-optional-exception',
       [recursiveRule, frozenException, '!.opl-frozen-inputs/bun-linux-aarch64.tgz', '!.opl-frozen-inputs/bun-linux-aarch64.tgz'],
     ],
-    ['unlisted-frozen-tgz', [recursiveRule, frozenException, '!.opl-frozen-inputs/unexpected.tgz']],
+    ['missing-codex-exception', [recursiveRule, '!.opl-frozen-inputs/extra-tool.tgz']],
+    ['path-traversal', [recursiveRule, frozenException, '!.opl-frozen-inputs/../other.tgz']],
     ['additional-tgz-rule', [recursiveRule, frozenException, '!nested/other.tgz']],
   ] as const) {
     const caseRoot = path.join(root, label);
