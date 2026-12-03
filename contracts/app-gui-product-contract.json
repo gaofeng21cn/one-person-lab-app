@@ -4611,60 +4611,6 @@
       "conversation snapshot mcp_servers and mcp_statuses not matching forbidden_mcp_matchers"
     ]
   },
-  "k_dense_byok_learning_surface": {
-    "surface_id": "k_dense_byok_learning_surface",
-    "external_source": {
-      "repo": "https://github.com/K-Dense-AI/k-dense-byok",
-      "commit": "dccc7ec4d034a00d7662eaabb3f5916bc3d00602",
-      "latest_verified_tag": "v0.6.0"
-    },
-    "ordinary_user_labels": {
-      "primary_label_zh": "外部工具",
-      "primary_label_en": "External Tools",
-      "primary_product_label": "OPL Connect",
-      "mcp_primary_ui_name_allowed": false,
-      "mcp_sdk_role": "connector_transport_implementation_preference"
-    },
-    "reuse_first_policy": {
-      "implementation_preference": "reuse_existing_open_source_modules_and_existing_dependencies_first",
-      "preferred_existing_modules": [
-        "@modelcontextprotocol/sdk",
-        "CodeMirror/Monaco",
-        "streamdown/react-markdown",
-        "mermaid",
-        "katex",
-        "zod"
-      ],
-      "must_not_introduce_dependencies": [
-        "@earendil-works/pi-* / Pi SDK",
-        "Fastify/Next application runtime",
-        "modal compute SDK as an App dependency"
-      ],
-      "modal_policy": "future_opl_fabric_provider_watch_only_or_adapter_candidate_only"
-    },
-    "workflow_starter_policy": {
-      "role": "assistant_scoped_route_prompt_seed_ref",
-      "allowed_refs": [
-        "assistant_route_ref",
-        "prompt_seed_ref",
-        "workflow_ref"
-      ],
-      "creates_second_skill_truth": false,
-      "creates_second_runtime_truth": false
-    },
-    "ambiguous_high_risk_task_policy": {
-      "confirmation_surface": "existing_app_action_dry_run_confirmation_drawer_or_card",
-      "app_action_route": "opl app action execute --action <action_id> [--payload <json>] [--dry-run] --json",
-      "shell_private_modal_tool_allowed": false,
-      "required_before_mutation": [
-        "dry_run_receipt",
-        "confirmation_drawer_or_card",
-        "will_change",
-        "will_not_change",
-        "rollback_or_receipt"
-      ]
-    }
-  },
   "source_material_user_path": {
     "surface_id": "source_material_user_path",
     "ordinary_user_labels": {
@@ -6846,7 +6792,6 @@
       },
       "ia_group": "about",
       "product_page_id": "about",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.about",
       "expected_source": "desktop main-process App metadata and shared updater state store",
       "machine_source": "desktop main-process app metadata + single main-process updater state store",
       "state_sections": [
@@ -6925,8 +6870,7 @@
         "unlabeled plus or minus zoom controls"
       ],
       "ia_group": "preferences",
-      "product_page_id": "preferences",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.preferences"
+      "product_page_id": "preferences"
     },
     "settings_personalization": {
       "state_source": "opl app state --profile fast --json",
@@ -7101,7 +7045,7 @@
       "section_sources": {
         "applications": "app_state.agent_packages.directory.entries",
         "runtime_components": "app_state.managed_update.components",
-        "updates": "app_state.managed_update + contracts/app-settings-control-plane.json#app_update_state_policy",
+        "updates": "app_state.managed_update + contracts/app-product-profile.json#settings.control_plane.app_update_state_policy",
         "activity": "Framework package_operation_status through the existing App action bridge",
         "resources": "app_state.application_management",
         "sources": "app_state.agent_packages.sources"
@@ -7982,7 +7926,6 @@
       },
       "ia_group": "overview",
       "product_page_id": "overview",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.overview",
       "machine_source": "persisted narrow settings snapshot + background opl app state --profile fast --json",
       "state_sections": [
         "settings_control_center.status_summary",
@@ -8069,8 +8012,7 @@
         "personal_profile_navigation": "not_added"
       },
       "ia_group": "account_models",
-      "product_page_id": "gateway",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.gateway"
+      "product_page_id": "gateway"
     },
     "settings_access": {
       "state_source": "opl app state --profile fast --json",
@@ -8528,7 +8470,6 @@
       ],
       "product_page_id": "capabilities",
       "ia_group": "agents_capabilities",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.capabilities",
       "package_management_ref": "contracts/app-settings-control-plane.json#agents_capabilities_ownership.capabilities.package_management",
       "presentation_owner_route": "/apps",
       "package_catalog_presentation": "catalog contracts describe the /apps target; Settings does not render another Package list or lifecycle controls",
@@ -9296,7 +9237,7 @@
       "state_source": "opl app state --profile fast --json + application.systemInfo.logDir when the carrier exposes systemInfo",
       "refresh_source": "opl app state --profile fast --json",
       "ownership_ref": "contracts/app-settings-control-plane.json#agents_capabilities_ownership.local_environment",
-      "external_tool_update_policy_ref": "contracts/app-settings-control-plane.json#external_tool_update_policy",
+      "external_tool_update_policy_ref": "contracts/app-product-profile.json#settings.control_plane.external_tool_update_policy",
       "external_update_modes": [
         "silent_managed",
         "explicit_owner_delegated",
@@ -9351,9 +9292,9 @@
         "a long wall of unavailable or disabled maintenance actions",
         "raw ISO timestamps as the only user-facing time"
       ],
-      "destination_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.maintenance.destination_contracts",
+      "destination_contract_ref": "contracts/app-product-profile.json#settings.control_plane.experience_contract.page_contracts.maintenance.destination_contracts",
       "destination_visibility_policy": "route_environment_plus_section_anchor_selects_exactly_one_of_runtime_services_updates_repairs_or_logs_diagnostics",
-      "log_directory_contract_ref": "contracts/app-settings-control-plane.json#page_adapter_policy.required_pages.environment.log_directory",
+      "log_directory_contract_ref": "contracts/app-product-profile.json#settings.control_plane.page_adapter_policy.required_pages.environment.log_directory",
       "software_lifecycle_ref": "contracts/app-release-channel.json#managed_update_plane.software_lifecycle",
       "module_maintenance_entry": {
         "label_en": "OPL Packages",
@@ -9531,8 +9472,7 @@
         "projection_ref": "contracts/app-runtime-bridge.json#runway_health_projection"
       },
       "ia_group": "runtime_maintenance",
-      "product_page_id": "maintenance",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.maintenance"
+      "product_page_id": "maintenance"
     },
     "settings_storage": {
       "state_source": "active shell local data lifecycle service + Framework and carrier-host owner projections from opl app state --profile fast --json + contracts/app-release-channel.json#local_data_lifecycle",
@@ -9662,7 +9602,7 @@
           "revalidation": "full_plan_hash_live_authority_and_selected_subset_membership_before_delete"
         }
       },
-      "deployment_location_summary_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.storage.surface_rules.deployment_location_summary",
+      "deployment_location_summary_ref": "contracts/app-product-profile.json#settings.control_plane.experience_contract.page_contracts.storage.surface_rules.deployment_location_summary",
       "ia_group": "workspace",
       "read_only_lifecycle_surface": {
         "role": "read_only_storage_lifecycle_product_surface",
@@ -9714,7 +9654,6 @@
         ]
       },
       "product_page_id": "storage",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.storage",
       "expected_source": "active shell cached local inventory plus Framework and carrier-host owner storage projections",
       "machine_source": "active shell local data lifecycle plus opl app state owner storage projections",
       "owner_storage_projections": {
@@ -9849,10 +9788,9 @@
       "ia_group": "workspace",
       "route_scope": "ordinary",
       "product_page_id": "workspace",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.workspace",
       "expected_source": "OPL App workspace and personalization projections",
       "machine_source": "opl app state --profile fast --json#app_state.paths + app_state.codex_personalization",
-      "workspace_root_carrier_policy_ref": "contracts/app-settings-control-plane.json#page_adapter_policy.required_pages.workspace.workspace_root_carrier_policy"
+      "workspace_root_carrier_policy_ref": "contracts/app-product-profile.json#settings.control_plane.page_adapter_policy.required_pages.workspace.workspace_root_carrier_policy"
     },
     "settings_local_services": {
       "state_source": "opl app state --profile fast --json",
@@ -9938,21 +9876,5 @@
     ],
     "diagnostics_escape_hatch": "Advanced, release evidence, developer detail, or explicit full-detail drilldown only",
     "source_policy": "ordinary views consume opl app state --profile fast --json and must not derive first-screen layout from raw runtime drilldown"
-  },
-  "settings_modularization": {
-    "contract_ref": "contracts/app-settings-control-plane.json#implementation_organization",
-    "primary_views": [
-      "conversation",
-      "schedules",
-      "runtime"
-    ],
-    "upstream_adoption": [
-      "plugin_management",
-      "custom_shortcuts",
-      "time_context",
-      "voice_input",
-      "auto_review_controls"
-    ],
-    "remote_companion_default_install": false
   }
 }

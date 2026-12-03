@@ -3,7 +3,6 @@ import type {
   ShellAdapterContract,
 } from './types.ts';
 import {
-  assertShellReplacementAdoptionGates,
 } from './types.ts';
 import {
   assertRelativePath,
@@ -167,28 +166,6 @@ export function assertActiveShellSpecificPolicy(contract: ShellAdapterContract):
     return;
   }
   if (contract.active_shell !== 'opl-studio') throw new Error('Only OPL Studio may be the active release shell');
-}
-
-export function assertShellReplacementPolicy(contract: ShellAdapterContract): void {
-  if (contract.shell_replacement_policy?.candidate_root_pattern !== 'shells/<candidate>') {
-    throw new Error('active shell replacement policy must keep candidates under shells/<candidate>');
-  }
-  const allowedCandidateStates = contract.candidate_shell && contract.adapter_role === 'foreground_alternative_candidate_adapter'
-      ? ['active_product_development_pre_adoption']
-      : ['candidate_until_contracts_and_tests_complete'];
-  if (!allowedCandidateStates.includes(contract.shell_replacement_policy.candidate_state)) {
-    throw new Error(`Unexpected shell candidate state: ${contract.shell_replacement_policy.candidate_state}`);
-  }
-  if (contract.shell_replacement_policy.authority_transfer_allowed !== false) {
-    throw new Error('active shell replacement must not transfer App GUI authority');
-  }
-  assertStringArray(contract.shell_replacement_policy.adoption_gate, 'shell_replacement_policy.adoption_gate');
-  assertShellReplacementAdoptionGates(
-    contract.release_role,
-    contract.shell_replacement_policy.adoption_gate,
-    (gate) => `active shell replacement policy missing gate ${gate}`,
-    'active shell replacement policy must not reference retired contracts/app-shell-candidates.json',
-  );
 }
 
 export function assertShellContractPathsAndCapabilities(contract: ShellAdapterContract): void {

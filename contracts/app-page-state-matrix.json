@@ -1786,7 +1786,7 @@
       "section_sources": {
         "applications": "app_state.agent_packages.directory.entries",
         "runtime_components": "app_state.managed_update.components",
-        "updates": "app_state.managed_update + contracts/app-settings-control-plane.json#app_update_state_policy",
+        "updates": "app_state.managed_update + contracts/app-product-profile.json#settings.control_plane.app_update_state_policy",
         "activity": "Framework package_operation_status through the existing App action bridge",
         "resources": "app_state.application_management",
         "sources": "app_state.agent_packages.sources"
@@ -2752,37 +2752,15 @@
         "updates_repairs",
         "logs_diagnostics"
       ],
-      "destination_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.maintenance.destination_contracts",
+      "destination_contract_ref": "contracts/app-product-profile.json#settings.control_plane.experience_contract.page_contracts.maintenance.destination_contracts",
       "destination_visibility_policy": "route_environment_plus_section_anchor_selects_exactly_one_of_runtime_services_updates_repairs_or_logs_diagnostics",
-      "log_directory_contract_ref": "contracts/app-settings-control-plane.json#page_adapter_policy.required_pages.environment.log_directory",
+      "log_directory_contract_ref": "contracts/app-product-profile.json#settings.control_plane.page_adapter_policy.required_pages.environment.log_directory",
       "health_center_ref": "contracts/app-gui-product-contract.json#pages.settings_environment.health_center",
       "maintenance_action_policy_ref": "contracts/app-gui-product-contract.json#pages.settings_environment.maintenance_action_policy",
       "route_id": "environment",
       "route_scope": "ordinary",
       "settings_ia_ref": "contracts/app-gui-product-contract.json#settings_navigation.settings_ia",
       "product_page_id": "maintenance",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.maintenance",
-      "required_dom": {
-        "always": [
-          "settings-page-maintenance",
-          "settings-maintenance-primary",
-          "settings-maintenance-destination"
-        ],
-        "conditional": [
-          {
-            "testid": "settings-maintenance-exception",
-            "when": "attention_required"
-          },
-          {
-            "testid": "settings-maintenance-primary-action",
-            "when": "attention_only"
-          },
-          {
-            "testid": "settings-maintenance-technical-details",
-            "when": "diagnostics_open"
-          }
-        ]
-      },
       "destination_dom": {
         "runtime_services": [
           "settings-maintenance-service-status"
@@ -2798,21 +2776,6 @@
           "settings-maintenance-diagnostics-action"
         ]
       },
-      "required_anchors": [
-        "health",
-        "managed-dependencies",
-        "updates",
-        "services",
-        "diagnostics"
-      ],
-      "search_entry_ids": [
-        "maintenance.health",
-        "maintenance.managed_dependencies",
-        "maintenance.updates",
-        "maintenance.services",
-        "maintenance.diagnostics",
-        "maintenance.log_directory"
-      ],
       "primary_action_id": "run_recommended_maintenance",
       "technical_details_default": "collapsed",
       "exception_emphasis": "attention_only",
@@ -2955,50 +2918,7 @@
         ]
       },
       "product_page_id": "storage",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.storage",
-      "deployment_location_summary_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.storage.surface_rules.deployment_location_summary",
-      "required_dom": {
-        "always": [
-          "settings-page-storage",
-          "settings-storage-primary"
-        ],
-        "conditional": [
-          {
-            "testid": "settings-storage-exception",
-            "when": "attention_required"
-          },
-          {
-            "testid": "settings-storage-primary-action",
-            "when": "reclaimable_items_available"
-          },
-          {
-            "testid": "settings-storage-diagnostics-action",
-            "when": "desktop_carrier"
-          },
-          {
-            "testid": "settings-storage-deployment-locations",
-            "when": "docker_webui"
-          },
-          {
-            "testid": "settings-storage-technical-details",
-            "when": "diagnostics_open"
-          }
-        ]
-      },
-      "required_anchors": [
-        "storage-categories",
-        "deployment-locations",
-        "archives",
-        "cleanup-preview",
-        "cleanup-history"
-      ],
-      "search_entry_ids": [
-        "storage.categories",
-        "storage.deployment_locations",
-        "storage.archives",
-        "storage.preview",
-        "storage.history"
-      ],
+      "deployment_location_summary_ref": "contracts/app-product-profile.json#settings.control_plane.experience_contract.page_contracts.storage.surface_rules.deployment_location_summary",
       "primary_action_id": "preview_cleanup",
       "technical_details_default": "explicit_action_modal",
       "exception_emphasis": "attention_only",
@@ -3226,37 +3146,6 @@
       "route_scope": "secondary_or_deep_link",
       "settings_ia_ref": "contracts/app-gui-product-contract.json#settings_navigation.settings_ia",
       "product_page_id": "about",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.about",
-      "required_dom": {
-        "always": [
-          "settings-page-about",
-          "settings-about-primary",
-          "settings-about-diagnostics-action",
-          "settings-about-primary-action"
-        ],
-        "conditional": [
-          {
-            "testid": "settings-about-exception",
-            "when": "attention_required"
-          },
-          {
-            "testid": "settings-about-technical-details",
-            "when": "diagnostics_open"
-          }
-        ]
-      },
-      "required_anchors": [
-        "version",
-        "channel",
-        "updates",
-        "help-feedback"
-      ],
-      "search_entry_ids": [
-        "about.version",
-        "about.channel",
-        "about.help_feedback",
-        "about.updates"
-      ],
       "primary_action_id": "check_updates",
       "technical_details_default": "explicit_action_modal",
       "exception_emphasis": "attention_only"
@@ -3295,68 +3184,6 @@
         "navigation_encoding": "route_id_plus_anchor_field",
         "shell_transport_hint": "hash_router_uses_query_param_section"
       }
-    },
-    {
-      "id": "login",
-      "expected_source": "App-owned i18n and product branding",
-      "must_show": [
-        "One Person Lab brand",
-        "localized sign-in copy when login is reachable"
-      ],
-      "must_not_show": [
-        "AionUi brand",
-        "raw i18n keys"
-      ],
-      "machine_source": "App-owned locale files",
-      "refresh_source": "none",
-      "page_contract": "login",
-      "state_sections": [
-        "branding"
-      ]
-    },
-    {
-      "id": "first_run_localization",
-      "expected_source": "App-owned i18n and OPL initialize result",
-      "must_show": [
-        "localized first-run title",
-        "localized ready/checking/progress labels",
-        "localized update and setup error copy",
-        "Chinese beginner labels for workspace root, local assistant, and access",
-        "Chinese OPL Gateway access-key copy for missing model access blockers"
-      ],
-      "must_not_show": [
-        "raw settings.firstRun keys",
-        "English first-run fallback in Chinese locales",
-        "Codex API Configuration in Chinese beginner primary area",
-        "Unknown or Needs setup in Chinese beginner primary area",
-        "raw setup_flow fields or opl system commands in beginner primary area"
-      ],
-      "machine_source": "opl system initialize --json plus App-owned locale files",
-      "refresh_source": "opl system initialize --json",
-      "page_contract": "first_launch_readiness",
-      "state_sections": [
-        "first_run",
-        "localization"
-      ]
-    },
-    {
-      "id": "web_pwa_branding",
-      "expected_source": "App-owned theme and branding contract",
-      "must_show": [
-        "One Person Lab App manifest",
-        "OPL PWA icons",
-        "One Person Lab App HTML metadata"
-      ],
-      "must_not_show": [
-        "AionUi manifest",
-        "AionUi PWA icon"
-      ],
-      "machine_source": "App-owned active-shell validation",
-      "refresh_source": "none",
-      "page_contract": "theme_and_branding",
-      "state_sections": [
-        "branding"
-      ]
     },
     {
       "id": "settings_theme",
@@ -3405,34 +3232,6 @@
         "display_and_themes"
       ],
       "product_page_id": "preferences",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.preferences",
-      "required_dom": {
-        "always": [
-          "settings-page-preferences",
-          "settings-preferences-primary",
-          "preferences-performance-section"
-        ],
-        "conditional": [
-          {
-            "testid": "settings-preferences-exception",
-            "when": "attention_required"
-          }
-        ]
-      },
-      "required_anchors": [
-        "behavior",
-        "notifications",
-        "models-performance",
-        "display-fonts",
-        "themes"
-      ],
-      "search_entry_ids": [
-        "preferences.behavior",
-        "preferences.notifications",
-        "preferences.performance",
-        "preferences.display_fonts",
-        "preferences.themes"
-      ],
       "primary_action_id": "none",
       "technical_details_default": "not_applicable",
       "exception_emphasis": "attention_only",
@@ -3881,40 +3680,6 @@
       "route_scope": "ordinary",
       "settings_ia_ref": "contracts/app-gui-product-contract.json#settings_navigation.settings_ia",
       "product_page_id": "overview",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.overview",
-      "required_dom": {
-        "always": [
-          "settings-page-overview",
-          "settings-overview-primary",
-          "settings-overview-card-codex",
-          "settings-overview-card-gateway",
-          "settings-overview-background-tasks"
-        ],
-        "conditional": [
-          {
-            "testid": "settings-overview-exception",
-            "when": "attention_required"
-          },
-          {
-            "testid": "settings-overview-primary-action",
-            "when": "attention_only"
-          }
-        ]
-      },
-      "required_anchors": [
-        "status",
-        "attention",
-        "next-action",
-        "codex",
-        "gateway"
-      ],
-      "search_entry_ids": [
-        "overview.status",
-        "overview.attention",
-        "overview.next_action",
-        "overview.codex",
-        "overview.gateway"
-      ],
       "primary_action_id": "open_first_attention_item",
       "technical_details_default": "not_applicable",
       "exception_emphasis": "attention_only"
@@ -3988,44 +3753,7 @@
       "route_scope": "ordinary",
       "settings_ia_ref": "contracts/app-gui-product-contract.json#settings_navigation.settings_ia",
       "product_page_id": "workspace",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.workspace",
-      "workspace_root_carrier_policy_ref": "contracts/app-settings-control-plane.json#page_adapter_policy.required_pages.workspace.workspace_root_carrier_policy",
-      "required_dom": {
-        "always": [
-          "settings-page-workspace",
-          "settings-workspace-primary",
-          "settings-workspace-diagnostics-action",
-          "settings-workspace-primary-action",
-          "settings-personalization-instructions",
-          "settings-system-agents-editor",
-          "settings-new-conversation-additional-instructions-editor"
-        ],
-        "conditional": [
-          {
-            "testid": "settings-workspace-exception",
-            "when": "attention_required"
-          },
-          {
-            "testid": "settings-workspace-technical-details",
-            "when": "diagnostics_open"
-          }
-        ]
-      },
-      "required_anchors": [
-        "current-workspace",
-        "permissions",
-        "artifacts",
-        "personalization",
-        "system-agents",
-        "additional-instructions"
-      ],
-      "search_entry_ids": [
-        "workspace.current",
-        "workspace.permissions",
-        "workspace.artifacts",
-        "personalization.system_agents",
-        "personalization.additional_instructions"
-      ],
+      "workspace_root_carrier_policy_ref": "contracts/app-product-profile.json#settings.control_plane.page_adapter_policy.required_pages.workspace.workspace_root_carrier_policy",
       "primary_action_id": "change_workspace",
       "technical_details_default": "explicit_action_modal",
       "exception_emphasis": "attention_only"
@@ -4070,7 +3798,6 @@
       "route_scope": "ordinary",
       "settings_ia_ref": "contracts/app-gui-product-contract.json#settings_navigation.settings_ia",
       "product_page_id": "gateway",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.gateway",
       "required_dom": {
         "always": [
           "settings-page-gateway",
@@ -4105,18 +3832,6 @@
           }
         ]
       },
-      "required_anchors": [
-        "connection",
-        "account",
-        "usage",
-        "access"
-      ],
-      "search_entry_ids": [
-        "gateway.connection",
-        "gateway.account",
-        "gateway.usage",
-        "gateway.access"
-      ],
       "primary_action_id": "configure_gateway_access",
       "technical_details_default": "not_applicable",
       "exception_emphasis": "attention_only",
@@ -4193,39 +3908,6 @@
       "settings_ia_ref": "contracts/app-gui-product-contract.json#settings_navigation.settings_ia",
       "product_page_id": "models",
       "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.models",
-      "required_dom": {
-        "always": [
-          "settings-page-models",
-          "settings-models-primary",
-          "settings-models-model-preference",
-          "settings-models-advanced",
-          "settings-models-codex-cli",
-          "settings-models-gateway-link"
-        ],
-        "conditional": [
-          {
-            "testid": "settings-models-exception",
-            "when": "attention_required"
-          },
-          {
-            "testid": "settings-models-primary-action",
-            "when": "model_access_attention_only"
-          }
-        ]
-      },
-      "required_anchors": [
-        "provider-source",
-        "model",
-        "advanced-model-options",
-        "codex-cli"
-      ],
-      "search_entry_ids": [
-        "models.provider_source",
-        "models.model",
-        "models.custom_model_access",
-        "models.billion_context",
-        "models.codex_cli"
-      ],
       "primary_action_id": "open_gateway_settings",
       "technical_details_default": "not_applicable",
       "exception_emphasis": "attention_only",
@@ -4486,22 +4168,6 @@
           }
         ]
       },
-      "required_anchors": [
-        "local-browser-access",
-        "web-access",
-        "resource-readiness",
-        "action-readiness",
-        "external-resources",
-        "connection-authorization"
-      ],
-      "search_entry_ids": [
-        "resources.local_browser_access",
-        "resources.web_access",
-        "resources.readiness",
-        "resources.executable",
-        "resources.external",
-        "resources.connection_authorization"
-      ],
       "primary_action_id": "open_selected_resource_action",
       "technical_details_default": "explicit_action_modal",
       "exception_emphasis": "attention_only",
@@ -4599,7 +4265,6 @@
         "App visibility represented as Codex carrier disablement or uninstall"
       ],
       "product_page_id": "capabilities",
-      "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.capabilities",
       "required_dom": {
         "always": [
           "settings-page-capabilities",
@@ -4632,20 +4297,6 @@
           }
         ]
       },
-      "required_anchors": [
-        "opl-flow-managed",
-        "opl-managed-companion",
-        "third-party",
-        "voice-input",
-        "packages"
-      ],
-      "search_entry_ids": [
-        "capabilities.opl_flow_managed",
-        "capabilities.opl_managed_companion",
-        "capabilities.third_party",
-        "capabilities.image_voice",
-        "capabilities.packages"
-      ],
       "primary_action_id": "add_capability",
       "technical_details_default": "collapsed",
       "exception_emphasis": "attention_only",
@@ -5043,19 +4694,6 @@
           }
         ]
       },
-      "required_anchors": [
-        "catalog",
-        "package-role",
-        "availability",
-        "source",
-        "home-visibility"
-      ],
-      "search_entry_ids": [
-        "agents.catalog",
-        "agents.availability",
-        "agents.source",
-        "agents.home_visibility"
-      ],
       "primary_action_id": "reload_dynamic_directory",
       "technical_details_default": "collapsed",
       "exception_emphasis": "attention_only",
@@ -5185,7 +4823,7 @@
   },
   "settings_shell_navigation": {
     "product_contract_ref": "contracts/app-gui-product-contract.json#settings_navigation.return_to_app",
-    "user_navigation_projection_ref": "contracts/app-settings-control-plane.json#user_navigation_projection",
+    "user_navigation_projection_ref": "contracts/app-product-profile.json#settings.control_plane.user_navigation_projection",
     "primary_group_order": [
       "overview",
       "account_models",

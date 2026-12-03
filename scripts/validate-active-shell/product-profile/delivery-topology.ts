@@ -2,7 +2,6 @@ import { validateMobileCompanionTopology } from '../remote-companion-validator.t
 import { readAppShellAdapterContract } from '../../app-shell-adapter.ts';
 import { assertDeepEqualJson, readJson } from '../assertions.ts';
 import { defaultActiveShellContractPath, releaseChannelPath } from '../validation-config.ts';
-import { validateMinimumCompleteProductContract } from '../../validate-shell-candidates/candidate-contract.ts';
 
 export function validateDeliveryTopology(profile, releaseChannel = readJson(releaseChannelPath)) {
   const topology = profile.delivery_topology;
@@ -18,7 +17,6 @@ export function validateDeliveryTopology(profile, releaseChannel = readJson(rele
   assertDeepEqualJson(profile.product?.target_desktop_platforms, adapterTopology.desktop_platforms, topologyLabel);
   assertDeepEqualJson(profile.product?.target_runtime_forms, runtimeForms, topologyLabel);
   assertDeepEqualJson(Object.keys(adapterTopology.carrier_entries), runtimeForms, 'Shell adapter delivery carrier entries');
-  validateMinimumCompleteProductContract(topology.minimum_complete_product);
   if (
     Object.hasOwn(profile.product ?? {}, 'supported_release_platforms') ||
     topology?.schema !== 'opl_app_delivery_topology.v2' ||
@@ -239,8 +237,7 @@ export function validateDeliveryTopology(profile, releaseChannel = readJson(rele
       multi_tenant_claim_allowed: false,
       security_admission_ref:
         'contracts/app-install-exposure-policy.json#installer_surfaces.docker_webui.installer_model.cloud_deployment_model',
-      preview_admission_ref:
-        'contracts/app-shell-adapter.json#carrier_evidence_contract/preview_oci_admission',
+      preview_admission_ref: 'contracts/opl-studio-cloud-workspace-image-handoff.schema.json',
       release_contract_ref: 'contracts/app-release-channel.json#distribution_semantics.cohort_policy',
     },
     'Product profile Docker WebUI topology',
@@ -260,7 +257,6 @@ export function validateDeliveryTopology(profile, releaseChannel = readJson(rele
       release_blocking: false,
       active_release_carrier: true,
       release_qualification_remains_carrier_specific: true,
-      candidate_policy_ref: 'contracts/app-shell-adapter.json#candidate_policy',
     },
     'Product profile successor product policy',
   );

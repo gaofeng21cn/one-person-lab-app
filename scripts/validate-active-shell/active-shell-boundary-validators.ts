@@ -6,7 +6,6 @@ import {
   REQUIRED_BASE_SHELL_OWNED_SURFACES,
   REQUIRED_GUI_AUTHORITY_PRODUCT_CONTRACTS,
   STATE_SURFACE_CONTRACT_EXPECTATIONS,
-  assertShellReplacementAdoptionGates,
 } from '../app-shell-adapter.ts';
 import {
   validateGuiProductContractPolicyFields,
@@ -47,26 +46,6 @@ export function validateGuiAuthority(contract, isDefaultReleaseAdapter) {
   if (contract.gui_authority.upstream_intake_policy !== 'check_against_app_owned_gui_contracts_before_acceptance') {
     throw new Error(`Unexpected GUI upstream intake policy: ${contract.gui_authority.upstream_intake_policy}`);
   }
-}
-
-export function validateShellReplacementPolicy(contract) {
-  if (contract.shell_replacement_policy?.candidate_root_pattern !== 'shells/<candidate>') {
-    throw new Error('Shell replacement policy must keep candidates under shells/<candidate>');
-  }
-  const expectedCandidateState = contract.release_role === 'experimental_candidate_shell'
-      ? 'active_product_development_pre_adoption'
-      : 'candidate_until_contracts_and_tests_complete';
-  if (contract.shell_replacement_policy.candidate_state !== expectedCandidateState) {
-    throw new Error(`Unexpected shell candidate state: ${contract.shell_replacement_policy.candidate_state}`);
-  }
-  if (contract.shell_replacement_policy.authority_transfer_allowed !== false) {
-    throw new Error('Shell replacement must not transfer App GUI authority');
-  }
-  assertShellReplacementAdoptionGates(
-    contract.release_role,
-    contract.shell_replacement_policy.adoption_gate,
-    (gate) => `Shell replacement policy missing gate ${gate}`,
-  );
 }
 
 export function validateShellContractCapabilities(contract) {

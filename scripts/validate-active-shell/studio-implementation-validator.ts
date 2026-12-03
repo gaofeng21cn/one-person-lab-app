@@ -47,7 +47,7 @@ export function validateStudioImplementation(shellPaths): void {
     throw new Error('Active Studio carrier must preserve the existing Stable App identity and update feed.');
   }
   const scripts = JSON.parse(fs.readFileSync(shellPaths.packageManifestPath, 'utf8')).scripts;
-  for (const name of ['typecheck', 'test:node-suite', 'test:bun-suites', 'validate:candidate', 'build-mac:arm64']) {
+  for (const name of ['typecheck', 'test:node-suite', 'test:bun-suites', 'build-mac:arm64']) {
     if (typeof scripts[name] !== 'string' || !scripts[name].trim()) throw new Error(`Studio source gate requires ${name}.`);
   }
   for (const relative of ['desktop/main.mjs', 'desktop/preload.cjs', 'desktop/updater.mjs', 'plugins/core/opl-host-core/src/service.mjs', 'plugins/core/opl-codex-native/src/app-server-transport.mjs']) {

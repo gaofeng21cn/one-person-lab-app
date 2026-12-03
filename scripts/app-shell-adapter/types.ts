@@ -93,32 +93,6 @@ export const FORBIDDEN_SHELL_OWNED_SURFACES = [
   'provider implementation',
 ] as const;
 
-const CANDIDATE_ADOPTION_GATES = [
-  'declare candidate in contracts/app-shell-adapter.json#candidates',
-  'implement contracts/app-gui-product-contract.json',
-  'sync App product profile into the candidate shell target',
-  'pass App page-state and first-run matrices',
-  'pass App-root active shell validation',
-  'pass GUI package compile through App wrapper',
-  'preserve external checkout history policy',
-] as const;
-
-export function assertShellReplacementAdoptionGates(
-  releaseRole: string,
-  adoptionGate: readonly string[] | undefined,
-  missingGateMessage: (gate: string) => string,
-  forbiddenRetiredCandidateMessage = 'Shell replacement policy must not reference retired contracts/app-shell-candidates.json',
-): void {
-  for (const gate of CANDIDATE_ADOPTION_GATES) {
-    if (!adoptionGate?.includes(gate)) {
-      throw new Error(missingGateMessage(gate));
-    }
-  }
-  if (adoptionGate?.includes('declare candidate in contracts/app-shell-candidates.json')) {
-    throw new Error(forbiddenRetiredCandidateMessage);
-  }
-}
-
 export const STATE_SURFACE_CONTRACT_EXPECTATIONS = {
   primary_read_command: 'opl app state --profile fast --json',
   refresh_read_command: 'opl app state --profile fast --json',
@@ -365,12 +339,6 @@ export type ShellAdapterContract = {
     }>;
   }>;
   disabled_feature_policy?: Record<string, Record<string, string>>;
-  shell_replacement_policy: {
-    candidate_root_pattern: string;
-    candidate_state: string;
-    authority_transfer_allowed: boolean;
-    adoption_gate: string[];
-  };
   shell_contract: {
     layout_id: string;
     source_topology: string;

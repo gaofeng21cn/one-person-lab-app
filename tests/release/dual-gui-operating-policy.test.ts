@@ -7,120 +7,7 @@ import {
 } from '../../scripts/app-shell-adapter.ts';
 import { appOwnedOplStandardAgentMembershipPolicy } from '../../scripts/validate-active-shell/app-contract-constants.ts';
 import { validateRuntimeBridgeContract } from '../../scripts/validate-active-shell/runtime-bridge-validator.ts';
-import { validateMinimumCompleteProductContract } from '../../scripts/validate-shell-candidates/candidate-contract.ts';
-import {
-  validateRegistryShape,
-  validateShellTransitionPolicy,
-} from '../../scripts/validate-shell-candidates/registry.ts';
-import type {
-  ShellCandidateRegistry,
-  ShellTransitionPolicy,
-} from '../../scripts/validate-shell-candidates/types.ts';
-
 const readJson = <T>(relativePath: string): T => JSON.parse(fs.readFileSync(relativePath, 'utf8')) as T;
-
-test('Studio minimum-complete baseline keeps core switching outcomes and requires implemented Scheduled Tasks and defers the dedicated Git workbench', () => {
-  const profile = readJson<any>('contracts/app-product-profile.json');
-  const baseline = profile.delivery_topology.minimum_complete_product;
-  assert.doesNotThrow(() => validateMinimumCompleteProductContract(baseline));
-  assert.equal(baseline.features.length, 27);
-  assert.equal(baseline.features.find((feature: any) => feature.feature_id === 'B0-08').cutover_blocking, false);
-  assert.equal(baseline.features.find((feature: any) => feature.feature_id === 'B0-07').capability_id, 'workspace_file_browse_search_and_external_open_or_download');
-
-  const missingFeature = structuredClone(baseline);
-  missingFeature.features = missingFeature.features.filter((feature: any) => feature.feature_id !== 'B0-08');
-  assert.throws(
-    () => validateMinimumCompleteProductContract(missingFeature),
-    /each B0, R1, and U1 feature exactly once/,
-  );
-
-  const duplicateFeature = structuredClone(baseline);
-  duplicateFeature.features[1].feature_id = 'B0-01';
-  assert.throws(
-    () => validateMinimumCompleteProductContract(duplicateFeature),
-    /each B0, R1, and U1 feature exactly once/,
-  );
-
-  const deferredRequiredFeature = structuredClone(baseline);
-  deferredRequiredFeature.features.find((feature: any) => feature.feature_id === 'R1-01').disposition = 'deferred';
-  assert.throws(
-    () => validateMinimumCompleteProductContract(deferredRequiredFeature),
-    /R1-01 must remain required/,
-  );
-
-  const weakenedBackgroundContinuity = structuredClone(baseline);
-  weakenedBackgroundContinuity.features
-    .find((feature: any) => feature.feature_id === 'B0-12')
-    .components.find((component: any) => component.id === 'background_turn_continuity')
-    .cutover_blocking = false;
-  assert.throws(
-    () => validateMinimumCompleteProductContract(weakenedBackgroundContinuity),
-    /background_turn_continuity must remain required and cutover-blocking/,
-  );
-
-  const substitutedEvidence = structuredClone(baseline);
-  substitutedEvidence.evidence_axes.required.splice(3, 1);
-  assert.throws(
-    () => validateMinimumCompleteProductContract(substitutedEvidence),
-    /evidence axes must be complete, ordered, owner-backed, and non-substitutable/,
-  );
-});
-
-test('local candidate launch stays separate from release adoption', () => {
-  const registry = readJson<ShellCandidateRegistry>('contracts/app-shell-adapter.json');
-  assert.doesNotThrow(() => validateRegistryShape(registry));
-
-  const invalid = structuredClone(registry);
-  invalid.interactive_launcher_policy.selection_mutates_release_adoption = true;
-  assert.throws(
-    () => validateRegistryShape(invalid),
-    /selection_mutates_release_adoption must remain false/,
-  );
-
-  const removedTarget = structuredClone(registry);
-  removedTarget.interactive_launcher_policy.selectable_shells.push('removed-shell');
-  assert.throws(
-    () => validateRegistryShape(removedTarget),
-    /selectable_shells must contain only OPL Studio/,
-  );
-
-  const candidateDetailDrift = structuredClone(registry);
-  const native = candidateDetailDrift.candidates.find((candidate) => candidate.id === 'opl-studio');
-  assert.ok(native);
-  native.required_capabilities = [];
-  native.dsh_source_reuse_contract!.default_model = 'candidate-only-drift';
-  assert.doesNotThrow(() => validateRegistryShape(candidateDetailDrift));
-});
-
-test('shell transition preserves the active App identity and uses an exact Preview handoff', () => {
-  const release = readJson<{ shell_transition_policy: ShellTransitionPolicy }>('contracts/app-release-channel.json');
-  const policy = release.shell_transition_policy;
-  assert.doesNotThrow(() => validateShellTransitionPolicy(policy));
-
-  const previewImpersonatesActive = structuredClone(policy);
-  previewImpersonatesActive.identities.studio_preview.release_repository =
-    previewImpersonatesActive.identities.active_app.release_repository;
-  assert.throws(
-    () => validateShellTransitionPolicy(previewImpersonatesActive),
-    /Studio Preview must retain an isolated identity and repository/,
-  );
-
-  const databaseCopy = structuredClone(policy);
-  databaseCopy.state_continuity.shell_local_migration.direct_database_copy_allowed = true;
-  assert.throws(
-    () => validateShellTransitionPolicy(databaseCopy),
-    /shell transition rollback must be qualified and must not assume automatic downgrade/,
-  );
-
-  const prematurePreviewCleanup = structuredClone(policy);
-  prematurePreviewCleanup.upgrade_routes.studio_preview_to_target
-    .preview_cleanup_requires_successful_target_launch_migration_and_owner_readback = false;
-  assert.throws(
-    () => validateShellTransitionPolicy(prematurePreviewCleanup),
-    /Studio Preview route must use an exact signed handoff/,
-  );
-
-});
 
 test('explicit Studio adapter keeps its active implementation role and preserves candidate admission check', () => {
   const contract = readAppShellAdapterContract('contracts/app-shell-adapter.json');
@@ -163,115 +50,11 @@ test('explicit Studio adapter keeps its active implementation role and preserves
   assert.equal(admission?.compatibility.hot_switch_without_revalidation_allowed, false);
 });
 
-test('retired Hermes and AGUI GUI candidate chains stay physically absent', () => {
-  const registry = readJson<ShellCandidateRegistry>('contracts/app-shell-adapter.json');
-  assert.deepEqual(registry.candidates.map((candidate) => candidate.id), ['opl-studio']);
-  for (const retiredField of ['archived_reason', 'default_update_policy', 'role_tombstone', 'replay']) {
-    const restoredField = structuredClone(registry) as any;
-    restoredField.candidates[0][retiredField] = 'restored';
-    assert.throws(
-      () => validateRegistryShape(restoredField),
-      new RegExp(`must not declare retired candidate field ${retiredField}`),
-    );
-  }
-  for (const retiredPath of [
-    'contracts/shell-adapters/hermes-codex.json',
-    'contracts/shell-adapters/agui-codex.json',
-    'scripts/validate-hermes-candidate.ts',
-    'scripts/smoke-hermes-candidate-tart.ts',
-    'docs/product/shell-alternatives/hermes-first-run-flow.md',
-    'docs/product/shell-alternatives/hermes-gui-adaptation-plan.md',
-    'docs/history/shell-candidates/agui-codex-candidate-verification.md',
-  ]) {
-    assert.equal(fs.existsSync(retiredPath), false, `${retiredPath} must stay retired`);
-  }
-  const packageScripts = readJson<{ scripts: Record<string, string> }>('package.json').scripts;
-  assert.equal(packageScripts['validate:candidate:agui'], undefined);
-});
-
-test('DeepSeek Harness Application Host and visual source reuse stay Studio-only after AionUI retirement', () => {
-  const registry = readJson<ShellCandidateRegistry>('contracts/app-shell-adapter.json');
-  const reference = registry.design_references?.find(({ id }) => id === 'deepseek-harness');
-  const visualCohort = readJson<any>('contracts/app-gui-visual-source-cohort.json');
-  const governance = (registry as any).design_system_governance;
-
-  assert.equal(reference?.evaluated_ref, visualCohort.upstream.commit);
-  assert.equal(reference?.license, 'MIT');
-  assert.equal(reference?.source_usage, 'approved_application_host_runtime_and_gui_source_reuse');
-  assert.equal(reference?.adopted_packages['@deepseek-ai/dsh-app-boot'], '0.2.3-alpha.3');
-  assert.equal(reference?.adopted_packages['@deepseek-ai/dsh-client-ui-slots'], '0.2.3-alpha.3');
-  assert.equal(reference?.adopted_packages['@deepseek-ai/dsh-client-web-react'], undefined);
-  assert.equal(reference?.adopted_packages['use-sync-external-store'], '1.7.0');
-  assert.equal(reference?.adopted_source?.root, 'vendor/deepseek-harness');
-  assert.equal(reference?.adopted_source?.path_policy, 'preserve_upstream_package_relative_paths');
-  assert.ok(reference?.adopted_source?.files.includes('packages/client/ui-layout/src/client/AppFrame.tsx'));
-  assert.ok(reference?.adopted_source?.files.includes('packages/client/ui-sidebar/src/client/SidebarRoot.tsx'));
-  assert.ok(reference?.adopted_source?.files.includes('packages/client/ui-conversation/src/client/skeleton/InputBar.tsx'));
-  assert.ok(reference?.adopted_source?.files.includes('packages/client/ui-settings-general/src/client/SettingsRoot.tsx'));
-  assert.ok(reference?.adopted_source?.files.includes('packages/client/ui-theme/src/styles/design-platform.css'));
-  assert.ok(reference?.adopted_source?.files.includes('packages/client/ui-renderer/src/client/scoped-slots.tsx'));
-  assert.equal(reference?.adopted_source?.package_roots.length, 25);
-  assert.ok(reference?.adopted_source?.files.includes('packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx'));
-  assert.ok(reference?.adopted_source?.files.includes('packages/client/ui-plugin-manager/src/client/PluginManagerPage.module.css'));
-  assert.equal(reference?.adopted_packages['@deepseek-ai/dsh-official-bundles'], '0.2.3-alpha.3');
-  assert.equal(reference?.adopted_packages['@deepseek-ai/dsh-util-crypto'], '0.2.3-alpha.3');
-  assert.equal(reference?.upstream_intake?.floating_ref_allowed, false);
-  assert.equal(reference?.upstream_intake?.automatic_promotion_allowed, false);
-  assert.match(visualCohort.upstream.commit, /^[0-9a-f]{40}$/);
-  assert.equal(visualCohort.upstream.commit, reference?.evaluated_ref);
-  assert.deepEqual(visualCohort.phase_one_surfaces, [
-    'titlebar',
-    'navigation_rail',
-    'home',
-    'composer',
-    'settings_navigation',
-  ]);
-  assert.equal(governance.visual_source.cohort, 'contracts/app-gui-visual-source-cohort.json');
-  assert.equal(
-    governance.interaction_reference.comparison_baseline,
-    'historical ChatGPT Codex macOS workflow and spatial interaction observation',
-  );
-  assert.doesNotThrow(() => validateRegistryShape(registry));
-
-  const privateFork = structuredClone(registry);
-  const privateForkReference = privateFork.design_references?.find(({ id }) => id === 'deepseek-harness');
-  assert.ok(privateForkReference?.upstream_intake);
-  privateForkReference.upstream_intake.opl_delta_policy = 'edit_vendor_files_in_place';
-  assert.throws(
-    () => validateRegistryShape(privateFork),
-    /DeepSeek Harness upstream_intake/,
-  );
-
-  const secondShell = structuredClone(registry);
-  const driftedReference = secondShell.design_references?.find(({ id }) => id === 'deepseek-harness');
-  assert.ok(driftedReference);
-  driftedReference.opl_mapping = driftedReference.opl_mapping.filter(
-    (item) => !item.startsWith('OPL Studio runs the complete pinned DeepSeek Harness Application Host'),
-  );
-  assert.throws(
-    () => validateRegistryShape(secondShell),
-    /DeepSeek Harness opl_mapping must include OPL Studio runs the complete pinned DeepSeek Harness Application Host/,
-  );
-
-  const runtimeTakeover = structuredClone(registry);
-  const takeoverReference = runtimeTakeover.design_references?.find(({ id }) => id === 'deepseek-harness');
-  assert.ok(takeoverReference);
-  takeoverReference.forbidden_reuse = takeoverReference.forbidden_reuse.filter(
-    (item) => !item.startsWith('do not create a second OPL Package registry'),
-  );
-  assert.throws(
-    () => validateRegistryShape(runtimeTakeover),
-    /DeepSeek Harness forbidden_reuse must include do not create a second OPL Package registry/,
-  );
-});
-
 test('Framework transport binding projection and renderer-specific Weixin routes stay separate', () => {
   const gui = readJson<any>('contracts/app-gui-product-contract.json');
   const profile = readJson<any>('contracts/app-product-profile.json');
   const runtimeBridge = readJson<any>('contracts/app-runtime-bridge.json');
   const activeAdapter = readJson<any>('contracts/app-shell-adapter.json');
-  const registry = activeAdapter as ShellCandidateRegistry;
-  const studio = registry.candidates.find((candidate) => candidate.id === 'opl-studio');
 
   assert.equal(
     gui.framework_surfaces.package_app_contributions.standard_view_contracts.channel_access.runtime_status,
@@ -312,9 +95,6 @@ test('Framework transport binding projection and renderer-specific Weixin routes
     activeAdapter.channel_thread_binding_boundary.implementation_status,
     'framework_projection_consumer_and_exact_binding_source_e2e_completed',
   );
-  assert.ok(studio?.required_capabilities.includes('channel_access_standard_view'));
-  assert.ok(studio?.required_capabilities.includes('remote_companion_access_standard_view'));
-  assert.ok(studio?.required_capabilities.includes('framework_transport_bindings_projection'));
 });
 
 test('dual GUI runtime parity admits compatible capabilities and treats exact source identity as provenance', () => {

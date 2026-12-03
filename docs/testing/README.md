@@ -16,16 +16,11 @@ product design, release policy or a permanent evidence ledger.
 | App/Shell contract projection | `npm run test:smoke` | Fast cross-repository structural validation against the configured active Shell. |
 | Active Shell behavior | `npm run test:full` | App-selected Shell Vitest suites in isolated sequential node/DOM chunks. |
 | Packaged GUI compilation | `npm run validate:gui-shell` | Full active Shell validation, App payload sync and Electron compilation. |
-| GUI definition/adapter | `npm run validate:gui-design-system` | Machine contracts and declared asset/path integrity. |
 | Runtime projection | `npm run test:runtime-route` | Core dynamic Agent Runtime contract and focused consumer checks. |
 | Release contracts/workflows | `npm run test:release-boundary` | Boundary validator plus independent release test files. |
-| Studio candidate | `npm run test:candidate:studio` | Explicit candidate contract and source checks; no adoption claim. |
 | Documentation rendering | `npm run docs:publishing-templates`, relevant `docs:*` builder | Template, asset and rendered artifact integrity. |
 
-`npm run validate:shell-candidates` without a candidate validates the role
-registry only. Detailed candidate checks stay explicit. `npm run test:e2e`,
-`test:opl-first-run-vm` and `test:opl-first-run-vm:tart` are separate lanes and
-do not run behind ordinary `npm test`.
+Studio runs its renderer and WebUI behavior tests in the Studio repository.
 
 App contracts define page states and first-run cases in
 `contracts/app-page-state-matrix.json` and

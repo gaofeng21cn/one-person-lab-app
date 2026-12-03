@@ -289,7 +289,7 @@
       "codex_state_volume_required": true,
       "multi_tenant_claim_allowed": false,
       "security_admission_ref": "contracts/app-install-exposure-policy.json#installer_surfaces.docker_webui.installer_model.cloud_deployment_model",
-      "preview_admission_ref": "contracts/app-shell-adapter.json#carrier_evidence_contract/preview_oci_admission",
+      "preview_admission_ref": "contracts/opl-studio-cloud-workspace-image-handoff.schema.json",
       "release_contract_ref": "contracts/app-release-channel.json#distribution_semantics.cohort_policy"
     },
     "mobile": {
@@ -321,8 +321,7 @@
       "aionui_feature_parity_obligation": false,
       "release_blocking": false,
       "active_release_carrier": true,
-      "release_qualification_remains_carrier_specific": true,
-      "candidate_policy_ref": "contracts/app-shell-adapter.json#candidate_policy"
+      "release_qualification_remains_carrier_specific": true
     },
     "minimum_complete_product": {
       "schema": "opl_app_successor_minimum_complete_product.v3",
@@ -3260,7 +3259,7 @@
           },
           {
             "id": "settings_search",
-            "owner_surface": "contracts/app-settings-control-plane.json#experience_contract.global_search",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.experience_contract.global_search",
             "validator_guard": "one_bilingual_item_level_search"
           },
           {
@@ -3275,27 +3274,27 @@
           },
           {
             "id": "shell_adapter_slot",
-            "owner_surface": "contracts/app-settings-control-plane.json#shell_adapter_slot",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.shell_adapter_slot",
             "validator_guard": "SettingsHost_and_SettingsShellAdapterSlot"
           },
           {
             "id": "state_action_sources",
-            "owner_surface": "contracts/app-settings-control-plane.json#state_action_policy",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.state_action_policy",
             "validator_guard": "fast_state_and_app_action_route"
           },
           {
             "id": "configuration_catalog_projection",
-            "owner_surface": "contracts/app-settings-control-plane.json#configuration_catalog_projection",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.configuration_catalog_projection",
             "validator_guard": "owner_page_persistence_and_secret_boundaries"
           },
           {
             "id": "visual_evidence",
-            "owner_surface": "contracts/app-settings-control-plane.json#visual_qa_policy",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.visual_qa_policy",
             "validator_guard": "ordinary_secondary_and_compatibility_landing_evidence"
           },
           {
             "id": "release_currentness_separation",
-            "owner_surface": "contracts/app-settings-control-plane.json#experience_contract.live_evidence_boundary",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.experience_contract.live_evidence_boundary",
             "validator_guard": "contract_evidence_does_not_prove_runtime_or_release"
           }
         ]
@@ -3536,8 +3535,7 @@
           "risk": "read_only",
           "frequency": "daily",
           "product_page_id": "overview",
-          "page_state_id": "settings_general",
-          "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.overview"
+          "page_state_id": "settings_general"
         },
         {
           "id": "gateway",
@@ -3555,8 +3553,7 @@
           "risk": "reversible",
           "frequency": "first_run_or_when_gateway_access_changes",
           "product_page_id": "gateway",
-          "page_state_id": "gateway",
-          "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.gateway"
+          "page_state_id": "gateway"
         },
         {
           "id": "access",
@@ -3593,8 +3590,7 @@
           "risk": "confirmation_required",
           "frequency": "first_run_or_project_switch",
           "product_page_id": "workspace",
-          "page_state_id": "settings_workspace",
-          "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.workspace"
+          "page_state_id": "settings_workspace"
         },
         {
           "id": "agents",
@@ -3669,8 +3665,7 @@
           "risk": "confirmation_required",
           "frequency": "when_attention_needed",
           "product_page_id": "maintenance",
-          "page_state_id": "environment",
-          "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.maintenance"
+          "page_state_id": "environment"
         },
         {
           "id": "storage",
@@ -3688,8 +3683,7 @@
           "risk": "confirmation_required",
           "frequency": "occasional",
           "product_page_id": "storage",
-          "page_state_id": "storage",
-          "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.storage"
+          "page_state_id": "storage"
         },
         {
           "id": "appearance",
@@ -3707,8 +3701,7 @@
           "risk": "reversible",
           "frequency": "occasional",
           "product_page_id": "preferences",
-          "page_state_id": "settings_theme",
-          "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.preferences"
+          "page_state_id": "settings_theme"
         }
       ],
       "secondary_pages": [
@@ -3723,8 +3716,7 @@
           "risk": "read_only",
           "frequency": "occasional",
           "product_page_id": "about",
-          "page_state_id": "about",
-          "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.about"
+          "page_state_id": "about"
         }
       ],
       "legacy_route_redirects": {
@@ -4090,7 +4082,7 @@
               "owner_route": "environment#diagnostics"
             },
             "deployment_location_summary": {
-              "source_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.storage.surface_rules.deployment_location_summary",
+              "source_ref": "contracts/app-product-profile.json#settings.control_plane.experience_contract.page_contracts.storage.surface_rules.deployment_location_summary",
               "required_host_bind_paths": ["/projects", "/data"],
               "container_recovery_path": "/recovery",
               "container_recovery_is_required_host_bind": false,

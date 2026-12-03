@@ -80,10 +80,7 @@ browser-side Package discovery、arbitrary code plugin、第二 action bus 或�
 ## Carrier Evidence
 
 Source stage 从合并后的 `contracts/app-shell-adapter.json` 读取（含 candidate 与 adapter 语义），当前 source
-或本地 build 不外推 adoption/release。`npm run package:candidate:studio` 由 App wrapper
-将当前 App checkout 注入 Studio，在 committed/clean source 上产出 Desktop、standalone
-WebUI、Docker smoke 和 exact-commit carrier manifest。详细操作只维护在
-[Shell candidates](gui-shell-candidates.md)。
+或本地 build 不外推 adoption/release。当前本地构建从 [Studio 启动入口](gui-shell-candidates.md) 开始。
 
 Docker WebUI 的当前构建来源同样是 Studio，独立维护 GHCR 版本和 Stable/Latest 指针。
 平台、持久化和运行验收规则归 [分发与安装参考](../../delivery/distribution-and-install-ssot.md)。

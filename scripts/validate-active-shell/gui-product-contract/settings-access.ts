@@ -18,28 +18,6 @@ export function validateGuiContractSettingsAccessAndAgents(guiContract) {
     assertNonEmptyStringArray(page.must_show, `App GUI ${pageId} must_show`);
     assertNonEmptyStringArray(page.must_not_show, `App GUI ${pageId} must_not_show`);
   }
-  const settingsExperiencePages = {
-    settings_general: 'overview',
-    settings_gateway: 'gateway',
-    settings_access: 'models',
-    settings_workspace: 'workspace',
-    settings_agents: 'agents',
-    settings_capabilities: 'capabilities',
-    settings_resources: 'resources',
-    settings_environment: 'maintenance',
-    settings_storage: 'storage',
-    settings_theme: 'preferences',
-    about: 'about',
-  };
-  for (const [pageId, productPageId] of Object.entries(settingsExperiencePages)) {
-    if (
-      pages[pageId]?.product_page_id !== productPageId ||
-      pages[pageId]?.experience_contract_ref !==
-        `contracts/app-settings-control-plane.json#experience_contract.page_contracts.${productPageId}`
-    ) {
-      throw new Error(`App GUI ${pageId} must reference the ${productPageId} experience contract`);
-    }
-  }
   assertDeepEqualJson(
     pages.settings_environment.managed_dependency_summary,
     appOwnedSettingsManagedDependencySummary,

@@ -24,10 +24,9 @@ additional operator protocols. Full flags are defined by each script's parser.
 | Regenerate model policy projection | `npm run codex:model-policy:sync` |
 | Check official bundled model membership against the selected Codex CLI | `npm run codex:model-policy:check:bundled` (optional `-- --codex /absolute/path/to/codex`) |
 | Refresh bundled model membership without changing the Auto default | `npm run codex:model-policy:sync:bundled` (optional `-- --codex /absolute/path/to/codex`) |
-| Explicit Studio candidate package | `npm run package:candidate:studio` |
 
 The App adapter selects the DSH implementation. For local development and
-candidate options, see the [GUI launcher guide](../docs/product/gui/gui-shell-candidates.md).
+launch options, see the [GUI launcher guide](../docs/product/gui/gui-shell-candidates.md).
 The [testing guide](../docs/testing/README.md) owns check selection and evidence scope.
 
 ## Delivery

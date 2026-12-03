@@ -247,7 +247,6 @@ export function buildQualificationHarnessScopeProof(input: {
     '.github/workflows/release-stable.yml',
     'contracts/app-shell-candidates.json',
     'scripts/qualification-harness-scope.ts',
-    'scripts/validate-shell-candidates/candidate-contract.ts',
     'scripts/validate-release-boundary/release-checks/legacy-admission.ts',
     'scripts/validate-release-boundary/release-checks/legacy-distribution.ts',
     'scripts/validate-release-boundary/release-checks/legacy-foundation.ts',

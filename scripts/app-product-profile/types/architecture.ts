@@ -226,7 +226,6 @@ export type AppDeliveryTopology = {
     release_blocking: false;
     active_release_carrier: false;
     release_adoption_requires_separate_qualification: true;
-    candidate_policy_ref: string;
   };
   minimum_complete_product: {
     schema: 'opl_app_successor_minimum_complete_product.v3';

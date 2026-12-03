@@ -6,7 +6,6 @@ import {
   validateGuiAuthority,
   validateGuiProductContractPolicy,
   validateShellContractCapabilities,
-  validateShellReplacementPolicy,
   validateStateSurfaceContract,
   validateValidationCommands,
 } from './active-shell-boundary-validators.ts';
@@ -34,7 +33,6 @@ export function validateContractShape(contract) {
   }
   const defaultReleaseAdapter = isDefaultReleaseAdapter(contract);
   validateGuiAuthority(contract, defaultReleaseAdapter);
-  validateShellReplacementPolicy(contract);
   validateShellContractCapabilities(contract);
   validateGuiProductContractPolicy(contract);
   validateStateSurfaceContract(contract);

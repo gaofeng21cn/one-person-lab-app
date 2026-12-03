@@ -76,7 +76,6 @@ test('qualification harness scope allows a paired VM smoke mechanics subset', ()
     'scripts/validate-release-boundary/release-checks/types.ts',
     'scripts/validate-release-boundary/validation-profile.ts',
     'scripts/validate-release-boundary/workflow-contracts.ts',
-    'scripts/validate-shell-candidates/candidate-contract.ts',
     'scripts/verify-release-gateway-test-account.ts',
     'tests/release/app-release-boundary-cases/gui-delivery-topology-contract.test.ts',
     'tests/release/qualification-harness-scope.test.ts',

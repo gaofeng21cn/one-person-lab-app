@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { findNodeToolchain } from '../../scripts/build-full-first-install-package/runtime-sources.ts';
 import { copyNodeRuntimePayload } from '../../scripts/build-full-first-install-package/filesystem.ts';
 
-test('Full consumes the carrier Node admission and refuses an unsafe explicit toolchain', context => {
+test('Full follows the carrier Node minimum and treats the patch floor as advisory', context => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-full-node-admission-'));
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const bin = path.join(root, 'bin');
@@ -16,7 +16,9 @@ test('Full consumes the carrier Node admission and refuses an unsafe explicit to
   for (const name of ['npm', 'npx']) fs.writeFileSync(path.join(bin, name), 'fixture');
   const node = path.join(bin, 'node');
   fs.writeFileSync(node, '#!/bin/sh\necho \'{"node":"26.10.0","electron":null}\'\n', { mode: 0o755 });
-  assert.throws(() => findNodeToolchain(node, process.env.OPL_APP_SHELL_ROOT), { code: 'node_host_security_update_required' });
+  assert.equal(findNodeToolchain(node, process.env.OPL_APP_SHELL_ROOT).nodeBin, path.resolve(node));
+  fs.writeFileSync(node, '#!/bin/sh\necho \'{"node":"22.17.0","electron":null}\'\n', { mode: 0o755 });
+  assert.throws(() => findNodeToolchain(node, process.env.OPL_APP_SHELL_ROOT), /22\.18\.0/);
   fs.writeFileSync(node, '#!/bin/sh\necho \'{"node":"22.23.4","electron":null}\'\n', { mode: 0o755 });
   const admitted = findNodeToolchain(node, process.env.OPL_APP_SHELL_ROOT);
   assert.equal(admitted.nodeBin, path.resolve(node));
