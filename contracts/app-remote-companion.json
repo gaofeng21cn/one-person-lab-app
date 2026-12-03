@@ -234,12 +234,28 @@
     "no_automatic_unknown_mutation_replay": true,
     "no_remote_approval_policy_escalation": true
   },
+  "host_approval_policy": {
+    "default_approval_mode": "auto",
+    "supported_modes": [
+      "auto",
+      "manual"
+    ],
+    "manual_approval_supported": true,
+    "resumed_threads_preserve_existing_policy": true,
+    "desktop_studio_approval_policy_never_escalated_remotely": true
+  },
   "notifications": {
     "push_service_required": false,
     "guaranteed_delivery_when_suspended": false,
     "system_surfaces": "optional_native_activity_and_widgets_when_actually_implemented",
     "return_to_foreground": "resynchronize_canonical_state",
-    "notifications_must_not_include_sensitive_content": true
+    "notifications_must_not_include_sensitive_content": true,
+    "optional_e2ee_push": {
+      "scheme": "RFC_9180_HPKE_Base_X25519_HKDF_SHA256_AES_256_GCM",
+      "client_decryption": "OPLLinkNotificationExtension_with_App_Group_keychain_private_key",
+      "relay_forwarder_constraint": "opaque_ciphertext_max_4096_bytes_and_503_PUSH_UNCONFIGURED_fail_closed",
+      "fallback_behavior": "generic_non_sensitive_alert_when_unconfigured_or_undecryptable"
+    }
   },
   "connection_diagnostics": {
     "source": "actual_selected_ICE_pair_or_encrypted_Relay_frames",
@@ -265,9 +281,12 @@
     "cloud_billing_equivalence": false,
     "web_cloud_observation": {
       "supported_paths": [
+        "lan",
+        "p2p",
+        "turn",
         "relay"
       ],
-      "display_label": "中转",
+      "display_label": "局域网直连 / 互联网直连 / TURN 中继 / 加密中转",
       "scope": "current_browser_tab_connection_and_link_session",
       "counters": [
         "current_connection_bytes",

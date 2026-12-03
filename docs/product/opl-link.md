@@ -66,9 +66,9 @@ flowchart LR
 ## 安全隔离、授权恢复与本机诊断
 
 - **账号与身份隔离**：Gateway 核验账号后，Link 服务按账号 ID 隔离设备目录；`X-OPL-Account` 只作路由，不替代设备 bearer；`host-client grant` 校验同账号与相反角色。普通账号与管理员账号拥有相同伴侣权限，Gateway 管理角色与管理接口不向手机暴露。
-- **端到端加密与密钥固定**：所有传输路径（LAN/P2P/TURN/Relay）始终运行固定电脑公钥的 `Noise_IK_25519_ChaChaPoly_SHA256` 通道；手机固定电脑公钥并拒绝静默替换。Relay 仅保存公开设备身份、令牌摘要和连接映射，不存储或读取账号密码、模型 Key、对话正文或文件明文。
+- **端到端加密与密钥固定**：所有传输路径（LAN/P2P/TURN/Relay）始终运行固定电脑公钥的 `Noise_IK_25519_ChaChaPoly_SHA256` 通道；手机固定电脑公钥并拒绝静默替换，远端 `/claim`、`/account/claim` 与 `/bootstrap` 强制校验 `host.id` 与固定 `hostDeviceId` 一致（防止跨机别名串台）。Relay 仅保存公开设备身份、令牌摘要和连接映射，不存储或读取账号密码、模型 Key、对话正文或文件明文。WebRTC ICE 过滤 `fe80::` 链路本地地址，直连尝试超过 2.5 秒未就绪即在单条 WSS 内直接回退至加密 Relay，Relay 按角色区分静默心跳超时（Host 300 秒 / Client 75 秒）。
 - **凭据生命周期与撤销**：手机会话、传输身份与按电脑签发的业务凭据（30 天有效）按服务 origin、账号 scope、电脑 ID 分离存放于仅限本机 Keychain，Host 仅存 token hash；配对码、二维码和 bearer 不入日志或消息历史。桌面退出/切换账号、手机退出或撤销设备时双向停止活动连接、事件流与自动重连。
-- **断线恢复与幂等约束**：每个 mutation 使用独立 request ID；连接中断或结果未知时保持不确定状态并禁用自动重发（不设离线写队列），重连后按指数退避恢复并回读 canonical 状态；电脑仅改名不要求重新配对。因无 APNs 后台推送，App 被挂起或终止后不承诺即时进展推送，回前台后同步。
+- **断线恢复、流式续传与可选 E2EE 推送**：每个 mutation 使用独立 request ID；连接中断或结果未知时保持不确定状态并禁用自动重发（不设离线写队列），重连及 iOS 回前台时先以 1 秒 `ping` 探测既有连接并按指数退避恢复，再通过 `/events?afterSeq=`（2,000 条环形缓冲 + `streamReset` 回读触发）与 canonical 快照对齐；电脑仅改名不要求重新配对。可选支持 RFC 9180 HPKE 端到端加密 APNs 推送提醒：Host 侧以 iPhone 注册的 X25519 公钥封包密文，Relay 以 `POST /api/v1/link/push/send` 无明文转发，iOS `OPLLinkNotificationExtension` 在本地读取 App Group 共享 Keychain 私钥解包后渲染通知；未配置 APNs 凭据或密钥缺失时仍以通用非敏感提示降级或由服务端返回 `503 PUSH_UNCONFIGURED` 拒收，App 挂起期间不承诺必达。
 - **本机连接诊断与流量统计**：手机设置页展示当前实际选中传输路径（LAN/P2P/TURN/WSS Relay）及本机按路径增量统计的已观测加密业务字节，可清除或分享；不包含 IP、SDP、设备标识、凭据或业务正文，且明确不代表云端计费账单或断线前未采样尾部。
 
 ## Owner 分工与交付边界
@@ -84,7 +84,7 @@ flowchart LR
 | canonical 对话、turn、模型、权限与审批 | `opl-codex-native` 与 Codex App Server |
 | 文件内容、真实工作区及路径准入 | Workspace / Framework / 领域 owner |
 
-- **当前成熟度与待验证边界**：已完成本地 LAN/TURN/Relay 全业务路径、Studio + 原生 iOS 客户端 + iPhone Duo 适配及真机配对/续聊/预览/前后台恢复与切网闭环、单容器一体化服务端（含双账号隔离与撤销）以及同账号发现与并发多电脑连接设计/服务验证。**尚未声明完成**：公网 P2P 尚未实际选中（按字节直连比例仍待实测）、一体化容器拓扑下的公网原生 TURN 仍需重验、后台推送（APNs）超出当前范围、公开 TestFlight/App Store 分发仍须独立回读。
+- **当前成熟度与待验证边界**：已完成本地 LAN/TURN/Relay 全业务路径、Studio + 原生 iOS 客户端 + Cloud Web（含 WebRTC 数据通道与中转回退）+ 独立多 Harness 后台 `opl-link-host`（Codex / Antigravity / DSH / Claude Code / 通用 ACP，默认 `approvalMode: "auto"` 并保留手动审批能力）、单容器一体化服务端（含双账号隔离、撤销与角色心跳容错）、SSE 增量续传与 100 ms 流式草稿、远端 `host.id` 强绑定以及 RFC 9180 HPKE 可选 E2EE APNs 推送源码与单测/模拟器闭环。**尚未声明完成**：公网 P2P 按字节直连比例实测、一体化容器公网原生 TURN 重验、部署实例注入 `OPL_APNS_*` 凭据并签发 Apple Developer Portal App Group / Keychain Access Group 权限后的真机实网 APNs 投递验收，以及公开 TestFlight/App Store 分发独立回读。
 - **Android 端规划**：Android 原生伴侣与可选本机 Codex 节点的路线、技术选型与阶段门禁见 [OPL Link Android 与本机 Codex 节点规划](opl-link-android-plan.md)；Android 本机节点按[可选本机节点合同](../../contracts/app-android-local-host.json)独立验收。
 - **移动性能与通用后台宿主演进设计**：四层移动加载优化（瘦身投影、gzip 压缩、轮次分页、加密只读缓存）与独立跨 Harness 后台 `opl-link-host`（Codex / Antigravity / DSH）架构设计见 [OPL Link 四层移动加载优化与独立多 Harness 宿主演进架构](opl-link-universal-host.md)。
 

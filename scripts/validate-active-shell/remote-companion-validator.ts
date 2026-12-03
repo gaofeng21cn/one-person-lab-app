@@ -56,7 +56,8 @@ export function validateRemoteCompanionWireContract(wire: Record<string, any>, p
     'GET /bootstrap': 'device_bearer', 'POST /invoke': 'device_bearer', 'GET /events': 'device_bearer',
     'POST /download': 'device_bearer', 'POST /disconnect': 'device_bearer',
     'POST /uploads': 'device_bearer', 'PUT /uploads/:id': 'device_bearer', 'GET /uploads/:id': 'device_bearer',
-    'DELETE /uploads/:id': 'device_bearer', 'GET /download': 'device_bearer' };
+    'DELETE /uploads/:id': 'device_bearer', 'GET /download': 'device_bearer',
+    'POST /push/register': 'device_bearer', 'DELETE /push/register': 'device_bearer' };
   for (const [routes, auth, label] of [[wire.host_routes, hostAuth, 'host'], [wire.client_routes, clientAuth, 'client']] as const) {
     requireValue(object(routes), `OPL Link ${label} routes must be an object`);
     closedSet(Object.keys(routes), Object.keys(auth), `OPL Link ${label} routes`);
@@ -180,6 +181,10 @@ export function validateRemoteCompanionInternetContract(internet: Record<string,
     response: 'unmodified_upstream_ICE_configuration_schema',
     credential_policy: 'short_lived_server_issued_TURN_credentials; provider_secret_never_sent_to_clients' }, 'OPL Link ICE configuration');
   closedSet(internet.service_api.ice_configuration.query, ['connection_id'], 'OPL Link upstream ICE query');
+  fields(internet.service_api.push_send, { method: 'POST', path: '/api/v1/link/push/send',
+    authentication: 'scoped_host_bearer',
+    unconfigured_status: '503_PUSH_UNCONFIGURED_fail_closed' }, 'OPL Link E2EE push forwarder');
+  closedSet(internet.service_api.push_send.body, ['apnsToken', 'enc', 'ct', 'v', 'sandbox'], 'OPL Link E2EE push body');
   fields(internet.account_isolation, {
     strategy: 'one_unmodified_upstream_Gateway_and_Store_per_authenticated_account_scope',
     account_scope_is_authorization: false, websocket_hello_requires_scoped_device_token: true,

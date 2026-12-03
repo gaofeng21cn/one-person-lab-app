@@ -105,6 +105,8 @@ test('managed internet preserves account isolation, pinned pairing and bounded b
     (p: Contract) => { p.transport.turn_advertised_only_when_configured = false; },
     (p: Contract) => { p.service_api.ice_configuration.query = ['connectionId']; },
     (p: Contract) => { p.service_api.ice_configuration.authentication = 'account_scope_header_only'; },
+    (p: Contract) => { p.service_api.push_send.authentication = 'scoped_client_bearer'; },
+    (p: Contract) => { p.service_api.push_send.unconfigured_status = 'allow_plaintext_fallback'; },
     (p: Contract) => { p.pairing.relay_enrollment_is_not_conversation_authorization = false; },
     (p: Contract) => { p.pairing.transport_identity_keychain_scope = 'account_only'; },
     (p: Contract) => { p.files.aggregate_entire_file_as_one_rpc_or_base64_json = true; },
@@ -195,4 +197,10 @@ test('GUI, product topology and native page states stay aligned with the compani
   assert.equal(coop.standalone_host_and_menubar_cooperation.four_state_visual_cues.length, 4);
   coop.standalone_host_and_menubar_cooperation.default_pure_app_user_behavior = 'force_background_daemon';
   assert.throws(() => validateRemoteCompanionContract(coop), /OPL Link menubar cooperation/);
+  const internet = read('app-remote-companion-internet');
+  assert.deepEqual(internet.transport.cloud_web.supported_paths, ['lan', 'p2p', 'turn', 'relay']);
+  assert.deepEqual(coop.connection_diagnostics.web_cloud_observation.supported_paths, ['lan', 'p2p', 'turn', 'relay']);
+  assert.equal(coop.host_approval_policy.default_approval_mode, 'auto');
+  assert.equal(coop.host_approval_policy.manual_approval_supported, true);
+  assert.equal(coop.notifications.optional_e2ee_push.scheme, 'RFC_9180_HPKE_Base_X25519_HKDF_SHA256_AES_256_GCM');
 });
