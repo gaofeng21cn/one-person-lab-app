@@ -265,6 +265,41 @@ test('Standard macOS build defers inline notarization and refreshes stapled ZIP/
   }
 });
 
+test('DSH composition installs retry npm registry failures with clean manifest inputs', () => {
+  for (const { job, name, prefix } of [
+    { job: 'prepare-studio-wsl-host', name: 'Install tested DSH composition for the Windows guest Host', prefix: 'studio/' },
+    { job: 'build', name: 'Install the tested DSH plugin composition', prefix: '' },
+  ]) {
+    const step = build[job].steps.find((candidate: any) => candidate.name === name);
+    assert.ok(step, name);
+    assert.equal(step.env.npm_config_fetch_retries, '5');
+    assert.equal(step.env.npm_config_fetch_retry_mintimeout, '20000');
+    assert.equal(step.env.npm_config_fetch_retry_maxtimeout, '120000');
+    assert.equal(step.env.npm_config_fetch_timeout, '300000');
+    assert.equal(step.env.npm_config_maxsockets, '8');
+
+    let previous = -1;
+    for (const command of [
+      `cp ${prefix}package.json "$directory/backup-package.json"`,
+      `cp ${prefix}package-lock.json "$directory/backup-package-lock.json"`,
+      'for attempt in 1 2 3; do',
+      `if node ${prefix}scripts/composition-build-input.mjs install --directory "$directory"; then`,
+      'break',
+      'if [ "$attempt" -eq 3 ]; then',
+      'exit "$status"',
+      `cp "$directory/backup-package.json" ${prefix}package.json`,
+      `cp "$directory/backup-package-lock.json" ${prefix}package-lock.json`,
+      `rm -f ${prefix}composition-receipt-applied.json`,
+      'sleep 20',
+      'done',
+    ]) {
+      const position = step.run.indexOf(command, previous + 1);
+      assert.ok(position > previous, `${name}: expected ${command}`);
+      previous = position;
+    }
+  }
+});
+
 test('Linux and Windows Desktop prebuilds overlap Standard without blocking publication and reuse verified receipts', () => {
   const bundle = read('.github/workflows/_release-bundle.yml').jobs;
   const prebuild = bundle['prebuild-desktop-platforms'];
