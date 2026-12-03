@@ -48,12 +48,6 @@
     },
     {
       "surface": "dedicated-mcp-app",
-      "package_id": "opl-relay",
-      "source": "opl-relay/workbench",
-      "stylesheet": "workbench/dsh-theme.css"
-    },
-    {
-      "surface": "dedicated-mcp-app",
       "package_id": "med-autocast",
       "source": "med-autocast/plugins/med-autocast/media-review",
       "stylesheet": "plugins/med-autocast/media-review/dsh-theme.css"
