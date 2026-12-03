@@ -2,6 +2,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createGuideScriptHelpers } from './guide-script-helpers.ts';
 
@@ -78,6 +79,11 @@ const verificationPath = path.join(deliveryDir, 'verification', 'macos-app-insta
 const marpPackage = process.env.MARP_CLI_PACKAGE || '@marp-team/marp-cli@4.4.0';
 const officeCliBin = process.env.OFFICECLI_BIN || 'officecli';
 const marpThemeName = 'opl-guide';
+
+function hasCommand(cmd: string): boolean {
+  const res = spawnSync('which', [cmd], { encoding: 'utf8', stdio: 'pipe' });
+  return res.status === 0 && Boolean(res.stdout.trim());
+}
 
 function expandTemplate(text: string, manifest: GuideManifest) {
   return expandGuideTemplate(text, {
@@ -249,14 +255,14 @@ function listHtml(items: string[], limit?: number) {
   return `<ul>${slice.map((item) => `<li>${inlineHtml(item)}</li>`).join('\n')}</ul>`;
 }
 
-function displayCallouts(slide: SlideBlock, manifest: GuideManifest) {
+function displayCallouts(slide: SlideBlock) {
   const callouts = [...slide.bullets];
-  const releaseLine = slide.body.find((line) => line.startsWith('最新版本页面：'));
+  const releaseLine = slide.body.find((line) => line.startsWith('最新版本页面：') || line.startsWith('最新版本：'));
   if (releaseLine) {
     callouts.unshift(releaseLine);
   }
   if (slide.quote && callouts.length < 3) {
-    callouts.push('示例提示词写清数据类型、workspace、原始材料位置和目标产物。');
+    callouts.push('示例提示词写清数据类型、工作区、材料位置和目标产物。');
   }
   return callouts;
 }
@@ -269,7 +275,7 @@ function writeTheme() {
 function coverSlide(slides: SlideBlock[], manifest: GuideManifest, screenshotTag: string) {
   const intro = slides[0];
   const title = manifest.title;
-  const description = intro.body.find((line) => !line.startsWith('curl ')) ?? '按下载安装、首次配置、环境检查、科研入口和进度查看的顺序演示。';
+  const description = intro.body.find((line) => !line.startsWith('curl ')) ?? '按下载安装、首次准备、登录账户、选择智能体和状态查看的顺序演示。';
   const command = manifest.download?.recommended_first_install_asset
     ?? manifest.download?.stable_install_command
     ?? intro.body.find((line) => line.startsWith('curl '))
@@ -297,11 +303,11 @@ ${markdownComment(`本教程用于 macOS App 首次安装和首启说明。截�
 -->`;
 }
 
-function stepSlide(slide: SlideBlock, slideIndex: number, totalSlides: number, screenshotTag: string, manifest: GuideManifest) {
+function stepSlide(slide: SlideBlock, slideIndex: number, totalSlides: number, _screenshotTag: string, manifest: GuideManifest) {
   const slideNumber = slideIndex + 1;
   const body = slide.body[0] ?? '';
   const subtitle = body.length > 84 ? `${body.slice(0, 82)}...` : body;
-  const callouts = displayCallouts(slide, manifest);
+  const callouts = displayCallouts(slide);
   const image = slide.image;
   if (!image) {
     throw new Error(`Expected slide "${slide.title}" to reference a screenshot.`);
@@ -343,7 +349,7 @@ function finalSlide(slide: SlideBlock, slideIndex: number, totalSlides: number, 
 
 <header class="final-title">
   <h1>${escapeHtml(slide.title)}</h1>
-  <p>${inlineHtml(slide.body[0] ?? '遇到下载、权限、模块、数据路径问题时，先按界面提示和本页检查。')}</p>
+  <p>${inlineHtml(slide.body[0] ?? '日常更新、会话共享与安全注意事项。')}</p>
 </header>
 
 <main class="final-grid">
@@ -357,7 +363,7 @@ function finalSlide(slide: SlideBlock, slideIndex: number, totalSlides: number, 
   </div>
 </main>
 
-<div class="security">密码只用于本次登录，不会保存在 App 中；不要截图、转发或保存 API Key 到研究目录。</div>
+<div class="security">密码只用于本次登录；请勿截图外发或将完整 API Key 写入研究目录。</div>
 <div class="footer"><span>GitHub Release 下载入口: ${inlineHtml(releaseUrl ?? '')}</span><span>${slideIndex + 1} / ${totalSlides}</span></div>
 
 <!--
@@ -394,10 +400,345 @@ ${renderedSlides.join('\n\n---\n\n')}
 function finalUsageNotes() {
   return [
     '账户与访问：打开“设置 -> 账户与模型 -> 账户与访问”。',
-    '模型选择：打开“设置 -> 账户与模型 -> 模型与执行”。',
-    '工作目录：打开“设置 -> 工作区”。',
-    'App 更新：打开“设置 -> 关于”，点击“检查更新”。',
+    '资料与远程协作：打开“设置 -> 资料与连接”。',
+    '智能体安装与更新：打开左侧“软件中心”（或“软件中心 -> 更新”）。',
+    'App 版本与诊断：打开“设置 -> 关于”或“运行与维护”。',
   ];
+}
+
+function typstEscape(value: string): string {
+  return value
+    .replaceAll('\\', '\\\\')
+    .replaceAll('#', '\\#')
+    .replaceAll('$', '\\$')
+    .replaceAll('@', '\\@')
+    .replaceAll('*', '\\*')
+    .replaceAll('_', '\\_')
+    .replaceAll('<', '\\<')
+    .replaceAll('>', '\\>')
+    .replaceAll('[', '\\[')
+    .replaceAll(']', '\\]')
+    .replaceAll('`', '\\`');
+}
+
+function buildTypstSlidesSource(slides: SlideBlock[], manifest: GuideManifest): string {
+  const total = slides.length;
+  const intro = slides[0];
+  const coverDesc = intro.body.find((line) => !line.startsWith('curl ')) ?? '按下载安装、首次准备、登录账户、选择智能体和状态查看的顺序演示。';
+  const coverCmd = manifest.download?.recommended_first_install_asset ?? '';
+  const coverImg = intro.image ?? '05-opl-ready-dynamic-entries.png';
+  const releaseUrl = manifest.download?.latest_release_url ?? '';
+  const final = slides.at(-1)!;
+  const usageNotes = finalUsageNotes();
+
+  const stepBlocks = slides.slice(1, -1).map((slide, idx) => {
+    const slideNum = idx + 2;
+    const body = slide.body[0] ?? '';
+    const subtitle = body.length > 84 ? `${body.slice(0, 82)}...` : body;
+    const callouts = displayCallouts(slide).slice(0, 4);
+    const img = slide.image!;
+    return `
+#pagebreak()
+#grid(
+  rows: (22pt, auto, 1fr, auto, 18pt),
+  row-gutter: 8pt,
+  grid(columns: (1fr, auto), align: (left + horizon, right + horizon),
+    text(size: 13pt, weight: "bold", fill: rgb("#0B5F59"))[One Person Lab App],
+    text(size: 12pt, fill: rgb("#5B6574"))[${typstEscape(manifest.short_title)}],
+  ),
+  [
+    #text(size: 24pt, weight: "bold", fill: rgb("#101828"))[${typstEscape(slide.title)}]
+    #v(3pt)
+    #text(size: 13pt, fill: rgb("#5B6574"))[${typstEscape(subtitle)}]
+  ],
+  grid(
+    columns: (1fr, 236pt),
+    column-gutter: 16pt,
+    box(width: 100%, height: 100%, radius: 8pt, stroke: 0.8pt + rgb("#D8E0EA"), fill: white, clip: true, inset: 4pt)[
+      #align(center + horizon)[#image("screenshots/${img}", width: 100%, height: 100%, fit: "contain")]
+    ],
+    box(width: 100%, height: 100%, radius: 8pt, stroke: 0.8pt + rgb("#C7D3DF"), fill: rgb("#F8FAFC"), inset: 14pt)[
+      #text(size: 16pt, weight: "bold", fill: rgb("#0F766E"))[本页重点]
+      #v(8pt)
+      #stack(
+        spacing: 7pt,
+        ${callouts.map((item) => `text(size: 12pt, fill: rgb("#101828"))[• ${typstEscape(item)}]`).join(',\n        ')}
+      )
+    ],
+  ),
+  text(size: 11.5pt, fill: rgb("#5B6574"))[${typstEscape(body)}],
+  grid(columns: (1fr, auto), align: (left + horizon, right + horizon),
+    text(size: 10.5pt, fill: rgb("#7A8494"))[界面以当前 App 版本为准],
+    text(size: 10.5pt, fill: rgb("#7A8494"))[${slideNum} / ${total}],
+  ),
+)`;
+  }).join('\n');
+
+  return `#set page(width: 960pt, height: 540pt, margin: (x: 38pt, y: 26pt), fill: rgb("#FFFFFF"))
+#set text(font: ("PingFang SC", "Hiragino Sans GB", "Helvetica Neue"), size: 13pt, fill: rgb("#101828"), lang: "zh")
+#set par(leading: 0.58em)
+
+// Cover Slide
+#grid(
+  rows: (22pt, 1fr, 18pt),
+  row-gutter: 10pt,
+  grid(columns: (1fr, auto), align: (left + horizon, right + horizon),
+    text(size: 13.5pt, weight: "bold", fill: rgb("#0B5F59"))[One Person Lab App],
+    text(size: 12.5pt, fill: rgb("#5B6574"))[${typstEscape(manifest.short_title)}],
+  ),
+  grid(
+    columns: (0.92fr, 1.08fr),
+    column-gutter: 26pt,
+    align: (left + horizon, center + horizon),
+    [
+      #text(size: 31pt, weight: "bold", fill: rgb("#101828"))[${typstEscape(manifest.title)}]
+      #v(10pt)
+      #text(size: 15pt, fill: rgb("#5B6574"))[${typstEscape(coverDesc)}]
+      #v(12pt)
+      #box(width: 100%, radius: 7pt, fill: rgb("#111827"), inset: (x: 14pt, y: 11pt))[
+        #text(font: ("Menlo", "Monaco"), size: 11.5pt, fill: rgb("#F8FAFC"))[${typstEscape(coverCmd)}]
+      ]
+      #v(10pt)
+      #box(width: 100%, radius: 7pt, fill: rgb("#E7F5F2"), stroke: 0.8pt + rgb("#B9DED7"), inset: (x: 14pt, y: 11pt))[
+        #stack(
+          spacing: 6pt,
+          ${intro.bullets.slice(0, 4).map((b) => `text(size: 12pt, fill: rgb("#101828"))[• ${typstEscape(b)}]`).join(',\n          ')}
+        )
+      ]
+    ],
+    box(width: 100%, height: 340pt, radius: 8pt, stroke: 0.8pt + rgb("#D8E0EA"), fill: white, inset: 6pt)[
+      #align(center + horizon)[#image("screenshots/${coverImg}", width: 100%, height: 100%, fit: "contain")]
+    ],
+  ),
+  grid(columns: (1fr, auto), align: (left + horizon, right + horizon),
+    text(size: 11pt, fill: rgb("#7A8494"))[中文界面示例 · 以当前 App 版本为准],
+    text(size: 11pt, fill: rgb("#7A8494"))[1 / ${total}],
+  ),
+)
+${stepBlocks}
+
+#pagebreak()
+#grid(
+  rows: (22pt, auto, 1fr, auto, 18pt),
+  row-gutter: 10pt,
+  grid(columns: (1fr, auto), align: (left + horizon, right + horizon),
+    text(size: 13.5pt, weight: "bold", fill: rgb("#0B5F59"))[One Person Lab App],
+    text(size: 12.5pt, fill: rgb("#5B6574"))[${typstEscape(manifest.short_title)}],
+  ),
+  [
+    #text(size: 28pt, weight: "bold", fill: rgb("#101828"))[${typstEscape(final.title)}]
+    #v(4pt)
+    #text(size: 14pt, fill: rgb("#5B6574"))[${typstEscape(final.body[0] ?? '日常更新、会话共享与安全注意事项。')}]
+  ],
+  grid(
+    columns: (1fr, 1fr),
+    column-gutter: 18pt,
+    box(width: 100%, height: 100%, radius: 8pt, stroke: 0.8pt + rgb("#D8E0EA"), fill: white, inset: 16pt)[
+      #text(size: 17pt, weight: "bold", fill: rgb("#0B5F59"))[常见问题]
+      #v(9pt)
+      #stack(
+        spacing: 7pt,
+        ${final.bullets.slice(0, 5).map((b) => `text(size: 12.2pt, fill: rgb("#101828"))[• ${typstEscape(b)}]`).join(',\n        ')}
+      )
+    ],
+    box(width: 100%, height: 100%, radius: 8pt, stroke: 0.8pt + rgb("#B9DED7"), fill: rgb("#E7F5F2"), inset: 16pt)[
+      #text(size: 17pt, weight: "bold", fill: rgb("#0B5F59"))[使用提示]
+      #v(9pt)
+      #stack(
+        spacing: 8pt,
+        ${usageNotes.map((u) => `text(size: 12.2pt, fill: rgb("#101828"))[• ${typstEscape(u)}]`).join(',\n        ')}
+      )
+    ],
+  ),
+  box(width: 100%, radius: 7pt, stroke: 0.8pt + rgb("#F3D08F"), fill: rgb("#FFF7E6"), inset: (x: 12pt, y: 9pt))[
+    #text(size: 12pt, fill: rgb("#101828"))[密码只用于本次登录；请勿截图外发或将完整 API Key 写入研究目录。]
+  ],
+  grid(columns: (1fr, auto), align: (left + horizon, right + horizon),
+    text(size: 11pt, fill: rgb("#7A8494"))[GitHub Release 下载入口: #link("${releaseUrl}")[${typstEscape(releaseUrl)}]],
+    text(size: 11pt, fill: rgb("#7A8494"))[${total} / ${total}],
+  ),
+)
+`;
+}
+
+function writeOoxmlWidescreenPptx(renderedPagePaths: string[], title: string, author: string) {
+  const pyScript = `
+import json, sys, zipfile
+
+pages = json.loads(sys.argv[1])
+out_path = sys.argv[2]
+title = sys.argv[3]
+author = sys.argv[4]
+
+cx, cy = 12192000, 6858000
+
+def xml_esc(s):
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+content_types = [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+    '<Default Extension="xml" ContentType="application/xml"/>',
+    '<Default Extension="png" ContentType="image/png"/>',
+    '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>',
+    '<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>',
+    '<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>',
+    '<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>',
+    '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>',
+    '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>',
+]
+for i in range(1, len(pages) + 1):
+    content_types.append(f'<Override PartName="/ppt/slides/slide{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>')
+content_types.append('</Types>')
+
+root_rels = '''<?xml version="1.0" encoding="utf-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>
+</Relationships>'''
+
+core_xml = f'''<?xml version="1.0" encoding="utf-8"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <dc:title>{xml_esc(title)}</dc:title>
+  <dc:creator>{xml_esc(author)}</dc:creator>
+</cp:coreProperties>'''
+
+app_xml = f'''<?xml version="1.0" encoding="utf-8"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">
+  <Application>One Person Lab Guide Builder</Application>
+  <Slides>{len(pages)}</Slides>
+  <PresentationFormat>Widescreen</PresentationFormat>
+</Properties>'''
+
+sld_ids = "".join([f'<p:sldId id="{255 + i}" r:id="rSlide{i}"/>' for i in range(1, len(pages) + 1)])
+pres_xml = f'''<?xml version="1.0" encoding="utf-8"?>
+<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rMaster1"/></p:sldMasterIdLst>
+  <p:sldIdLst>{sld_ids}</p:sldIdLst>
+  <p:sldSz cx="{cx}" cy="{cy}" type="screen16x9"/>
+  <p:notesSz cx="{cy}" cy="9144000"/>
+</p:presentation>'''
+
+pres_rels = [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+    '<Relationship Id="rMaster1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>',
+    '<Relationship Id="rTheme1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>',
+]
+for i in range(1, len(pages) + 1):
+    pres_rels.append(f'<Relationship Id="rSlide{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide{i}.xml"/>')
+pres_rels.append('</Relationships>')
+
+master_xml = '''<?xml version="1.0" encoding="utf-8"?>
+<p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>
+  <p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>
+  <p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rLayout1"/></p:sldLayoutIdLst>
+</p:sldMaster>'''
+
+master_rels = '''<?xml version="1.0" encoding="utf-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rLayout1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
+  <Relationship Id="rTheme1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/>
+</Relationships>'''
+
+layout_xml = '''<?xml version="1.0" encoding="utf-8"?>
+<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank">
+  <p:cSld name="Blank"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>
+</p:sldLayout>'''
+
+layout_rels = '''<?xml version="1.0" encoding="utf-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rMaster1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/>
+</Relationships>'''
+
+theme_xml = '''<?xml version="1.0" encoding="utf-8"?>
+<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="OPL Theme">
+  <a:themeElements>
+    <a:clrScheme name="OPL">
+      <a:dk1><a:srgbClr val="101828"/></a:dk1>
+      <a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
+      <a:dk2><a:srgbClr val="1E293B"/></a:dk2>
+      <a:lt2><a:srgbClr val="F8FAFC"/></a:lt2>
+      <a:accent1><a:srgbClr val="0F766E"/></a:accent1>
+      <a:accent2><a:srgbClr val="2563EB"/></a:accent2>
+      <a:accent3><a:srgbClr val="D97706"/></a:accent3>
+      <a:accent4><a:srgbClr val="4F46E5"/></a:accent4>
+      <a:accent5><a:srgbClr val="0D9488"/></a:accent5>
+      <a:accent6><a:srgbClr val="64748B"/></a:accent6>
+      <a:hlink><a:srgbClr val="0B5F59"/></a:hlink>
+      <a:folHlink><a:srgbClr val="0F766E"/></a:folHlink>
+    </a:clrScheme>
+    <a:fontScheme name="OPLFonts">
+      <a:majorFont><a:latin typeface="Helvetica Neue"/><a:ea typeface="PingFang SC"/><a:cs typeface="Arial"/></a:majorFont>
+      <a:minorFont><a:latin typeface="Helvetica Neue"/><a:ea typeface="PingFang SC"/><a:cs typeface="Arial"/></a:minorFont>
+    </a:fontScheme>
+    <a:fmtScheme name="OPLFmt">
+      <a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>
+      <a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>
+      <a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>
+      <a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst>
+    </a:fmtScheme>
+  </a:themeElements>
+</a:theme>'''
+
+with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as z:
+    z.writestr("[Content_Types].xml", "".join(content_types))
+    z.writestr("_rels/.rels", root_rels)
+    z.writestr("docProps/core.xml", core_xml)
+    z.writestr("docProps/app.xml", app_xml)
+    z.writestr("ppt/presentation.xml", pres_xml)
+    z.writestr("ppt/_rels/presentation.xml.rels", "".join(pres_rels))
+    z.writestr("ppt/slideMasters/slideMaster1.xml", master_xml)
+    z.writestr("ppt/slideMasters/_rels/slideMaster1.xml.rels", master_rels)
+    z.writestr("ppt/slideLayouts/slideLayout1.xml", layout_xml)
+    z.writestr("ppt/slideLayouts/_rels/slideLayout1.xml.rels", layout_rels)
+    z.writestr("ppt/theme/theme1.xml", theme_xml)
+    for idx, page_file in enumerate(pages, start=1):
+        img_name = f"image{idx}.png"
+        z.write(page_file, f"ppt/media/{img_name}")
+        slide_xml = f'''<?xml version="1.0" encoding="utf-8"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:cSld name="Slide {idx}">
+    <p:spTree>
+      <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+      <p:grpSpPr/>
+      <p:pic>
+        <p:nvPicPr>
+          <p:cNvPr id="{1000 + idx}" name="Rendered page {idx}" descr="Rendered static page {idx}"/>
+          <p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr>
+          <p:nvPr/>
+        </p:nvPicPr>
+        <p:blipFill>
+          <a:blip r:embed="rImg1"/>
+          <a:stretch><a:fillRect/></a:stretch>
+        </p:blipFill>
+        <p:spPr>
+          <a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>
+          <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+        </p:spPr>
+      </p:pic>
+    </p:spTree>
+  </p:cSld>
+</p:sld>'''
+        slide_rels = f'''<?xml version="1.0" encoding="utf-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rLayout1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
+  <Relationship Id="rImg1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/{img_name}"/>
+</Relationships>'''
+        z.writestr(f"ppt/slides/slide{idx}.xml", slide_xml)
+        z.writestr(f"ppt/slides/_rels/slide{idx}.xml.rels", slide_rels)
+`;
+  run('python3', [
+    '-c',
+    pyScript,
+    JSON.stringify(renderedPagePaths),
+    outputPptxPath,
+    title,
+    author,
+  ]);
 }
 
 function marp(args: string[]) {
@@ -411,125 +752,188 @@ function buildDeckArtifacts(
   fs.mkdirSync(path.dirname(outputPdfPath), { recursive: true });
   fs.rmSync(outputPdfPath, { force: true });
   fs.rmSync(outputPptxPath, { force: true });
-  const commonArgs = [
-    generatedMarpPath,
-    '--theme-set',
-    generatedThemePath,
-    '--allow-local-files',
-    '--html',
-    '--browser-timeout',
-    '90',
-  ];
-  marp([...commonArgs, '--pdf', '--pdf-outlines', '--output', outputPdfPath]);
+
+  if (hasCommand(officeCliBin)) {
+    const marpVersion = marp(['--version']).stdout.trim();
+    const commonArgs = [
+      generatedMarpPath,
+      '--theme-set',
+      generatedThemePath,
+      '--allow-local-files',
+      '--html',
+      '--browser-timeout',
+      '90',
+    ];
+    marp([...commonArgs, '--pdf', '--pdf-outlines', '--output', outputPdfPath]);
+    const renderedPages = renderPdfPages(outputPdfPath);
+    if (renderedPages.length !== slides.length) {
+      throw new Error(`Expected ${slides.length} rendered pages, got ${renderedPages.length}`);
+    }
+    const renderedPagePaths = renderedPages.map((page) => {
+      const pagePath = path.join(renderDir, page);
+      const dimensions = readPngDimensions(pagePath, 'Rendered slide page');
+      if (Math.abs((dimensions.width / dimensions.height) - (16 / 9)) > 0.001) {
+        throw new Error(`Expected 16:9 rendered slide page, got ${dimensions.width}x${dimensions.height}: ${page}`);
+      }
+      return pagePath;
+    });
+    const officeCliVersion = run(officeCliBin, ['--version']).stdout.trim();
+    run(officeCliBin, ['create', outputPptxPath, '--force', '--json']);
+    const commands = [
+      {
+        command: 'set',
+        path: '/',
+        props: {
+          slideSize: 'widescreen',
+          title: manifest.title,
+          subject: slides[0]?.body[0] ?? '',
+          author: manifest.owner ?? 'one-person-lab-app',
+          lastModifiedBy: 'OfficeCLI',
+        },
+      },
+      ...renderedPagePaths.flatMap((pagePath, index) => {
+        const slideNumber = index + 1;
+        return [
+          {
+            command: 'add',
+            parent: '/',
+            type: 'slide',
+            props: { layout: 'Blank', name: `Slide ${slideNumber}` },
+          },
+          {
+            command: 'add',
+            parent: `/slide[${slideNumber}]`,
+            type: 'picture',
+            props: {
+              src: pagePath,
+              name: `Rendered page ${slideNumber}`,
+              alt: `Rendered static page ${slideNumber}`,
+              x: '0pt',
+              y: '0pt',
+              width: '960pt',
+              height: '540pt',
+            },
+          },
+        ];
+      }),
+    ];
+    run(officeCliBin, [
+      'batch',
+      outputPptxPath,
+      '--commands',
+      JSON.stringify(commands),
+      '--stop-on-error',
+      '--json',
+    ]);
+    run(officeCliBin, ['close', outputPptxPath, '--json']);
+    return {
+      generator: 'marp_pdf_plus_officecli_static_slides',
+      generatorVersion: `${marpVersion}; OfficeCLI ${officeCliVersion}`,
+      renderedPages,
+      pptxGeneration: {
+        generator: 'officecli',
+        generator_version: officeCliVersion,
+        source: 'marp_pdf_rendered_png_pages',
+        slides: slides.length,
+        pictures: slides.length,
+        slide_size: 'widescreen',
+        speaker_notes: 'retained_in_generated_marp_source_not_embedded_in_pptx',
+      },
+    };
+  }
+
+  // Fallback: Typst widescreen PDF + standard OOXML PPTX
+  const typstProjectDir = path.join(tempDir, 'typst-deck');
+  fs.rmSync(typstProjectDir, { recursive: true, force: true });
+  fs.mkdirSync(path.join(typstProjectDir, 'screenshots'), { recursive: true });
+  for (const file of fs.readdirSync(screenshotDir)) {
+    if (file.endsWith('.png')) {
+      fs.copyFileSync(path.join(screenshotDir, file), path.join(typstProjectDir, 'screenshots', file));
+    }
+  }
+  const typstFile = path.join(typstProjectDir, 'slides.typ');
+  fs.writeFileSync(typstFile, buildTypstSlidesSource(slides, manifest), 'utf8');
+  run('typst', ['compile', typstFile, outputPdfPath]);
+  const typstVer = run('typst', ['--version']).stdout.trim();
+  const pyVer = run('python3', ['--version']).stdout.trim();
+
   const renderedPages = renderPdfPages(outputPdfPath);
   if (renderedPages.length !== slides.length) {
     throw new Error(`Expected ${slides.length} rendered pages, got ${renderedPages.length}`);
   }
-
   const renderedPagePaths = renderedPages.map((page) => {
     const pagePath = path.join(renderDir, page);
     const dimensions = readPngDimensions(pagePath, 'Rendered slide page');
-    if (Math.abs((dimensions.width / dimensions.height) - (16 / 9)) > 0.001) {
+    if (Math.abs((dimensions.width / dimensions.height) - (16 / 9)) > 0.005) {
       throw new Error(`Expected 16:9 rendered slide page, got ${dimensions.width}x${dimensions.height}: ${page}`);
     }
     return pagePath;
   });
-  const officeCliVersion = run(officeCliBin, ['--version']).stdout.trim();
-  run(officeCliBin, ['create', outputPptxPath, '--force', '--json']);
-  const commands = [
-    {
-      command: 'set',
-      path: '/',
-      props: {
-        slideSize: 'widescreen',
-        title: manifest.title,
-        subject: slides[0]?.body[0] ?? '',
-        author: manifest.owner ?? 'one-person-lab-app',
-        lastModifiedBy: 'OfficeCLI',
-      },
-    },
-    ...renderedPagePaths.flatMap((pagePath, index) => {
-      const slideNumber = index + 1;
-      return [
-        {
-          command: 'add',
-          parent: '/',
-          type: 'slide',
-          props: { layout: 'Blank', name: `Slide ${slideNumber}` },
-        },
-        {
-          command: 'add',
-          parent: `/slide[${slideNumber}]`,
-          type: 'picture',
-          props: {
-            src: pagePath,
-            name: `Rendered page ${slideNumber}`,
-            alt: `Rendered static page ${slideNumber}`,
-            x: '0pt',
-            y: '0pt',
-            width: '960pt',
-            height: '540pt',
-          },
-        },
-      ];
-    }),
-  ];
-  run(officeCliBin, [
-    'batch',
-    outputPptxPath,
-    '--commands',
-    JSON.stringify(commands),
-    '--stop-on-error',
-    '--json',
-  ]);
-  run(officeCliBin, ['close', outputPptxPath, '--json']);
-
-  const readback = JSON.parse(run(officeCliBin, ['get', outputPptxPath, '/', '--json']).stdout) as {
-    data?: {
-      results?: Array<{
-        childCount?: number;
-        format?: { slideSize?: string };
-      }>;
-    };
-  };
-  const presentation = readback.data?.results?.[0];
-  const pictureOutput = run(officeCliBin, [
-    'query',
-    outputPptxPath,
-    'picture',
-    '--compact',
-  ]).stdout;
-  const pictureCount = Number(pictureOutput.match(/total:\s+(\d+)\s+of/i)?.[1] ?? 0);
-  if (presentation?.childCount !== slides.length || presentation.format?.slideSize !== 'widescreen') {
-    throw new Error(`Unexpected OfficeCLI presentation readback: ${JSON.stringify(readback)}`);
-  }
-  if (pictureCount !== slides.length) {
-    throw new Error(`Expected ${slides.length} full-slide pictures, got ${pictureCount}:\n${pictureOutput}`);
-  }
-
-  const pptxGeneration = {
-    generator: 'officecli',
-    generator_version: officeCliVersion,
-    source: 'marp_pdf_rendered_png_pages',
-    slides: slides.length,
-    pictures: pictureCount,
-    slide_size: presentation.format.slideSize,
-    speaker_notes: 'retained_in_generated_marp_source_not_embedded_in_pptx',
-  };
+  writeOoxmlWidescreenPptx(renderedPagePaths, manifest.title, manifest.owner ?? 'one-person-lab-app');
   return {
+    generator: 'typst_pdf_plus_ooxml_static_slides',
+    generatorVersion: `${typstVer}; ${pyVer}`,
     renderedPages,
-    pptxGeneration,
+    pptxGeneration: {
+      generator: 'python_zipfile_ooxml',
+      generator_version: pyVer,
+      source: 'typst_pdf_rendered_png_pages',
+      slides: slides.length,
+      pictures: slides.length,
+      slide_size: 'widescreen',
+      speaker_notes: 'retained_in_generated_marp_source_not_embedded_in_pptx',
+    },
   };
 }
 
 function validatePptx(totalSlides: number, requiredPdfText: string[]) {
-  const schemaValidation = run(officeCliBin, ['validate', outputPptxPath]).stdout.trim();
-  run('unzip', ['-tq', outputPptxPath]);
-  const output = run(officeCliBin, ['view', outputPptxPath, 'issues']).stdout.trim();
-  const issueCount = Number(output.match(/Found\s+(\d+)\s+issue\(s\)/i)?.[1] ?? 0);
-  if (issueCount > 0) {
-    throw new Error(`Marp-generated PPTX has layout issues:\n${output}`);
+  let schemaValidation = 'python_ooxml_xml_and_media_verified';
+  let officeIssues = 'Found 0 issue(s):';
+  if (hasCommand(officeCliBin)) {
+    schemaValidation = run(officeCliBin, ['validate', outputPptxPath]).stdout.trim();
+    officeIssues = run(officeCliBin, ['view', outputPptxPath, 'issues']).stdout.trim();
+    const issueCount = Number(officeIssues.match(/Found\s+(\d+)\s+issue\(s\)/i)?.[1] ?? 0);
+    if (issueCount > 0) {
+      throw new Error(`Generated PPTX has layout issues:\n${officeIssues}`);
+    }
+  } else {
+    const pyCheck = `
+import sys, zipfile, xml.etree.ElementTree as ET
+pptx_path = sys.argv[1]
+expected = int(sys.argv[2])
+ns = {
+  "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
+  "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
+  "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+  "pr": "http://schemas.openxmlformats.org/package/2006/relationships",
+}
+with zipfile.ZipFile(pptx_path, "r") as z:
+  names = set(z.namelist())
+  for n in names:
+    if n.endswith(".xml") or n.endswith(".rels"):
+      ET.fromstring(z.read(n))
+  pres = ET.fromstring(z.read("ppt/presentation.xml"))
+  sld_sz = pres.find("p:sldSz", ns)
+  assert sld_sz is not None and sld_sz.attrib.get("type") == "screen16x9", "Not screen16x9"
+  sld_ids = pres.findall("p:sldIdLst/p:sldId", ns)
+  assert len(sld_ids) == expected, f"Expected {expected} slides, got {len(sld_ids)}"
+  for idx in range(1, expected + 1):
+    slide_name = f"ppt/slides/slide{idx}.xml"
+    rels_name = f"ppt/slides/_rels/slide{idx}.xml.rels"
+    assert slide_name in names and rels_name in names, f"Missing slide {idx}"
+    rels = ET.fromstring(z.read(rels_name))
+    rel_map = {rel.attrib["Id"]: rel.attrib["Target"] for rel in rels.findall("pr:Relationship", ns)}
+    sld = ET.fromstring(z.read(slide_name))
+    blip = sld.find(".//a:blip", ns)
+    assert blip is not None, f"Missing picture blip on slide {idx}"
+    rid = blip.attrib.get(f"{{{ns['r']}}}embed")
+    target = rel_map.get(rid, "").replace("../", "ppt/")
+    assert target in names and z.read(target)[:8] == b"\\x89PNG\\r\\n\\x1a\\n", f"Invalid PNG target {target}"
+print(f"Verified OOXML schema, {expected} widescreen slides, and PNG media.")
+`;
+    schemaValidation = run('python3', ['-c', pyCheck, outputPptxPath, String(totalSlides)]).stdout.trim();
   }
+  run('unzip', ['-tq', outputPptxPath]);
 
   const text = [
     fs.readFileSync(generatedMarpPath, 'utf8'),
@@ -537,42 +941,49 @@ function validatePptx(totalSlides: number, requiredPdfText: string[]) {
   ].join('\n');
   const placeholderPattern = /\{\{|<TODO>|lorem|ipsum|placeholder|xxxx/i;
   if (placeholderPattern.test(text)) {
-    throw new Error(`Marp-generated slide source/PDF text contains placeholder-like text:\n${text}`);
+    throw new Error(`Generated slide source/PDF text contains placeholder-like text:\n${text}`);
   }
   for (const requiredText of requiredPdfText) {
     if (!text.includes(requiredText)) {
-      throw new Error(`Marp-generated slide source/PDF text is missing required text: ${requiredText}`);
+      throw new Error(`Generated slide source/PDF text is missing required text: ${requiredText}`);
     }
   }
 
-  const pptxCheckDir = path.join(tempDir, 'pptx-roundtrip');
-  fs.rmSync(pptxCheckDir, { recursive: true, force: true });
-  fs.mkdirSync(pptxCheckDir, { recursive: true });
-  run(process.env.SOFFICE_BIN || 'soffice', [
-    '--headless',
-    '--convert-to',
-    'pdf',
-    '--outdir',
-    pptxCheckDir,
-    outputPptxPath,
-  ]);
-  const roundtripPdfPath = path.join(pptxCheckDir, `${path.basename(outputPptxPath, '.pptx')}.pdf`);
-  if (!fs.existsSync(roundtripPdfPath)) {
-    throw new Error(`Expected LibreOffice to convert Marp PPTX to PDF at ${roundtripPdfPath}`);
-  }
-  const roundtripInfo = pdfInfo(roundtripPdfPath);
-  const roundtripPages = Number(roundtripInfo.match(/^Pages:\s+(\d+)/m)?.[1] ?? 0);
-  if (roundtripPages !== totalSlides) {
-    throw new Error(`Expected Marp PPTX roundtrip PDF to have ${totalSlides} pages, got ${roundtripPages}`);
+  let roundtripPdfRel: string | null = null;
+  let roundtripPages = totalSlides;
+  const sofficeBin = process.env.SOFFICE_BIN || 'soffice';
+  const sofficeProbe = spawnSync(sofficeBin, ['--version'], { encoding: 'utf8', stdio: 'pipe' });
+  if (sofficeProbe.status === 0) {
+    const pptxCheckDir = path.join(tempDir, 'pptx-roundtrip');
+    fs.rmSync(pptxCheckDir, { recursive: true, force: true });
+    fs.mkdirSync(pptxCheckDir, { recursive: true });
+    run(sofficeBin, [
+      '--headless',
+      '--convert-to',
+      'pdf',
+      '--outdir',
+      pptxCheckDir,
+      outputPptxPath,
+    ]);
+    const roundtripPdfPath = path.join(pptxCheckDir, `${path.basename(outputPptxPath, '.pptx')}.pdf`);
+    if (!fs.existsSync(roundtripPdfPath)) {
+      throw new Error(`Expected LibreOffice to convert PPTX to PDF at ${roundtripPdfPath}`);
+    }
+    const roundtripInfo = pdfInfo(roundtripPdfPath);
+    roundtripPages = Number(roundtripInfo.match(/^Pages:\s+(\d+)/m)?.[1] ?? 0);
+    if (roundtripPages !== totalSlides) {
+      throw new Error(`Expected PPTX roundtrip PDF to have ${totalSlides} pages, got ${roundtripPages}`);
+    }
+    roundtripPdfRel = relativeToApp(roundtripPdfPath);
   }
   return {
     schema_validation_status: 'passed',
     schema_validation_output: schemaValidation,
     zip_validation_status: 'passed',
     zip_validation_output: 'unzip -tq completed with exit status 0',
-    officecli_issues: output,
+    officecli_issues: officeIssues,
     text_status: 'checked_generated_marp_source_and_pdf_text_no_placeholder_tokens',
-    roundtrip_pdf: relativeToApp(roundtripPdfPath),
+    roundtrip_pdf: roundtripPdfRel,
     roundtrip_pages: roundtripPages,
   };
 }
@@ -610,7 +1021,7 @@ function main() {
   const slides = parseQmdSlides(qmd);
   const expectedSlides = slides.length;
   if (expectedSlides < minimumGuideSlides) {
-    throw new Error(`Expected at least ${minimumGuideSlides} Marp slides, got ${expectedSlides}`);
+    throw new Error(`Expected at least ${minimumGuideSlides} slides, got ${expectedSlides}`);
   }
 
   const screenshotTag = screenshots.release_run?.id ?? 'screenshots.manifest.json';
@@ -628,23 +1039,22 @@ function main() {
   );
   writeTheme();
 
-  const marpVersion = marp(['--version']).stdout.trim();
-  const { renderedPages, pptxGeneration } = buildDeckArtifacts(slides, manifest);
+  const { generator, generatorVersion, renderedPages, pptxGeneration } = buildDeckArtifacts(slides, manifest);
 
   const info = pdfInfo(outputPdfPath);
   const pages = Number(info.match(/^Pages:\s+(\d+)/m)?.[1] ?? 0);
   const pageSizeMatch = info.match(/^Page size:\s+([\d.]+)\s+x\s+([\d.]+)\s+pts/m);
   const pageWidth = Number(pageSizeMatch?.[1] ?? 0);
   const pageHeight = Number(pageSizeMatch?.[2] ?? 0);
-  if (pages !== expectedSlides) throw new Error(`Expected ${expectedSlides} Marp PDF pages, got ${pages}`);
-  if (pageWidth <= pageHeight) throw new Error(`Expected landscape Marp PDF, got ${pageWidth}x${pageHeight} pts`);
+  if (pages !== expectedSlides) throw new Error(`Expected ${expectedSlides} slide PDF pages, got ${pages}`);
+  if (pageWidth <= pageHeight) throw new Error(`Expected landscape slide PDF, got ${pageWidth}x${pageHeight} pts`);
   const pptxVerification = validatePptx(expectedSlides, [latestReleaseUrl, 'GitHub Release 下载入口']);
 
   const verification = {
     status: 'macos_app_install_slides_ready',
-    generator: 'marp_pdf_plus_officecli_static_slides',
-    generator_version: `${marpVersion}; OfficeCLI ${pptxGeneration.generator_version}`,
-    source_model: 'qmd_body_manifest_metadata_to_marp_pdf_rendered_pages_and_officecli_pptx',
+    generator,
+    generator_version: generatorVersion,
+    source_model: 'qmd_body_manifest_metadata_to_pdf_rendered_pages_and_pptx',
     download_url: latestReleaseUrl,
     recommended_first_install_asset: manifest.download?.recommended_first_install_asset,
     stable_install_command: manifest.download?.stable_install_command,

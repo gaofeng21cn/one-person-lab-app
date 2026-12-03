@@ -1,7 +1,7 @@
 {
   "status": "quarto_guide_ready",
-  "generator": "quarto_book_qmd_to_html_pdf",
-  "quarto_version": "1.9.38",
+  "generator": "pandoc_typst_qmd_to_html_pdf",
+  "quarto_version": "pandoc 3.13; typst 0.15.1 (unknown commit)",
   "source_qmd": "docs/guides/windows-app-install/guide.qmd",
   "manifest": "docs/delivery/user-guides/windows-app-install/source/windows-app-install.quarto.json",
   "screenshots_manifest": "docs/guides/windows-app-install/screenshots.manifest.json",
@@ -11,17 +11,17 @@
   "quarto_project_dir": "tmp/quarto-guides/windows-app-install/project",
   "publishing_template": "opl-guide",
   "preferred_pdf_engine": "typst",
-  "pdf_engine": "xelatex",
+  "pdf_engine": "typst",
   "pdf_engine_reason": "The current shared Chinese guide template uses the verified xelatex path for deterministic HTML/PDF publication.",
   "pdf_layout": "quarto_portrait_ebook",
-  "pdf_pages": 9,
+  "pdf_pages": 8,
   "pdf_page_size_pts": {
-    "width": 595.28,
+    "width": 595.276,
     "height": 841.89
   },
-  "rendered_pages": 9,
+  "rendered_pages": 8,
   "rendered_dir": "tmp/quarto-guides/windows-app-install/rendered",
-  "html_bytes": 2616414,
+  "html_bytes": 432320,
   "html_pdf_download": {
     "href": "windows-app-install-detailed-guide.pdf",
     "status": "present"

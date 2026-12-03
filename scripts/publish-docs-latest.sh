@@ -16,11 +16,14 @@ public_guide_ids=(
 if [[ -n "${OPL_DOCS_BUILD_COMMAND:-}" ]]; then
   echo "==> Building latest docs locally: ${OPL_DOCS_BUILD_COMMAND}"
   bash -lc "${OPL_DOCS_BUILD_COMMAND}"
+elif [[ -f package.json ]] && node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['docs:guides'] ? 0 : 1)"; then
+  echo "==> Building latest install guides locally: npm run docs:guides"
+  npm run docs:guides
 elif [[ -f package.json ]] && node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['docs:latest'] ? 0 : 1)"; then
   echo "==> Building latest docs locally: npm run docs:latest"
   npm run docs:latest
 else
-  echo "No docs build command found. Set OPL_DOCS_BUILD_COMMAND or add docs:latest." >&2
+  echo "No docs build command found. Set OPL_DOCS_BUILD_COMMAND or add docs:guides." >&2
   exit 1
 fi
 

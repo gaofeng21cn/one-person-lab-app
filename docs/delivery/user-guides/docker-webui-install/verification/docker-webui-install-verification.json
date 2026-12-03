@@ -1,7 +1,7 @@
 {
   "status": "quarto_guide_ready",
-  "generator": "quarto_book_qmd_to_html_pdf",
-  "quarto_version": "1.9.38",
+  "generator": "pandoc_typst_qmd_to_html_pdf",
+  "quarto_version": "pandoc 3.13; typst 0.15.1 (unknown commit)",
   "source_qmd": "docs/guides/docker-webui-install/guide.qmd",
   "manifest": "docs/delivery/user-guides/docker-webui-install/source/docker-webui-install.guide.json",
   "screenshots_manifest": "docs/guides/docker-webui-install/screenshots.manifest.json",
@@ -11,17 +11,17 @@
   "quarto_project_dir": "tmp/quarto-guides/docker-webui-install/project",
   "publishing_template": "opl-guide",
   "preferred_pdf_engine": "typst",
-  "pdf_engine": "xelatex",
+  "pdf_engine": "typst",
   "pdf_engine_reason": "Quarto 1.9.38 Typst Book route currently fails in the default orange-book template on local smoke; xelatex remains the stable Chinese PDF engine until the OPL Typst template is hardened.",
   "pdf_layout": "quarto_portrait_ebook",
-  "pdf_pages": 18,
+  "pdf_pages": 17,
   "pdf_page_size_pts": {
-    "width": 595.28,
+    "width": 595.276,
     "height": 841.89
   },
-  "rendered_pages": 18,
+  "rendered_pages": 17,
   "rendered_dir": "tmp/quarto-guides/docker-webui-install/rendered",
-  "html_bytes": 2843813,
+  "html_bytes": 653314,
   "html_pdf_download": {
     "href": "docker-webui-install-detailed-guide.pdf",
     "status": "present"

@@ -1,7 +1,7 @@
 {
   "status": "quarto_guide_ready",
-  "generator": "quarto_book_qmd_to_html_pdf",
-  "quarto_version": "1.9.38",
+  "generator": "pandoc_typst_qmd_to_html_pdf",
+  "quarto_version": "pandoc 3.13; typst 0.15.1 (unknown commit)",
   "source_qmd": "docs/guides/macos-app-install/guide.qmd",
   "manifest": "docs/delivery/user-guides/macos-app-install/source/macos-app-install.quarto.json",
   "screenshots_manifest": "docs/guides/macos-app-install/screenshots.manifest.json",
@@ -11,17 +11,17 @@
   "quarto_project_dir": "tmp/quarto-guides/macos-app-install/project",
   "publishing_template": "opl-guide",
   "preferred_pdf_engine": "typst",
-  "pdf_engine": "xelatex",
+  "pdf_engine": "typst",
   "pdf_engine_reason": "Quarto 1.9.38 Typst Book route currently fails in the default orange-book template on local smoke; xelatex remains the stable Chinese PDF engine until the OPL Typst template is hardened.",
   "pdf_layout": "quarto_portrait_ebook",
   "pdf_pages": 11,
   "pdf_page_size_pts": {
-    "width": 595.28,
+    "width": 595.276,
     "height": 841.89
   },
   "rendered_pages": 11,
   "rendered_dir": "tmp/quarto-guides/macos-app-install/rendered",
-  "html_bytes": 3129034,
+  "html_bytes": 946123,
   "screenshot_assets": [
     {
       "role": "install_dmg",
