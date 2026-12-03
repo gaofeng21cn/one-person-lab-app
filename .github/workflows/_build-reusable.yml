@@ -373,6 +373,11 @@ jobs:
           FINGERPRINT: ${{ inputs.stable_composition_fingerprint }}
           APP_SHA: ${{ inputs.ref }}
           SHELL_SHA: ${{ inputs.shell_ref }}
+          npm_config_fetch_retries: '5'
+          npm_config_fetch_retry_mintimeout: '20000'
+          npm_config_fetch_retry_maxtimeout: '120000'
+          npm_config_fetch_timeout: '300000'
+          npm_config_maxsockets: '8'
         shell: bash
         run: |
           set -euo pipefail
@@ -382,7 +387,23 @@ jobs:
             --fingerprint "$FINGERPRINT" --app-sha "$APP_SHA" --shell-sha "$SHELL_SHA" \
             --directory "$directory"
           unset GH_TOKEN
-          node studio/scripts/composition-build-input.mjs install --directory "$directory"
+          cp studio/package.json "$directory/backup-package.json"
+          cp studio/package-lock.json "$directory/backup-package-lock.json"
+          for attempt in 1 2 3; do
+            if node studio/scripts/composition-build-input.mjs install --directory "$directory"; then
+              break
+            else
+              status=$?
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit "$status"
+            fi
+            echo "::warning::DSH composition install attempt $attempt failed (exit $status). Retrying in 20 seconds."
+            cp "$directory/backup-package.json" studio/package.json
+            cp "$directory/backup-package-lock.json" studio/package-lock.json
+            rm -f studio/composition-receipt-applied.json
+            sleep 20
+          done
       - name: Build and execute Linux production Host closure
         working-directory: studio
         env:
@@ -763,6 +784,11 @@ jobs:
           FINGERPRINT: ${{ inputs.stable_composition_fingerprint }}
           APP_SHA: ${{ inputs.ref }}
           SHELL_SHA: ${{ inputs.shell_ref }}
+          npm_config_fetch_retries: '5'
+          npm_config_fetch_retry_mintimeout: '20000'
+          npm_config_fetch_retry_maxtimeout: '120000'
+          npm_config_fetch_timeout: '300000'
+          npm_config_maxsockets: '8'
         run: |
           set -euo pipefail
           directory="$(mktemp -d "$RUNNER_TEMP/opl-dsh-composition.XXXXXX")"
@@ -771,7 +797,23 @@ jobs:
             --fingerprint "$FINGERPRINT" --app-sha "$APP_SHA" --shell-sha "$SHELL_SHA" \
             --directory "$directory"
           unset GH_TOKEN
-          node scripts/composition-build-input.mjs install --directory "$directory"
+          cp package.json "$directory/backup-package.json"
+          cp package-lock.json "$directory/backup-package-lock.json"
+          for attempt in 1 2 3; do
+            if node scripts/composition-build-input.mjs install --directory "$directory"; then
+              break
+            else
+              status=$?
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit "$status"
+            fi
+            echo "::warning::DSH composition install attempt $attempt failed (exit $status). Retrying in 20 seconds."
+            cp "$directory/backup-package.json" package.json
+            cp "$directory/backup-package-lock.json" package-lock.json
+            rm -f composition-receipt-applied.json
+            sleep 20
+          done
           echo "OPL_DSH_REGISTRY_PLUGINS=1" >> "$GITHUB_ENV"
 
       - name: Install App release tooling dependencies
