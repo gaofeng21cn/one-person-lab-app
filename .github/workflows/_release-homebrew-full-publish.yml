@@ -251,7 +251,8 @@ jobs:
           path: binding
       - name: Publish one digest-bound Full Cask commit
         env:
-          OPL_HOMEBREW_TAP_TOKEN: ${{ secrets.OPL_HOMEBREW_TAP_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          OPL_HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.OPL_HOMEBREW_TAP_DEPLOY_KEY }}
         shell: bash
         run: |
           set -euo pipefail
@@ -272,7 +273,16 @@ jobs:
             and .tap_cas.expected_cask_sha256 == $digest and .tap_cas.max_push_attempts == 1
           ' "$binding" >/dev/null
           test "sha256:$(shasum -a 256 candidate/one-person-lab-full.rb | awk '{print $1}')" = '${{ needs.prepare-candidate.outputs.expected_cask_sha256 }}'
-          test -n "$OPL_HOMEBREW_TAP_TOKEN"
+          test -n "$OPL_HOMEBREW_TAP_DEPLOY_KEY"
+          tap_ssh_dir="$RUNNER_TEMP/stable-homebrew-full-ssh"
+          trap 'rm -rf "$tap_ssh_dir"' EXIT
+          install -d -m 700 "$tap_ssh_dir"
+          printf '%s\n' "$OPL_HOMEBREW_TAP_DEPLOY_KEY" > "$tap_ssh_dir/deploy-key"
+          chmod 600 "$tap_ssh_dir/deploy-key"
+          ssh-keygen -y -f "$tap_ssh_dir/deploy-key" >/dev/null
+          gh api meta --jq '.ssh_keys[]' | sed 's/^/github.com /' > "$tap_ssh_dir/known_hosts"
+          chmod 600 "$tap_ssh_dir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $tap_ssh_dir/deploy-key -o IdentitiesOnly=yes -o UserKnownHostsFile=$tap_ssh_dir/known_hosts -o StrictHostKeyChecking=yes"
           node --experimental-strip-types scripts/release-operation-deadline.ts check \
             --operation append_full --started-at '${{ needs.prepare-candidate.outputs.operation_started_at }}' \
             --deadline-at '${{ needs.prepare-candidate.outputs.operation_deadline_at }}'
@@ -287,7 +297,8 @@ jobs:
             jq -n --arg commit "$remote_commit" --arg sha "$observed_sha" '{commit:$commit,cask_sha256:$sha}' > "$output"
           }
 
-          git clone --depth=1 https://github.com/gaofeng21cn/homebrew-one-person-lab.git tap-source
+          rm -rf tap-source
+          git clone --depth=1 git@github.com:gaofeng21cn/homebrew-one-person-lab.git tap-source
           base_commit="$(git -C tap-source rev-parse HEAD)"
           test "$base_commit" = '${{ needs.prepare-candidate.outputs.tap_base_commit }}' || {
             echo "::error::Homebrew Tap HEAD drifted after candidate preparation; no mutation attempted."; exit 1;
@@ -307,7 +318,6 @@ jobs:
             git -C tap-source add Casks/one-person-lab-full.rb
             git -C tap-source commit -m "chore(cask): publish One Person Lab Full v${{ needs.prepare-candidate.outputs.version }}"
             result_commit="$(git -C tap-source rev-parse HEAD)"
-            git -C tap-source remote set-url origin "https://x-access-token:${OPL_HOMEBREW_TAP_TOKEN}@github.com/gaofeng21cn/homebrew-one-person-lab.git"
             push_count=1
             node --experimental-strip-types scripts/release-operation-deadline.ts check \
               --operation append_full --started-at '${{ needs.prepare-candidate.outputs.operation_started_at }}' \

@@ -37,13 +37,20 @@ export function validateHomebrewFullPromotionTopology(appRoot: string): number {
     'Full Homebrew reusable must publish the exact hosted-qualified candidate before protected Tap CAS and public readback',
   );
 
-  const tapToken = /\$\{\{\s*secrets\.OPL_HOMEBREW_TAP_TOKEN\s*\}\}/;
+  const tapToken = /\$\{\{\s*secrets\.OPL_HOMEBREW_TAP_(?:TOKEN|DEPLOY_KEY)\s*\}\}/;
   for (const [jobId, job] of Object.entries(publisherJobs)) {
     failures += failIf(
       id,
       jobId !== 'publish-cask' && tapToken.test(JSON.stringify(job)),
-      'Full Homebrew token must be scoped to the protected publish job',
+      'Full Homebrew deploy key must be scoped to the protected publish job',
     );
   }
+  const publishJson = JSON.stringify(publish ?? {});
+  failures += failIf(
+    id,
+    !/\$\{\{\s*secrets\.OPL_HOMEBREW_TAP_DEPLOY_KEY\s*\}\}/.test(publishJson) ||
+      /\$\{\{\s*secrets\.OPL_HOMEBREW_TAP_TOKEN\s*\}\}/.test(publishJson),
+    'Full Homebrew publish-cask job must authenticate via dedicated OPL_HOMEBREW_TAP_DEPLOY_KEY without legacy PAT',
+  );
   return failures;
 }
