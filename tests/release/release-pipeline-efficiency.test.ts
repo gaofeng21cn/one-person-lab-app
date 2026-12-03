@@ -214,9 +214,16 @@ test('Standard macOS build defers inline notarization and refreshes stapled ZIP/
   assert.match(finalize.run, /xcrun stapler staple "\$app_path"/);
   assert.match(finalize.run, /--mac zip/);
   assert.match(finalize.run, /--prepackaged "\$app_abs_path"/);
+  const finalZipCleanupIndex = finalize.run.indexOf('rm -f "$zip_path" "${zip_path}.blockmap"');
+  const finalZipBuildIndex = finalize.run.indexOf('node node_modules/electron-builder/cli.js');
+  assert.ok(finalZipCleanupIndex >= 0 && finalZipCleanupIndex < finalZipBuildIndex,
+    'must remove the pre-staple ZIP and blockmap before rebuilding from the stapled App');
   assert.match(finalize.run, /--config\.mac\.notarize=false/);
   assert.match(finalize.run, /--artifact "\$zip_path"/);
   assert.match(finalize.run, /--artifact "\$dmg_path"/);
+
+  const rebuildMissingZip = steps.find((s) => s.name === 'Ensure macOS standard updater ZIP distributable');
+  assert.match(rebuildMissingZip.run, /rm -f "out\/\$\{expected_zip\}" "out\/\$\{expected_zip_blockmap\}"\s+bunx electron-builder/);
 
   const verify = steps.find((s) => s.name === 'Verify Standard final distribution trust');
   assert.match(verify.run, /xcrun stapler validate "\$app_path"/);
