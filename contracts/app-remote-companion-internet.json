@@ -34,7 +34,12 @@
       "scope": "device:enroll",
       "authorized_relay_origin": "https://link.medopl.com",
       "legacy_gateway_bearer": "production_compatibility_until_updated_desktop_and_ios_are_qualified",
-      "admission": "cloud_allowlist_for_host_registration_host_discovery_and_account_enrollment"
+      "admission": "active_gateway_control_plane_default_with_metered_relay_turn_entitlement",
+      "relay_data_entitlement_limits": [
+        "relay_data_enabled",
+        "turn_enabled"
+      ],
+      "relay_denied_error_code": "RELAY_NOT_ENTITLED"
     },
     "host_public_key_source": "same_account_registered_host_directory; reject_silent_change_to_existing_pin",
     "account_business_claim": "pinned_noise_peer_and_exact_active_relay_host_client_grant",

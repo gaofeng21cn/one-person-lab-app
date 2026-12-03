@@ -140,8 +140,10 @@ export function validateRemoteCompanionInternetContract(internet: Record<string,
     scope: 'device:enroll',
     authorized_relay_origin: 'https://link.medopl.com',
     legacy_gateway_bearer: 'production_compatibility_until_updated_desktop_and_ios_are_qualified',
-    admission: 'cloud_allowlist_for_host_registration_host_discovery_and_account_enrollment',
+    admission: 'active_gateway_control_plane_default_with_metered_relay_turn_entitlement',
+    relay_denied_error_code: 'RELAY_NOT_ENTITLED',
   }, 'OPL Link Cloud service grant');
+  closedSet(internet.account_access?.cloud_service_grant?.relay_data_entitlement_limits, ['relay_data_enabled', 'turn_enabled'], 'OPL Link Cloud relay data limits');
   const api = internet.service_api;
   fields(api?.account_hosts, { method: 'GET', path: '/api/v1/link/account/hosts',
     authentication: 'gateway_account_access_token' }, 'OPL Link account host discovery');
