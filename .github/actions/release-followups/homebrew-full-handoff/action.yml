@@ -45,9 +45,10 @@ runs:
           and (.display_title | test("^OPL Stable append_full source:[1-9][0-9]* run:[1-9][0-9]*$"))
           and .run_attempt == 1
           and .status == "completed"
-          and .conclusion == "success"
           and (.head_sha | test("^[0-9a-f]{40}$"))
         ' authority-run.json >/dev/null
+        gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$AUTHORITY_RUN_ID/jobs?per_page=100" > authority-jobs.json
+        jq -e '[.[].jobs[] | select(.name == "append-full / publish-full" and .status == "completed" and .conclusion == "success")] | length == 1' authority-jobs.json >/dev/null
         artifact="opl-release-full-published-${AUTHORITY_RUN_ID}"
         gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$AUTHORITY_RUN_ID/artifacts?per_page=100" > artifacts.json
         count="$(jq -r --arg name "$artifact" '[.[]?.artifacts[]? | select(.name == $name and .expired == false)] | length' artifacts.json)"

@@ -7,8 +7,8 @@ inputs:
   github_token:
     description: GitHub token used for source and release readback.
     required: true
-  homebrew_tap_token:
-    description: Token used for the exact Homebrew tap CAS write.
+  homebrew_tap_deploy_key:
+    description: Dedicated Stable Homebrew tap write deploy key.
     required: true
 runs:
   using: composite
@@ -65,22 +65,26 @@ runs:
         github-token: ${{ inputs.github_token }}
         path: standard-publication
 
-    - name: Checkout canonical Homebrew tap
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        repository: gaofeng21cn/homebrew-one-person-lab
-        ref: main
-        token: ${{ inputs.homebrew_tap_token }}
-        path: tap-source
-        fetch-depth: 1
-
     - name: Apply one exact-CAS Standard Cask update
       env:
         GH_TOKEN: ${{ inputs.github_token }}
+        OPL_HOMEBREW_TAP_DEPLOY_KEY: ${{ inputs.homebrew_tap_deploy_key }}
         SOURCE_RUN_ID: ${{ steps.authority.outputs.source_run_id }}
       shell: bash
       run: |
         set -euo pipefail
+        test -n "$OPL_HOMEBREW_TAP_DEPLOY_KEY"
+        tap_ssh_dir="$RUNNER_TEMP/stable-homebrew-standard-ssh"
+        trap 'rm -rf "$tap_ssh_dir"' EXIT
+        install -d -m 700 "$tap_ssh_dir"
+        printf '%s\n' "$OPL_HOMEBREW_TAP_DEPLOY_KEY" > "$tap_ssh_dir/deploy-key"
+        chmod 600 "$tap_ssh_dir/deploy-key"
+        ssh-keygen -y -f "$tap_ssh_dir/deploy-key" >/dev/null
+        gh api meta --jq '.ssh_keys[]' | sed 's/^/github.com /' > "$tap_ssh_dir/known_hosts"
+        chmod 600 "$tap_ssh_dir/known_hosts"
+        export GIT_SSH_COMMAND="ssh -i $tap_ssh_dir/deploy-key -o IdentitiesOnly=yes -o UserKnownHostsFile=$tap_ssh_dir/known_hosts -o StrictHostKeyChecking=yes"
+        rm -rf tap-source
+        git clone --depth=1 git@github.com:gaofeng21cn/homebrew-one-person-lab.git tap-source
         handoffs=()
         while IFS= read -r handoff; do handoffs+=("$handoff"); done < <(
           find standard-publication -type f -name homebrew-standard-handoff.json -print | LC_ALL=C sort

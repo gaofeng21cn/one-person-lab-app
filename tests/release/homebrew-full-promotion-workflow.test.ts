@@ -179,7 +179,9 @@ test('Full Homebrew follower permits automatic delivery or source-bound reconcil
   assert.match(source, /executor_head_sha:\$head/);
   assert.match(source, /test "\$GITHUB_REF" = refs\/heads\/main/);
   assert.match(source, /\.status == "completed"/);
-  assert.match(source, /\.conclusion == "success"/);
+  assert.match(source, /\.name == "append-full \/ publish-full" and \.status == "completed" and \.conclusion == "success"/);
+  const runAdmitBlock = source.slice(source.indexOf('> authority-run.json'), source.indexOf('> authority-jobs.json'));
+  assert.doesNotMatch(runAdmitBlock, /\.conclusion == "success"/);
   assert.match(source, /opl-release-full-published-\$\{AUTHORITY_RUN_ID\}/);
   assert.match(source, /test "\$count" = 1/);
   assert.match(source, /homebrew-full-handoff\.json/);
@@ -218,6 +220,11 @@ test('Standard Homebrew follower exposes the same source-bound reconciliation sh
   const workflow = parse('release-stable-post-success-followups.yml');
   assert.equal(workflow.jobs['publish-standard-cask'].if, "${{ needs.route.outputs.homebrew_standard == 'true' }}");
   assert.equal(workflow.jobs['publish-standard-cask'].steps.at(-1).uses, './.github/actions/release-followups/homebrew-standard');
+  assert.equal(workflow.jobs['publish-standard-cask'].steps.at(-1).with.homebrew_tap_deploy_key, '${{ secrets.OPL_HOMEBREW_TAP_DEPLOY_KEY }}');
+  assert.equal(workflow.jobs['publish-standard-cask'].steps.at(-1).with.homebrew_tap_token, undefined);
+  assert.match(source, /OPL_HOMEBREW_TAP_DEPLOY_KEY/);
+  assert.match(source, /git@github\.com:gaofeng21cn\/homebrew-one-person-lab\.git/);
+  assert.doesNotMatch(source, /OPL_HOMEBREW_TAP_TOKEN|homebrew_tap_token/);
   assert.equal(fs.existsSync(path.join(workflowRoot, 'release-homebrew-standard-follower.yml')), false);
 });
 
@@ -263,6 +270,9 @@ test('Full Homebrew reusable publishes hosted-qualified bytes before optional ph
   assert.match(source, /git -C tap-source ls-remote origin refs\/heads\/main/);
   assert.match(source, /git -C tap-source fetch --no-tags --depth=1 origin "\$remote_commit"/);
   assert.match(source, /git -C tap-source show 'FETCH_HEAD:Casks\/one-person-lab-full\.rb'/);
+  assert.match(source, /OPL_HOMEBREW_TAP_DEPLOY_KEY: \$\{\{ secrets\.OPL_HOMEBREW_TAP_DEPLOY_KEY \}\}/);
+  assert.match(source, /git@github\.com:gaofeng21cn\/homebrew-one-person-lab\.git/);
+  assert.doesNotMatch(source, /OPL_HOMEBREW_TAP_TOKEN/);
   assert.doesNotMatch(source, /contents\/Casks\/one-person-lab-full\.rb\?ref=main/);
   assert.doesNotMatch(
     source,

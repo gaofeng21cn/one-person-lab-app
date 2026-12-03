@@ -114,7 +114,7 @@ function validateReleaseHomebrewTapUpdatePolicy(homebrew) {
       { actual: tapUpdate?.app_release_promotion_workflow, expected: '.github/workflows/release-stable.yml' },
       { actual: tapUpdate?.tap_owned_stable_distribution_workflow, expected: null },
       { actual: tapUpdate?.app_release_direct_workflow, expected: null },
-      { actual: tapUpdate?.app_release_direct_token, expected: 'release-stable.OPL_HOMEBREW_TAP_TOKEN' },
+      { actual: tapUpdate?.app_release_direct_token, expected: 'release-stable.OPL_HOMEBREW_TAP_DEPLOY_KEY' },
       { actual: tapUpdate?.app_release_pull_request_allowed, expected: false },
       {
         actual: tapUpdate?.app_release_workflow_write_mode,

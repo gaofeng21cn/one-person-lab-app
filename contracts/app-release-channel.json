@@ -3607,7 +3607,7 @@
       "app_release_promotion_workflow": ".github/workflows/release-stable.yml",
       "tap_owned_stable_distribution_workflow": null,
       "app_release_direct_workflow": null,
-      "app_release_direct_token": "release-stable.OPL_HOMEBREW_TAP_TOKEN",
+      "app_release_direct_token": "release-stable.OPL_HOMEBREW_TAP_DEPLOY_KEY",
       "app_release_pull_request_allowed": false,
       "app_release_workflow_write_mode": "protected_environment_post_publication_follower_exact_cas",
       "stable_release_workflow_write_mode": "post_publication_non_blocking_follower",

@@ -215,7 +215,7 @@ jobs:
         with:
           source_run_id: ${{ needs.route.outputs.source_run_id }}
           github_token: ${{ github.token }}
-          homebrew_tap_token: ${{ secrets.OPL_HOMEBREW_TAP_TOKEN }}
+          homebrew_tap_deploy_key: ${{ secrets.OPL_HOMEBREW_TAP_DEPLOY_KEY }}
 
   resolve-homebrew-full:
     if: ${{ needs.route.outputs.homebrew_full == 'true' }}
