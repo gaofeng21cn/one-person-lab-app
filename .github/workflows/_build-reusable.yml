@@ -1274,6 +1274,7 @@ jobs:
           ulimit -S -n 65536
           test -f "$RUNNER_TEMP/opl-macos-signing-fs.cjs"
           export NODE_OPTIONS="${NODE_OPTIONS:-} --require=\"$RUNNER_TEMP/opl-macos-signing-fs.cjs\""
+          rm -f "out/${expected_zip}" "out/${expected_zip_blockmap}"
           bunx electron-builder \
             --config ${{ needs.resolve-active-shell-ref.outputs.builder_config }} \
             --mac dmg zip \
@@ -1366,6 +1367,7 @@ jobs:
               metadata_backup="$(mktemp -d "$RUNNER_TEMP/opl-mac-updater-metadata.XXXXXX")"
               cp "$out_dir"/latest*.yml "$metadata_backup"/
               app_abs_path="$(cd "$(dirname "$app_path")" && pwd)/$(basename "$app_path")"
+              rm -f "$zip_path" "${zip_path}.blockmap"
               (
                 cd "${{ needs.resolve-active-shell-ref.outputs.shell_root }}"
                 ulimit -S -n 65536
