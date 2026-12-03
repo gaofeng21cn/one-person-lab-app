@@ -149,6 +149,20 @@
       ],
       "output": "at_most_512KiB_bytes_with_ETag_size_offset_eof",
       "version_policy": "If-Match_required_after_first_range; changed_version_returns_412"
+    },
+    "POST /push/register": {
+      "auth": "device_bearer",
+      "input": [
+        "apnsToken",
+        "publicKey",
+        "sandbox",
+        "bundleId"
+      ],
+      "output": "registered_boolean"
+    },
+    "DELETE /push/register": {
+      "auth": "device_bearer",
+      "output": "registered_boolean"
     }
   },
   "methods": {
@@ -220,6 +234,29 @@
     "event_stream_bytes": 67108864
   },
   "stream_projection": "no_snapshot_cursor; coalesce_text_deltas_into_active_tail_or_canonical_thread_reread_instead_of_appending_to_recovery_snapshots",
+  "streaming_resumption": {
+    "monotonic_seq": true,
+    "ring_buffer_events": 2000,
+    "resume_query_or_header": [
+      "afterSeq",
+      "Last-Event-ID"
+    ],
+    "evicted_cursor_signal": "host/ready.streamReset_triggers_canonical_reread",
+    "partial_draft_query": "?partial=1_coalesces_100ms_agent_draft_frames"
+  },
+  "optional_capabilities": [
+    "streamingDrafts",
+    "resumableEvents",
+    "e2eePush"
+  ],
+  "host_approval_policy": {
+    "default_approval_mode": "auto",
+    "supported_modes": [
+      "auto",
+      "manual"
+    ],
+    "resumed_threads_preserve_existing_policy": true
+  },
   "event_policy": "reconnect_then_reread_canonical_snapshots; never_replay_mutations",
   "mutation_policy": "requestId_deduplication_and_conflict_rejection; unknown_outcome_requires_canonical_readback",
   "security": [
@@ -236,7 +273,8 @@
     "management_routes_not_exposed_over_loopback",
     "relay_tokens_and_identity_scoped_per_origin_account_and_host",
     "gateway_sign_in_only_admits_account_discovery_and_device_enrollment",
-    "account_claim_checks_actual_noise_peer_against_exact_active_host_client_grant"
+    "account_claim_checks_actual_noise_peer_against_exact_active_host_client_grant",
+    "remote_claim_and_bootstrap_bind_host_id_to_pinned_host_device_id"
   ],
   "error": {
     "error": {

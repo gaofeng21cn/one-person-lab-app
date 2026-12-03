@@ -72,7 +72,16 @@ Primary baseline: [`opl-link.md`](opl-link.md)
 | **Codex / OPL App** | `codex` | `readwrite` | 优先通过 `codex app-server proxy` 接入本机共享的 `codex app-server daemon`（与 OPL App 共用而不互相抢锁），回退兼容独立 `codex app-server` | **全功能**：列表、历史、新建、续聊、run 中 `steer`、停止、命令/文件审批、结构化提问、模型选择、工作区浏览下载、重命名、归档 |
 | **Antigravity CLI** | `antigravity-cli` | `readwrite` | 读取 `~/.gemini/antigravity-cli/brain/` 会话存储，执行期通过官方 `agy acp --stdio`（ACP JSON-RPC）建会/续聊/取消并流式回传思考与工具事件 | **完整对话操控**：列表、历史、新建、续聊、停止、思考与工具流、工作区浏览下载 |
 | **Antigravity 桌面端 2.0** | `antigravity-desktop` | `readonly` | **只读**监听 `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl` 与工件目录；不探测内部 LS 或绕过 CSRF 鉴权 | **实时只读监控 + 接力**：查看全部历史、实时进展、思考与过程摘要、文件预览下载；界面诚实显示只读状态，并在同机 `antigravity-cli` 在线时提供**“用 Antigravity CLI 接力”** |
-| **OPL DSH** | `dsh` | `readwrite` | 桥接本机运行中的 DSH Web/HTTP Host（`OPL_DSH_HOST_URL` 或本机 profile 状态）；离线时仅上报 `online: false` 不阻塞其他 Harness | **完整对话操控**：浏览 DSH 会话（含其内部 DeepSeek/Claude/Grok/OpenCode 等组合）、续聊、停止、查看文件 |
+| **OPL DSH** | `dsh` | `readwrite` / `readonly` | 直接读取本机 `~/.dsh`（或 `DSH_HOME`）会话文件（`session.v4.jsonl.zstd` / `session.v3.jsonl.zstd` / `session.jsonl`）并探测写锁，通过无头 `dsh` CLI（`OPL_DSH_BIN` / `dsh`）续聊写轮；缺少 CLI 时自动降级为只读 | **对话操控**：浏览 DSH 专属会话（按最后接管 harness 归属判定，避免与其他适配器重复）、续聊、停止、归档投影（`dsh-archive.json`）、查看工作区文件 |
+| **Claude Code** | `claude` | `readwrite` / `readonly` | 扫描 `~/.claude/projects` 原生会话，通过 `claude -p --output-format stream-json --input-format stream-json` 执行与流式解析；缺少 CLI 时仅只读展示本地会话 | **完整对话操控**：列表、历史、新建、续聊（`--resume`）、模型切换、实时部分消息流、工作区浏览与本地归档 |
+| **通用 ACP Harness** | `opencode` / `cursor` / `copilot` / `kimi` / `qwen` / `gemini` | `readwrite` | 通过通用 `AcpAdapter` 以 `acp --stdio` 接入官方 ACP CLI，并在共享 `control.sock` 配置（`enabledHarnesses`）中按需启用 | **标准 ACP 操控**：列表、历史、新建、续聊、取消、思考/工具事件流与工作区只读访问 |
+
+### 2.1 运行策略、稳定性与流式增强
+
+- **权限默认全权放行、非强制手动审批**：远程新会话默认采用 `approvalMode: "auto"`（Codex `danger-full-access` + `approvalPolicy: "never"`、Claude `--dangerously-skip-permissions`、ACP 自动选中 `allow_once`），避免远程用户持续盯屏点同意；同时保留 `manual` 手动模式及 CLI / `control.sock` 运行时切换能力，且续聊既有线程默认延续其既有策略，手机端仍保留命令/diff 审批、超 64 KiB diff 降级提示与结构化问答 UI。
+- **macOS 守护可靠性与诊断**：独立 Host 启动时自动识别 macOS 系统代理环境变量并透传至 Claude/ACP 子进程，运行 turn 期间通过 `caffeinate` 阻止系统空闲休眠，并提供 `opl-link-host doctor` 体检命令核验环境与 Binary。
+- **事件断线续传与半成品渲染**：SSE 帧携带单调递增 `seq`（保留 2,000 条环形缓冲），支持 `?afterSeq=` / `Last-Event-ID` 断线续传并在游标超出缓冲窗口时下发 `host/ready.streamReset` 触发客户端 canonical 全量回读；`?partial=1` 启用 100 ms 节流 `agent/draft` 草稿推送，配合 Web 端 `remend` 未闭合 Markdown 补全、未闭合竖线表格暂缓与 400 ms 静默发送态平滑体验。
+- **远端主机身份绑定与可选 E2EE 推送**：远端 `/claim`、`/account/claim` 与 `/bootstrap` 强绑定 `host.id == hostDeviceId`；支持客户端通过 `/push/register` 注册 APNs token 与 X25519 公钥，Host 离线期间按 RFC 9180 HPKE 加密封装摘要交由 Relay 转发，未配置 APNs 凭据时由 Relay 以 `503 PUSH_UNCONFIGURED` fail-closed 拒收，不回退明文。
 
 ### 3. 手机端多 Harness 交互原则
 1. **统一聚合入口**：默认在「全部电脑」聚合展示在线主机与 Harness 对话；多于一个 Harness 可用时，侧栏提供轻量筛选胶囊（`全部` · `Codex` · `Antigravity` · `DSH`）。
