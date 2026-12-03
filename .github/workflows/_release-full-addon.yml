@@ -1279,35 +1279,52 @@ jobs:
             --arg qualification_input_digest "$qualification_input_digest" \
             --arg smoke_harness_ref "$SMOKE_HARNESS_REF" '
               .schema == "opl_app_qualification_attempt_receipt.v1"
-              and .status == "failed"
               and (
-                .retry.disposition == "same_artifact_retry_allowed"
-                or ($smoke_harness_ref != "" and .retry.disposition == "new_cohort_required")
-                or (
-                  $smoke_harness_ref != ""
+                (
+                  .status == "passed"
+                  and .failure_taxonomy == "none"
+                  and .failure == {type:null,boundary:null,classification:null}
                   and .retry.disposition == "reconcile_only"
-                  and .failure_taxonomy == "unknown"
-                  and .failure == {type:"none",boundary:"passed",classification:"passed"}
                   and .outcomes.validate_inputs == "success"
-                  and .outcomes.clean_vm == "failure"
+                  and .outcomes.clean_vm == "success"
                   and .errors == []
                   and (.evidence.strict_qualification_receipt_path | type == "string" and endswith("/artifact-qualification-receipt.json"))
                   and (.evidence.strict_qualification_receipt_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
                   and (.evidence.smoke_summary_path | type == "string" and endswith("/tart-smoke-summary.json"))
                   and (.evidence.smoke_summary_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
-                  and (.evidence.critical_diagnostics_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
                 )
                 or (
-                  .retry.disposition == "reconcile_only"
-                  and .failure_taxonomy == "infrastructure"
-                  and .failure.type == "artifact_download_failed"
-                  and .failure.boundary == "workflow_artifact_download"
-                  and .failure.classification == "artifact_download_failed"
-                  and .outcomes.validate_inputs == "success"
-                  and .outcomes.clean_vm == "failure"
-                  and .evidence.strict_qualification_receipt_path == null
-                  and .evidence.smoke_summary_path == null
-                  and (.evidence.critical_diagnostics_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
+                  .status == "failed"
+                  and (
+                    .retry.disposition == "same_artifact_retry_allowed"
+                    or ($smoke_harness_ref != "" and .retry.disposition == "new_cohort_required")
+                    or (
+                      $smoke_harness_ref != ""
+                      and .retry.disposition == "reconcile_only"
+                      and .failure_taxonomy == "unknown"
+                      and .failure == {type:"none",boundary:"passed",classification:"passed"}
+                      and .outcomes.validate_inputs == "success"
+                      and .outcomes.clean_vm == "failure"
+                      and .errors == []
+                      and (.evidence.strict_qualification_receipt_path | type == "string" and endswith("/artifact-qualification-receipt.json"))
+                      and (.evidence.strict_qualification_receipt_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
+                      and (.evidence.smoke_summary_path | type == "string" and endswith("/tart-smoke-summary.json"))
+                      and (.evidence.smoke_summary_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
+                      and (.evidence.critical_diagnostics_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
+                    )
+                    or (
+                      .retry.disposition == "reconcile_only"
+                      and .failure_taxonomy == "infrastructure"
+                      and .failure.type == "artifact_download_failed"
+                      and .failure.boundary == "workflow_artifact_download"
+                      and .failure.classification == "artifact_download_failed"
+                      and .outcomes.validate_inputs == "success"
+                      and .outcomes.clean_vm == "failure"
+                      and .evidence.strict_qualification_receipt_path == null
+                      and .evidence.smoke_summary_path == null
+                      and (.evidence.critical_diagnostics_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
+                    )
+                  )
                 )
               )
               and .identity.stable_session_id == $bundle
@@ -1790,7 +1807,7 @@ jobs:
               full_build_receipts=()
               while IFS= read -r receipt; do
                 full_build_receipts+=("$receipt")
-              done < <(find imported-checkpoint -type f -name full-build-receipt.json -print | LC_ALL=C sort)
+              done < <(find -L imported-checkpoint -type f -name full-build-receipt.json -print | LC_ALL=C sort)
               if [ "${#full_build_receipts[@]}" -ne 1 ]; then
                 echo "::error::Imported checkpoint must contain exactly one Full build receipt; found ${#full_build_receipts[@]}."
                 exit 1
@@ -1804,7 +1821,7 @@ jobs:
           standard_build_receipts=()
           while IFS= read -r receipt; do
             standard_build_receipts+=("$receipt")
-          done < <(find imported-checkpoint -type f -name standard-build-receipt.json -print | LC_ALL=C sort)
+          done < <(find -L imported-checkpoint -type f -name standard-build-receipt.json -print | LC_ALL=C sort)
           if [ "${#standard_build_receipts[@]}" -ne 1 ]; then
             echo "::error::Imported checkpoint must contain exactly one Standard build receipt; found ${#standard_build_receipts[@]}."
             exit 1
@@ -1815,13 +1832,15 @@ jobs:
           standard_vm_receipts=()
           standard_vm_digests=()
           while IFS= read -r receipt; do standard_vm_receipts+=("$receipt"); done < <(
-            find imported-checkpoint -type f -name standard-clean-vm-qualification-receipt.json -print | LC_ALL=C sort
+            find -L imported-checkpoint -type f -name standard-clean-vm-qualification-receipt.json -print | LC_ALL=C sort
           )
           while IFS= read -r digest; do standard_vm_digests+=("$digest"); done < <(
-            find imported-checkpoint -type f -name standard-clean-vm-qualification-receipt.sha256 -print | LC_ALL=C sort
+            find -L imported-checkpoint -type f -name standard-clean-vm-qualification-receipt.sha256 -print | LC_ALL=C sort
           )
           test "${#standard_vm_receipts[@]}" -eq 1
           test "${#standard_vm_digests[@]}" -eq 1
+          test -f "${standard_vm_receipts[0]}" && test ! -L "${standard_vm_receipts[0]}"
+          test -f "${standard_vm_digests[0]}" && test ! -L "${standard_vm_digests[0]}"
           cp "${standard_vm_receipts[0]}" standard-clean-vm-qualification-receipt.json
           cp "${standard_vm_digests[0]}" standard-clean-vm-qualification-receipt.sha256
           if [ "$QUALIFICATION_COMPLETE" = true ]; then

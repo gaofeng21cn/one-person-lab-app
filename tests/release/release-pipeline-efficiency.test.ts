@@ -363,3 +363,138 @@ test('checkpoint-full downloads Standard checkpoint and Full package in parallel
   assert.match(trustStep.run, /codesign --verify --deep --strict/);
   assert.match(trustStep.run, /xcrun stapler validate "\$dmg_path"/);
 });
+
+test('checkpoint-full traverses symlinked local-checkpoint-dir while rejecting symlinked receipt files', () => {
+  const fullAddon = read('.github/workflows/_release-full-addon.yml').jobs;
+  const bindStep = fullAddon['checkpoint-full'].steps.find(
+    (step: any) => step.name === 'Bind Full bytes and export additive checkpoint',
+  );
+  const runScript = String(bindStep.run);
+  for (const name of [
+    'full-build-receipt.json',
+    'standard-build-receipt.json',
+    'standard-clean-vm-qualification-receipt.json',
+    'standard-clean-vm-qualification-receipt.sha256',
+  ]) {
+    assert.match(runScript, new RegExp(`find -L imported-checkpoint -type f -name ${name.replace('.', '\\.')}`));
+  }
+  const snippetStart = runScript.indexOf('standard_build_receipts=()');
+  const snippetEnd = runScript.indexOf('if [ "$QUALIFICATION_COMPLETE" = true ]; then');
+  assert.ok(snippetStart > 0 && snippetEnd > snippetStart);
+  const receiptCopySnippet = runScript.slice(snippetStart, snippetEnd);
+
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-checkpoint-full-symlink-test-'));
+  try {
+    const localCheckpoint = path.join(tempDir, 'local-standard-checkpoint');
+    const importedCheckpoint = path.join(tempDir, 'imported-checkpoint');
+    fs.mkdirSync(path.join(localCheckpoint, 'nested'), { recursive: true });
+    fs.mkdirSync(importedCheckpoint, { recursive: true });
+    fs.symlinkSync(localCheckpoint, path.join(importedCheckpoint, 'local'));
+    fs.writeFileSync(path.join(localCheckpoint, 'standard-build-receipt.json'), '{"ok":true}\n');
+    fs.writeFileSync(path.join(localCheckpoint, 'nested', 'standard-clean-vm-qualification-receipt.json'), '{"vm":true}\n');
+    fs.writeFileSync(path.join(localCheckpoint, 'nested', 'standard-clean-vm-qualification-receipt.sha256'), 'sha256:abcd\n');
+
+    const ok = spawnSync('/bin/bash', ['-euo', 'pipefail', '-c', receiptCopySnippet], {
+      cwd: tempDir,
+      encoding: 'utf8',
+    });
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(fs.readFileSync(path.join(tempDir, 'standard-build-receipt.json'), 'utf8'), '{"ok":true}\n');
+    assert.equal(fs.readFileSync(path.join(tempDir, 'standard-clean-vm-qualification-receipt.json'), 'utf8'), '{"vm":true}\n');
+    assert.equal(fs.readFileSync(path.join(tempDir, 'standard-clean-vm-qualification-receipt.sha256'), 'utf8'), 'sha256:abcd\n');
+
+    // A symlinked receipt file itself must still be rejected by test ! -L.
+    const symlinkTarget = path.join(tempDir, 'external-vm-receipt.json');
+    fs.writeFileSync(symlinkTarget, '{"tampered":true}\n');
+    fs.rmSync(path.join(localCheckpoint, 'nested', 'standard-clean-vm-qualification-receipt.json'));
+    fs.symlinkSync(symlinkTarget, path.join(localCheckpoint, 'nested', 'standard-clean-vm-qualification-receipt.json'));
+    const rejected = spawnSync('/bin/bash', ['-euo', 'pipefail', '-c', receiptCopySnippet], {
+      cwd: tempDir,
+      encoding: 'utf8',
+    });
+    assert.notEqual(rejected.status, 0);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('materialize-full-build accepts passed-qualification prior Full runs and rejects tampered receipts', () => {
+  const fullAddon = read('.github/workflows/_release-full-addon.yml').jobs;
+  const verifyStep = fullAddon['materialize-full-build'].steps.find(
+    (step: any) => step.name === 'Verify reusable Full bytes and failed-run identity',
+  );
+  const jqMatch = String(verifyStep.run).match(
+    /--arg smoke_harness_ref "\$SMOKE_HARNESS_REF" '([\s\S]*?)' "\$qualification" >\/dev\/null/,
+  );
+  assert.ok(jqMatch, 'expected qualification jq expression in materialize-full-build');
+  const jqExpression = jqMatch[1];
+
+  const baseReceipt = {
+    schema: 'opl_app_qualification_attempt_receipt.v1',
+    status: 'passed',
+    failure_taxonomy: 'none',
+    failure: { type: null, boundary: null, classification: null },
+    retry: { disposition: 'reconcile_only', reason: 'passed attempt needs only receipt/session reconciliation' },
+    identity: {
+      stable_session_id: 'bundle-1',
+      release_cohort_ref: 'bundle-1',
+      artifact_kind: 'full',
+      package_profile: 'full',
+      qualification_run_id: '47063687909',
+      qualification_run_attempt: '1',
+      source_artifact_run_id: '47063687909',
+      source_artifact_name: 'opl-full-first-install-dmg-26.12.3-mac-arm64',
+    },
+    artifact: { sha256: 'a'.repeat(64), manifest_sha256: 'b'.repeat(64) },
+    expectations: { semantic_digest: 'c'.repeat(64), probe_digest: 'd'.repeat(64) },
+    qualification_inputs: { manifest_sha256: 'e'.repeat(64) },
+    evidence: {
+      strict_qualification_receipt_path: 'recovered-vm-evidence/artifact-qualification-receipt.json',
+      strict_qualification_receipt_sha256: '1'.repeat(64),
+      smoke_summary_path: 'recovered-vm-evidence/tart-smoke-summary.json',
+      smoke_summary_sha256: '2'.repeat(64),
+      scope_proof: {
+        classification: 'same_as_artifact_cohort',
+        app_base_sha: 'a'.repeat(40),
+        app_head_sha: 'a'.repeat(40),
+        shell_base_sha: 'b'.repeat(40),
+        shell_head_sha: 'b'.repeat(40),
+        artifact_semantic_digest: 'c'.repeat(64),
+        verification_semantic_digest: 'c'.repeat(64),
+        artifact_probe_digest: 'd'.repeat(64),
+        verification_probe_digest: 'd'.repeat(64),
+        forbidden_app_paths: [],
+        forbidden_shell_paths: [],
+      },
+    },
+    outcomes: { validate_inputs: 'success', clean_vm: 'success' },
+    errors: [],
+  };
+
+  const evaluate = (receipt: unknown) => spawnSync(
+    'jq',
+    [
+      '-e',
+      '--arg', 'bundle', 'bundle-1',
+      '--arg', 'app', 'a'.repeat(40),
+      '--arg', 'shell', 'b'.repeat(40),
+      '--arg', 'run_id', '47063687909',
+      '--arg', 'producer_run_id', '47063687909',
+      '--arg', 'artifact', 'opl-full-first-install-dmg-26.12.3-mac-arm64',
+      '--arg', 'dmg_sha', 'a'.repeat(64),
+      '--arg', 'cohort_sha', 'b'.repeat(64),
+      '--arg', 'semantic_digest', 'c'.repeat(64),
+      '--arg', 'probe_digest', 'd'.repeat(64),
+      '--arg', 'qualification_input_digest', 'e'.repeat(64),
+      '--arg', 'smoke_harness_ref', '',
+      jqExpression,
+    ],
+    { input: JSON.stringify(receipt), encoding: 'utf8' },
+  );
+
+  const valid = evaluate(baseReceipt);
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.notEqual(evaluate({ ...baseReceipt, outcomes: { validate_inputs: 'success', clean_vm: 'failure' } }).status, 0);
+  assert.notEqual(evaluate({ ...baseReceipt, errors: ['unexpected error'] }).status, 0);
+  assert.notEqual(evaluate({ ...baseReceipt, artifact: { ...baseReceipt.artifact, sha256: 'f'.repeat(64) } }).status, 0);
+});
