@@ -2,7 +2,7 @@
 
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
-import { buildArtifactCohortV2 } from './build-artifact-cohort.ts';
+import { buildArtifactCohortV2Async } from './build-artifact-cohort.ts';
 
 const { values } = parseArgs({
   options: {
@@ -27,7 +27,7 @@ for (const key of ['output', 'artifact', 'artifact-name', 'packaged-tree', 'app-
 }
 if (values.kind !== 'standard' && values.kind !== 'full') throw new Error('--kind must be standard or full');
 
-const manifest = buildArtifactCohortV2({
+const manifest = await buildArtifactCohortV2Async({
   appSha: values['app-sha']!, shellSha: values['shell-sha']!, frameworkSha: values['framework-sha'],
   version: values.version!, kind: values.kind, artifactPath: values.artifact!, artifactName: values['artifact-name']!,
   packagedTreePath: values['packaged-tree']!, appProductProfilePath: values['app-profile']!,

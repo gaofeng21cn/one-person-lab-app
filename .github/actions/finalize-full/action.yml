@@ -349,6 +349,21 @@ runs:
           rm -rf "$mount_point" "$extracted_runtime_dir"
         }
         trap cleanup_mount EXIT
+        receipt="$output_dir/full-apple-notarization-receipt.json"
+        jq -e --arg team_id "$EXPECTED_TEAM_ID" '
+          .schema == "opl_apple_notarized_dmg_receipt.v1"
+          and .status == "passed"
+          and .team_identifier == $team_id
+          and .timestamp_signing.authority_endpoint == "system_default"
+          and .notarization.status == "Accepted"
+          and .stapler_validate_status == "passed"
+          and .dmg_spctl_status == "passed"
+          and .app_spctl_status == "passed"
+        ' "$receipt" >/dev/null
+        test "$(wc -c < "$dmg_path" | tr -d ' ')" = "$(jq -er .final_stapled_dmg_size_bytes "$receipt")"
+        test "$(shasum -a 256 "$dmg_path" | awk '{print $1}')" = "$(jq -er .final_stapled_dmg_sha256 "$receipt")"
+        codesign --verify --strict --verbose=2 "$dmg_path"
+        xcrun stapler validate "$dmg_path"
         if [ '${{ steps.retained_full.outputs.restored }}' = 'true' ]; then
           hdiutil verify "$dmg_path"
         fi
@@ -361,25 +376,14 @@ runs:
         test "${#app_paths[@]}" -eq 1 || { echo "::error::ARM-finalized Full DMG must contain exactly one App bundle."; exit 1; }
         mounted_app_path="${app_paths[0]}"
         test "$(basename "$mounted_app_path")" = 'One Person Lab.app'
-        codesign --verify --deep --strict --verbose=2 "$mounted_app_path"
-        codesign --verify --strict --verbose=2 "$dmg_path"
-        xcrun stapler validate "$dmg_path"
-        spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg_path"
-        spctl --assess --type execute --verbose=4 "$mounted_app_path"
+        if [ '${{ steps.retained_full.outputs.restored }}' = 'true' ]; then
+          codesign --verify --deep --strict --verbose=2 "$mounted_app_path"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg_path"
+          spctl --assess --type execute --verbose=4 "$mounted_app_path"
+        fi
         mounted_runtime_root="$(node --experimental-strip-types "$GITHUB_WORKSPACE/release-executor/scripts/materialize-mounted-full-runtime.ts" \
           --resource-dir "$mounted_app_path/Contents/Resources/${{ steps.shell_profile.outputs.full_runtime_resource_dir }}" \
           --extract-dir "$extracted_runtime_dir")"
-        receipt="$output_dir/full-apple-notarization-receipt.json"
-        jq -e --arg team_id "$EXPECTED_TEAM_ID" '
-          .schema == "opl_apple_notarized_dmg_receipt.v1"
-          and .status == "passed"
-          and .team_identifier == $team_id
-          and .timestamp_signing.authority_endpoint == "system_default"
-          and .notarization.status == "Accepted"
-          and .stapler_validate_status == "passed"
-          and .dmg_spctl_status == "passed"
-          and .app_spctl_status == "passed"
-        ' "$receipt" >/dev/null
         jq -e '.status == "passed"' "$output_dir/full-runtime-currentness-probe.json" >/dev/null
         node --experimental-strip-types "$GITHUB_WORKSPACE/release-executor/scripts/verify-full-runtime-native-trust.ts" \
           --runtime-root "$mounted_runtime_root" \

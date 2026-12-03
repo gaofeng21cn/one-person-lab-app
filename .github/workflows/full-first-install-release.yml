@@ -1379,7 +1379,6 @@ jobs:
           }
           trap cleanup_mount EXIT
           test -f "$dmg_path" && test ! -L "$dmg_path"
-          hdiutil verify "$dmg_path"
           hdiutil attach "$dmg_path" -nobrowse -readonly -mountpoint "$mount_point" >/dev/null
           mounted=true
           app_paths=()
@@ -1388,7 +1387,6 @@ jobs:
           )
           test "${#app_paths[@]}" -eq 1 || { echo "::error::Full finalizer input must contain exactly one App bundle."; exit 1; }
           mounted_app_path="${app_paths[0]}"
-          codesign --verify --deep --strict --verbose=2 "$mounted_app_path"
           mounted_runtime_root="$(node --experimental-strip-types "$GITHUB_WORKSPACE/release-executor/scripts/materialize-mounted-full-runtime.ts" \
             --resource-dir "$mounted_app_path/Contents/Resources/${{ steps.shell_profile.outputs.full_runtime_resource_dir }}" \
             --extract-dir "$extracted_runtime_dir")"
