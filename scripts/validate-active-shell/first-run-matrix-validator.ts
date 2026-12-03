@@ -1,8 +1,6 @@
 import { assertDeepEqualJson, assertIncludesAll, readJson } from './assertions.ts';
 import { isDefaultReleaseAdapter } from './active-shell-contract.ts';
 import {
-  beginnerFirstRunTestIds,
-  progressiveFirstRunRecoveryTestIds,
 } from './app-contract-constants.ts';
 import { assertNonEmptyStringArray, assertSharedFirstRunProgressModelMatches } from './shared-contract-validators.ts';
 import { productProfilePath } from './validation-config.ts';
@@ -374,38 +372,6 @@ export function validateFirstRunMatrix(matrix, contract) {
   validateFullFirstInstallScenario(scenarioById.get('full_first_install_clean_machine'));
   validateHomeComposerProbe(scenarioById.get('full_first_install_clean_machine'), 'Full first-install clean-machine scenario');
   validateHomeComposerProbe(scenarioById.get('full_dmg_clean_vm_smoke'), 'Full DMG clean-VM scenario');
-  const beginnerScenario = scenarioById.get('beginner_simplified_first_run_clean_machine');
-  if (!beginnerScenario) {
-    throw new Error('First-run matrix is missing beginner_simplified_first_run_clean_machine');
-  }
-  if (beginnerScenario.audience !== 'beginner_non_technical_users') {
-    throw new Error('Beginner first-run scenario must target beginner_non_technical_users');
-  }
-  if (beginnerScenario.view_model !== 'simplified_first_run') {
-    throw new Error('Beginner first-run scenario must use simplified_first_run');
-  }
-  assertIncludesAll(
-    beginnerScenario.required_shell_testids,
-    beginnerFirstRunTestIds,
-    'Beginner first-run scenario shell test ids',
-  );
-  const progressModel = matrix.shared_progress_model;
-  if (
-    beginnerScenario.source_command !== progressModel.source_command ||
-    beginnerScenario.event_stream_source_command !== progressModel.event_stream_source_command ||
-    beginnerScenario.event_stream_policy !== progressModel.event_stream_policy
-  ) {
-    throw new Error("Beginner first-run must use shared initialize progress and keep the event stream explicit");
-  }
-  const progressiveRecovery = scenarioById.get('ordinary_shell_progressive_first_run_recovery');
-  if (!progressiveRecovery) {
-    throw new Error('First-run matrix is missing ordinary_shell_progressive_first_run_recovery');
-  }
-  assertIncludesAll(
-    progressiveRecovery.required_shell_testids,
-    progressiveFirstRunRecoveryTestIds,
-    'Progressive first-run recovery shell test ids',
-  );
   validateStandardBootstrapScenario(scenarioById.get('standard_app_managed_bootstrap'));
   validateCommandLineToolsScenario(scenarioById.get('macos_clt_system_installer'));
   validateFlowCapabilityStrategyScenario(

@@ -8,18 +8,13 @@ import { validateContractShape } from './validate-active-shell/active-shell-cont
 import { runCommand } from './validate-active-shell/command-runner.ts';
 import { validateDistributionInstallSsot } from './validate-active-shell/distribution-install-ssot-validator.ts';
 import { validateStudioImplementation } from './validate-active-shell/studio-implementation-validator.ts';
-import { validateAppGuiProductContract } from './validate-active-shell/gui-product-contract-validator.ts';
-import { validateFirstRunMatrix } from './validate-active-shell/first-run-matrix-validator.ts';
 import { validateFirstRunCompiledExpectations } from './validate-active-shell/first-run-expectation-contract-validator.ts';
 import { validateInstallExposurePolicy } from './validate-active-shell/install-exposure-policy-validator.ts';
-import { validatePageStateMatrix } from './validate-active-shell/page-state-matrix-validator.ts';
 import { validateScheduledTasksAdapter } from './validate-active-shell/scheduled-tasks-policy-validator.ts';
 import { validateProductProfile } from './validate-active-shell/product-profile-validator.ts';
-import { validateRemoteCompanionContract } from './validate-active-shell/remote-companion-validator.ts';
 import { validateReleaseChannelContract } from './validate-active-shell/release-contract-validator.ts';
 import { activeShellReleaseValidationProfile } from './validate-release-boundary/validation-profile.ts';
 import { validateReleaseEvidenceBundle } from './validate-active-shell/release-evidence-bundle-validator.ts';
-import { validateSettingsControlPlane } from './validate-active-shell/settings-control-plane-validator.ts';
 import {
   validateLiveOplConformance,
   validateRuntimeBridgeContract,
@@ -34,8 +29,6 @@ import {
   productProfilePath,
   releaseChannelPath,
   runtimeBridgePath,
-  remoteCompanionPath,
-  settingsControlPlanePath,
 } from './validate-active-shell/validation-config.ts';
 
 assertAppRootBoundary({ phase: 'active shell validation' });
@@ -54,23 +47,16 @@ ensureActiveShellCheckout({
 const guiProductContract = readJson(guiProductContractPath);
 const runtimeBridge = readJson(runtimeBridgePath);
 const pageStateMatrix = readJson(pageStateMatrixPath);
-const settingsControlPlane = readJson(settingsControlPlanePath);
 const firstRunMatrix = readJson(firstRunMatrixPath);
 const releaseChannel = readJson(releaseChannelPath);
 const installExposurePolicy = readJson(installExposurePolicyPath);
 const productProfile = readJson(productProfilePath);
-const remoteCompanion = readJson(remoteCompanionPath);
 
 validateContractShape(contract);
 validateScheduledTasksAdapter(contract, guiProductContract.scheduled_tasks_policy);
 validateRuntimeBridgeContract(runtimeBridge, contract);
-validateRemoteCompanionContract(remoteCompanion);
 validateInstallExposurePolicy(installExposurePolicy);
 validateDistributionInstallSsot(releaseChannel, installExposurePolicy);
-validateAppGuiProductContract(guiProductContract, releaseChannel, installExposurePolicy);
-validatePageStateMatrix(pageStateMatrix, contract, guiProductContract);
-validateSettingsControlPlane(settingsControlPlane, guiProductContract, pageStateMatrix, productProfile, contract);
-validateFirstRunMatrix(firstRunMatrix, contract);
 validateFirstRunCompiledExpectations({
   compiledPath: firstRunCompiledExpectationsPath,
   gui: guiProductContract,

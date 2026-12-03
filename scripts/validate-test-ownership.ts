@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Every test file under tests/ has to be reachable from an npm test script,
-// otherwise it silently stops gating anything. Three candidate suites had drifted
-// out of every script this way; this check keeps that from recurring.
+// so each suite runs through a maintained entry point.
 
 import fs from 'node:fs';
 import path from 'node:path';

@@ -4,10 +4,7 @@ Owner: `one-person-lab-app`
 Purpose: GUI 文档导航与职责分层。
 State: `active`
 
-App 拥有一个产品定义，Studio 实现当前 Desktop、WebUI 和 Docker；AionUI 与
-`opl-aion-shell` 已退役，历史源码与发布证据通过 Git 历史追溯。当前发布 Shell、候选策略与采用条件统一由 [`app-shell-adapter.json`](../../../contracts/app-shell-adapter.json)
-决定（历史拆分的 `app-shell-candidates.json` 与 `shell-adapters/opl-studio.json` 已合并至本文件）。实现、候选构建或
-截图通过不会自动改变发布身份。完整组件关系见 [Architecture](../../architecture.md)。
+[OPL Studio](https://github.com/gaofeng21cn/opl-studio) 负责 Desktop 和 WebUI 交互与运行冒烟。本仓负责构建、更新、发布及其共享集成，发布 Shell 由 [App adapter](../../../contracts/app-shell-adapter.json) 选择。组件关系见 [Architecture](../../architecture.md)。
 
 ## 产品定义与实现分层
 
@@ -21,7 +18,7 @@ App 拥有一个产品定义，Studio 实现当前 Desktop、WebUI 和 Docker；
 | 各元素放在哪里？ | [Element audit](element-audit.md) | 元素职责与交互检查。 |
 | Shell 如何承接合同？ | [Implementation guide](shell-implementation-guide.md) | 实现与适配方法。 |
 | 当前各 Shell 实现到哪里？ | [Conformance matrix](shell-conformance-matrix.md) | 唯一跨 Shell Contract/Source/Pixel/Install/Release 状态表。 |
-| 本地启动与发布采用有什么区别？ | [Shell candidates](gui-shell-candidates.md) | 启动选择、候选隔离与 adoption。 |
+| 如何本地运行 Studio？ | [Studio 启动入口](gui-shell-candidates.md) | Desktop、WebUI 与安装包构建入口。 |
 
 ## 专题入口
 
@@ -46,9 +43,7 @@ App 拥有一个产品定义，Studio 实现当前 Desktop、WebUI 和 Docker；
 
 ## 变更与证据
 
-用户当前决定定义目标；contracts、generated profile、page-state matrix 与源码说明当前行为。
-先更新所变主题的唯一 owner，再同步真实 consumer 与相关检查。若目标尚未实现，在 conformance
-中明确偏差，不在入口、status 和多个计划中复制同一长清单。
+交互改动先在 Studio 实现和运行验证。涉及共享 ABI、安装或更新时，再同步本仓实际消费的配置与测试。
 
 Runtime 的当前机器分类是 `core_dynamic_agent_runtime`，不再是可选 X0-01 route。
 Typed domain views 是局部可选增强；缺失 view 不阻断核心列表。框架、领域和执行状态的归属见

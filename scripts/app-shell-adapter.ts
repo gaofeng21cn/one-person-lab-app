@@ -9,7 +9,6 @@ import {
   assertAdapterGuiAuthority,
   assertActiveShellSpecificPolicy,
   assertShellContractPathsAndCapabilities,
-  assertShellReplacementPolicy,
   validateChannelThreadBindingBoundary,
   validateCodexExecutableContract,
 } from './app-shell-adapter/runtime-validator.ts';
@@ -49,7 +48,6 @@ export {
   REQUIRED_BASE_SHELL_OWNED_SURFACES,
   REQUIRED_GUI_AUTHORITY_PRODUCT_CONTRACTS,
   STATE_SURFACE_CONTRACT_EXPECTATIONS,
-  assertShellReplacementAdoptionGates,
 } from './app-shell-adapter/types.ts';
 export {
   resolveClientRendererAdmission,
@@ -73,7 +71,6 @@ export function readAppShellAdapterContract(filePath = resolveAdapterContractPat
   }
   assertAdapterGuiAuthority(contract);
   assertActiveShellSpecificPolicy(contract);
-  assertShellReplacementPolicy(contract);
   assertShellContractPathsAndCapabilities(contract);
   validateGuiProductContractPolicyFields(contract);
   assertStateSurfaceContract(contract);

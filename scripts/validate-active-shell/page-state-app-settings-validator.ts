@@ -3,7 +3,6 @@ import {
   appOwnedSettingsResourcesBrowserEntry,
   appOwnedSettingsManagedDependencySummary,
   appOwnedSettingsResourceActionBehavior,
-  appOwnedSettingsTechnicalDetailsDefault,
 } from './app-contract-constants.ts';
 import {
   validateEnvironmentModuleMaintenanceEntry,
@@ -194,7 +193,6 @@ export function validateAppSettingsPages(matrix, guiContract) {
     'GUI compatibility redirect map',
   );
   validateSettingsThemePage(matrix);
-  validateSettingsPageExperience(matrix);
 }
 function pageById(matrix, id) {
   const page = (matrix.pages ?? []).find((entry) => entry.id === id);
@@ -657,26 +655,5 @@ function validateSettingsThemePage(matrix) {
     if (!settingsThemePage.must_not_show?.includes(signal)) {
       throw new Error(`Settings Preferences page must not show ${signal}`);
     }
-  }
-}
-
-function validateSettingsPageExperience(matrix) {
-  const experience = settingsControlPlane.experience_contract;
-  for (const [productPageId, contract] of Object.entries(experience.page_contracts ?? {})) {
-    const page = pageById(matrix, contract.matrix_page_id);
-    const expectedTechnicalDetailsDefault = appOwnedSettingsTechnicalDetailsDefault[productPageId];
-    if (
-      page.product_page_id !== productPageId ||
-      page.experience_contract_ref !==
-        `contracts/app-settings-control-plane.json#experience_contract.page_contracts.${productPageId}` ||
-      page.primary_action_id !== contract.primary_action.id ||
-      page.technical_details_default !== expectedTechnicalDetailsDefault ||
-      page.exception_emphasis !== 'attention_only'
-    ) {
-      throw new Error(`${contract.matrix_page_id} must mirror the ${productPageId} experience contract`);
-    }
-    assertDeepEqualJson(page.required_dom, contract.required_dom, `${productPageId} required DOM`);
-    assertDeepEqualJson(page.required_anchors, contract.required_anchors, `${productPageId} required anchors`);
-    assertDeepEqualJson(page.search_entry_ids, contract.search_entry_ids, `${productPageId} search entries`);
   }
 }

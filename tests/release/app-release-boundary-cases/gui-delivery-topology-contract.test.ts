@@ -9,7 +9,6 @@ function readJson(relativePath: string) {
 test('App approves one DSH-derived renderer and Node host core across desktop, headless, and Docker', () => {
   const profile = readJson('contracts/app-product-profile.json');
   const release = readJson('contracts/app-release-channel.json');
-  const candidates = readJson('contracts/app-shell-adapter.json');
   const gui = readJson('contracts/app-gui-product-contract.json');
 
   assert.deepEqual(profile.product.target_desktop_platforms, ['macos', 'windows', 'linux']);
@@ -136,50 +135,6 @@ test('App approves one DSH-derived renderer and Node host core across desktop, h
     client_fixed_brand_registry_allowed: false,
     display_and_allowlist_owner: 'one-person-lab-app',
   });
-  assert.equal(candidates.active_shell_unchanged, 'opl-studio');
-  const studio = candidates.candidates.find((entry) => entry.id === 'opl-studio');
-  assert.ok(studio);
-  assert.ok(candidates.carrier_evidence_contract);
-  assert.deepEqual(candidates.carrier_evidence_contract.required_entries, [
-    'electron_desktop',
-    'standalone_headless_webui',
-    'docker_webui',
-  ]);
-  assert.equal(candidates.carrier_evidence_contract.candidate_only, true);
-  assert.equal(candidates.carrier_evidence_contract.release_authority, false);
-  assert.equal(candidates.carrier_evidence_contract.current_aionui_release_evidence_may_close_successor_entry, false);
-  assert.deepEqual(candidates.carrier_evidence_contract.preview_oci_admission, {
-    schema: 'opl_studio_cloud_workspace_image_handoff.v1',
-    schema_ref: 'contracts/opl-studio-cloud-workspace-image-handoff.schema.json',
-    validator: 'scripts/validate-studio-cloud-handoff.ts',
-    repository: 'ghcr.io/gaofeng21cn/opl-studio-webui',
-    workflow_identity: 'https://github.com/gaofeng21cn/opl-studio/.github/workflows/studio-webui-preview.yml@refs/heads/main',
-    oidc_issuer: 'https://token.actions.githubusercontent.com',
-    required_platforms: ['linux/amd64', 'linux/arm64'],
-    immutable_tags: ['v<studio_version>', 'sha-<studio_sha>'],
-    channel_tag: 'preview',
-    forbidden_tags: ['stable'],
-    cloud_activation_owner: 'opl-cloud',
-    active_shell_adopted: false,
-    release_ready: false,
-  });
-  assert.deepEqual(
-    candidates.carrier_evidence_contract.entries.electron_desktop.qualification_commands,
-    [
-      'npm run test:desktop',
-      'npm run package:desktop',
-      'npm run smoke:desktop-live',
-      'npm run validate:package',
-    ],
-  );
-  const studioAdapter = candidates;
-  assert.equal(studioAdapter.delivery_topology.carrier_evidence_manifest.candidate_only, true);
-  assert.equal(studioAdapter.delivery_topology.carrier_evidence_manifest.release_authority, false);
-  assert.deepEqual(Object.keys(studioAdapter.delivery_topology.carrier_entries), [
-    'electron_desktop',
-    'standalone_headless_webui',
-    'docker_webui',
-  ]);
   assert.equal(release.successor_delivery_target.role, 'next_stable_shell_release_pending');
   assert.equal(release.successor_delivery_target.topology_authority, false);
   assert.equal(release.successor_delivery_target.current_release_platform_matrix_is_successor_admission_evidence, false);

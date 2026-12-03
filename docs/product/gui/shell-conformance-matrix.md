@@ -75,12 +75,8 @@ scheduler、execution authority 或额外 direct-control 层。Pixel、Install�
 
 | Entry | 证明边界 |
 | --- | --- |
-| `npm run validate:gui-design-system` | App-owned definition stack、contract projection 与 adapter 一致性 |
 | `bun run validate:active-shell -- --quick` | Active adapter、contracts 和 source probes 的结构检查 |
 | `bun run validate:active-shell` | Active adapter 所声明的完整验证链 |
-| `npm run validate:shell-candidates` | Active/foreground 角色与选择规则 |
-| `npm run validate:candidate:studio` / `npm run test:candidate:studio` | 显式 Studio candidate 的当前 contract/source 检查 |
-| `npm run package:candidate:studio` | Studio candidate 三 carrier 构建和 manifest；不改变 active shell |
 | [像素验收协议](codex-app-visual-parity.md) | Exact scene、baseline、pixel diff 和人工判断 |
 
 具体命令以当前 `package.json` 与 adapter 为准。不得从旧 smoke 命令或旧候选文件路径推断

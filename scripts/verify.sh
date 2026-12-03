@@ -13,7 +13,6 @@ Lanes:
   smoke             Active shell structural quick check. This is the default.
   active-shell      Full active shell validation commands from the shell adapter.
   release-boundary  App release-boundary validator and parallel release tests.
-  candidate-shell   Minimal fixed-role registry check; candidate detail remains explicit.
   structure         Active shell and App release-boundary static checks without release packaging.
   full              active-shell + release-boundary + role registry; candidate detail is not a default gate.
   release-preflight Run every locally reproducible Stable release gate and seal nonlocal gaps.
@@ -133,10 +132,6 @@ run_lane() {
         npm run test:release-boundary
       fi
       ;;
-    candidate-shell)
-      npm run ensure:shell
-      npm run validate:shell-candidates
-      ;;
     structure)
       npm run ensure:shell
       npm run validate:active-shell -- --quick
@@ -145,7 +140,6 @@ run_lane() {
     full)
       run_lane active-shell
       run_lane release-boundary
-      run_lane candidate-shell
       ;;
     release-preflight)
       OPL_PREFLIGHT_SUMMARY_PATH="${OPL_RELEASE_LOCAL_PREFLIGHT_SUMMARY:-artifacts/release-local-preflight.json}"
@@ -160,7 +154,6 @@ run_lane() {
       npm run typecheck
       npm run validate:active-shell
       OPL_RELEASE_VALIDATION_PROFILE=stable run_release_boundary_profile stable
-      npm run validate:shell-candidates
       npm run build-mac:arm64
       OPL_PREFLIGHT_FINAL_STATUS=passed
       ;;
