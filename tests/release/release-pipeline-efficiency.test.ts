@@ -7,6 +7,7 @@ import test from 'node:test';
 import { parse } from 'yaml';
 import { validateCompositeActionExpressionPolicy } from '../../scripts/validate-release-boundary/workflow-contracts.ts';
 import { updateElectronUpdaterMetadataForArtifact } from '../../scripts/update-electron-updater-metadata.ts';
+import { sha256Tree, sha256TreeAsync } from '../../scripts/build-artifact-cohort.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (file: string) => parse(fs.readFileSync(path.join(root, file), 'utf8'));
@@ -497,4 +498,65 @@ test('materialize-full-build accepts passed-qualification prior Full runs and re
   assert.notEqual(evaluate({ ...baseReceipt, outcomes: { validate_inputs: 'success', clean_vm: 'failure' } }).status, 0);
   assert.notEqual(evaluate({ ...baseReceipt, errors: ['unexpected error'] }).status, 0);
   assert.notEqual(evaluate({ ...baseReceipt, artifact: { ...baseReceipt.artifact, sha256: 'f'.repeat(64) } }).status, 0);
+});
+
+test('sha256TreeAsync matches synchronous sha256Tree across nested files, modes, and symlinks', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-cohort-hash-'));
+  try {
+    fs.mkdirSync(path.join(tmpDir, 'a/b'), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, 'root.txt'), 'root-content\n');
+    fs.writeFileSync(path.join(tmpDir, 'a/nested.txt'), 'nested-content\n');
+    const scriptPath = path.join(tmpDir, 'a/b/run.sh');
+    fs.writeFileSync(scriptPath, '#!/bin/sh\necho ok\n');
+    fs.chmodSync(scriptPath, 0o755);
+    fs.symlinkSync('../nested.txt', path.join(tmpDir, 'a/b/link.txt'));
+
+    const syncDigest = sha256Tree(tmpDir);
+    const asyncDigest = await sha256TreeAsync(tmpDir);
+    assert.equal(asyncDigest, syncDigest);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  const writerSource = fs.readFileSync(path.join(root, 'scripts/write-build-artifact-cohort.ts'), 'utf8');
+  assert.match(writerSource, /buildArtifactCohortV2Async/);
+});
+
+test('Full build deduplicates pre/post-notarization DMG scans while binding notarization receipt bytes', () => {
+  const fullWorkflow = read('.github/workflows/full-first-install-release.yml') as {
+    jobs?: Record<string, { steps?: Array<{ name?: string; run?: string }> }>;
+  };
+  const preVerifyStep = Object.values(fullWorkflow.jobs ?? {})
+    .flatMap((job) => job.steps ?? [])
+    .find((step) => step.name === 'Verify Full runtime payload before ARM finalization');
+  assert.ok(preVerifyStep?.run, 'expected pre-finalization verification step in full-first-install-release.yml');
+  assert.ok(preVerifyStep.run.includes('hdiutil attach "$dmg_path"'));
+  assert.ok(preVerifyStep.run.includes('materialize-mounted-full-runtime.ts'));
+  assert.ok(preVerifyStep.run.includes('assert-full-runtime-currentness.ts'));
+  assert.ok(preVerifyStep.run.includes('verify-full-runtime-native-trust.ts'));
+  assert.ok(!preVerifyStep.run.includes('hdiutil verify "$dmg_path"'));
+  assert.ok(!preVerifyStep.run.includes('codesign --verify --deep --strict'));
+
+  const finalizeAction = read('.github/actions/finalize-full/action.yml') as {
+    runs?: { steps?: Array<{ name?: string; run?: string }> };
+  };
+  const finalizeStep = (finalizeAction.runs?.steps ?? []).find(
+    (step) => step.name === 'Verify ARM-finalized Full distribution trust and bind manifest',
+  );
+  assert.ok(finalizeStep?.run, 'expected finalization trust verification step in finalize-full/action.yml');
+  assert.ok(finalizeStep.run.includes('.final_stapled_dmg_size_bytes'));
+  assert.ok(finalizeStep.run.includes('.final_stapled_dmg_sha256'));
+  assert.ok(finalizeStep.run.includes('codesign --verify --strict --verbose=2 "$dmg_path"'));
+  assert.ok(finalizeStep.run.includes('xcrun stapler validate "$dmg_path"'));
+
+  const restoredGateBlocks = Array.from(
+    finalizeStep.run.matchAll(
+      /if \[ '\$\{\{ steps\.retained_full\.outputs\.restored \}\}' = 'true' \]; then([\s\S]*?)\n\s*fi\b/g,
+    ),
+    (match) => match[1],
+  ).join('\n');
+  assert.ok(restoredGateBlocks.includes('hdiutil verify "$dmg_path"'));
+  assert.ok(restoredGateBlocks.includes('codesign --verify --deep --strict --verbose=2 "$mounted_app_path"'));
+  assert.ok(restoredGateBlocks.includes('spctl --assess --type open'));
+  assert.ok(restoredGateBlocks.includes('spctl --assess --type execute'));
 });

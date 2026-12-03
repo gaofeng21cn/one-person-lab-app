@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { isFullFrameworkIdentity, type FullFrameworkIdentity } from './full-framework-daemon-proof.ts';
 
@@ -92,6 +93,16 @@ export function sha256File(filePath: string): string {
   return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
 }
 
+export async function sha256FileAsync(filePath: string): Promise<string> {
+  return await new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('end', () => resolve(hash.digest('hex')));
+    stream.on('error', reject);
+  });
+}
+
 function collectTreeEntries(root: string, relative = ''): string[] {
   const directory = path.join(root, relative);
   return fs.readdirSync(directory, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name))
@@ -111,7 +122,70 @@ export function sha256Tree(root: string): string {
   return crypto.createHash('sha256').update(`${collectTreeEntries(root).join('\n')}\n`).digest('hex');
 }
 
-export function buildArtifactCohortV2(input: {
+type TreePlanEntry =
+  | { kind: 'line'; line: string }
+  | { kind: 'file'; childRelative: string; mode: string; size: number; childPath: string };
+
+async function collectTreePlanAsync(root: string, relative = ''): Promise<TreePlanEntry[]> {
+  const directory = path.join(root, relative);
+  const dirents = (await fs.promises.readdir(directory, { withFileTypes: true }))
+    .sort((left, right) => left.name.localeCompare(right.name));
+  const out: TreePlanEntry[] = [];
+  for (const entry of dirents) {
+    const childRelative = path.posix.join(relative.split(path.sep).join('/'), entry.name);
+    const childPath = path.join(root, childRelative);
+    const stat = await fs.promises.lstat(childPath);
+    const mode = (stat.mode & 0o777).toString(8);
+    if (entry.isDirectory()) {
+      out.push({ kind: 'line', line: `D\t${childRelative}\t${mode}` });
+      out.push(...(await collectTreePlanAsync(root, childRelative)));
+    } else if (entry.isSymbolicLink()) {
+      const target = await fs.promises.readlink(childPath);
+      out.push({ kind: 'line', line: `L\t${childRelative}\t${mode}\t${target}` });
+    } else {
+      out.push({ kind: 'file', childRelative, mode, size: stat.size, childPath });
+    }
+  }
+  return out;
+}
+
+/**
+ * Concurrently hashes regular files inside a packaged directory tree while preserving the exact
+ * sorted line format and SHA-256 digest produced by synchronous `sha256Tree`.
+ */
+export async function sha256TreeAsync(
+  root: string,
+  concurrency = Math.max(8, Math.min(32, os.availableParallelism() * 2)),
+): Promise<string> {
+  if (!(await fs.promises.stat(root)).isDirectory()) {
+    throw new Error(`Packaged tree is not a directory: ${root}`);
+  }
+  const plan = await collectTreePlanAsync(root);
+  const lines = new Array<string>(plan.length);
+  const fileIndices: number[] = [];
+  for (let i = 0; i < plan.length; i += 1) {
+    const item = plan[i];
+    if (item.kind === 'line') lines[i] = item.line;
+    else fileIndices.push(i);
+  }
+  let cursor = 0;
+  const workerCount = Math.min(Math.max(1, concurrency), fileIndices.length || 1);
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (cursor < fileIndices.length) {
+      const planIdx = fileIndices[cursor];
+      cursor += 1;
+      const item = plan[planIdx];
+      if (item.kind !== 'file') continue;
+      const fileDigest = item.size <= 1_048_576
+        ? crypto.createHash('sha256').update(await fs.promises.readFile(item.childPath)).digest('hex')
+        : await sha256FileAsync(item.childPath);
+      lines[planIdx] = `F\t${item.childRelative}\t${item.mode}\t${item.size}\t${fileDigest}`;
+    }
+  }));
+  return crypto.createHash('sha256').update(`${lines.join('\n')}\n`).digest('hex');
+}
+
+export type BuildArtifactCohortV2Input = {
   appSha: string;
   shellSha: string;
   frameworkSha?: string;
@@ -133,7 +207,16 @@ export function buildArtifactCohortV2(input: {
   actionsArtifactName: string;
   stableSessionId?: string;
   releaseCohortRef?: string;
-}): BuildArtifactCohortV2 {
+};
+
+function assembleArtifactCohortV2(
+  input: BuildArtifactCohortV2Input,
+  digests: {
+    artifactSha256: string;
+    artifactSizeBytes: number;
+    packagedTreeSha256: string;
+  },
+): BuildArtifactCohortV2 {
   const compiled = JSON.parse(fs.readFileSync(input.compiledExpectationsPath, 'utf8'));
   const profile = compiled?.profiles?.[input.kind];
   if (
@@ -186,8 +269,8 @@ export function buildArtifactCohortV2(input: {
     build: { version: input.version, kind: input.kind },
     artifact: {
       name: input.artifactName,
-      sha256: sha256File(input.artifactPath),
-      size_bytes: fs.statSync(input.artifactPath).size,
+      sha256: digests.artifactSha256,
+      size_bytes: digests.artifactSizeBytes,
     },
     actions: {
       run_id: input.actionsRunId,
@@ -195,7 +278,7 @@ export function buildArtifactCohortV2(input: {
       artifact_name: input.actionsArtifactName,
     },
     digests: {
-      packaged_tree_sha256: sha256Tree(input.packagedTreePath),
+      packaged_tree_sha256: digests.packagedTreeSha256,
       app_product_profile_sha256: sha256File(input.appProductProfilePath),
       gui_product_contract_sha256: sha256File(input.guiProductContractPath),
       smoke_harness_sha256: sha256File(input.smokeHarnessPath),
@@ -210,6 +293,27 @@ export function buildArtifactCohortV2(input: {
     },
     qualification_runtime: { codex_cli: codexCli, ...(framework ? { framework } : {}) },
   };
+}
+
+export function buildArtifactCohortV2(input: BuildArtifactCohortV2Input): BuildArtifactCohortV2 {
+  return assembleArtifactCohortV2(input, {
+    artifactSha256: sha256File(input.artifactPath),
+    artifactSizeBytes: fs.statSync(input.artifactPath).size,
+    packagedTreeSha256: sha256Tree(input.packagedTreePath),
+  });
+}
+
+export async function buildArtifactCohortV2Async(input: BuildArtifactCohortV2Input): Promise<BuildArtifactCohortV2> {
+  const [artifactStat, artifactSha256, packagedTreeSha256] = await Promise.all([
+    fs.promises.stat(input.artifactPath),
+    sha256FileAsync(input.artifactPath),
+    sha256TreeAsync(input.packagedTreePath),
+  ]);
+  return assembleArtifactCohortV2(input, {
+    artifactSha256,
+    artifactSizeBytes: artifactStat.size,
+    packagedTreeSha256,
+  });
 }
 
 export function validateArtifactCohortV2(
