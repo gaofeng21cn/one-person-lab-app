@@ -141,6 +141,62 @@ test('lightweight Full packaging attaches only opl-offline-seed.tar.zst and mani
   }
 });
 
+test('materializeMountedFullRuntime drains trailing tar padding repeatedly without premature close while still rejecting corrupt zstd frames', async () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-full-tar-drain-'));
+  try {
+    const srcDir = path.join(tempRoot, 'src');
+    const resourceDir = path.join(tempRoot, 'resource');
+    fs.mkdirSync(path.join(srcDir, 'opl'), { recursive: true });
+    fs.mkdirSync(path.join(resourceDir, 'manifest'), { recursive: true });
+    fs.writeFileSync(path.join(srcDir, 'opl', 'probe.txt'), 'tar-drain-ok\n', 'utf8');
+
+    const tarResult = spawnSync('tar', ['-cf', '-', '-C', srcDir, '.']);
+    assert.equal(tarResult.status, 0, tarResult.stderr?.toString('utf8'));
+    const paddedTar = Buffer.concat([tarResult.stdout, Buffer.alloc(128 * 1024)]);
+    const compressed = zlib.zstdCompressSync(paddedTar);
+
+    const seedPath = path.join(resourceDir, FULL_OFFLINE_SEED_FILENAME);
+    const writeSeedAndManifest = (bytes: Buffer) => {
+      fs.writeFileSync(seedPath, bytes);
+      fs.writeFileSync(
+        path.join(resourceDir, 'manifest', 'full-package-manifest.json'),
+        JSON.stringify({
+          schema: 'opl_full_package_manifest.v1',
+          offline_seed: {
+            schema: FULL_OFFLINE_SEED_SCHEMA,
+            format: 'tar.zst',
+            relative_path: FULL_OFFLINE_SEED_FILENAME,
+            size_bytes: bytes.byteLength,
+            sha256: fileSha256(seedPath),
+          },
+        }),
+      );
+    };
+
+    writeSeedAndManifest(compressed);
+    for (let iteration = 0; iteration < 10; iteration += 1) {
+      const extractDir = path.join(tempRoot, `extract-${iteration}`);
+      const resolved = await materializeMountedFullRuntime({ resourceDir, extractDir });
+      assert.equal(resolved, path.resolve(extractDir));
+      assert.equal(fs.readFileSync(path.join(extractDir, 'opl', 'probe.txt'), 'utf8'), 'tar-drain-ok\n');
+    }
+
+    const corruptSeed = Buffer.concat([
+      compressed.subarray(0, compressed.byteLength - 8),
+      Buffer.from('DEADBEEF', 'hex'),
+    ]);
+    writeSeedAndManifest(corruptSeed);
+    await assert.rejects(
+      materializeMountedFullRuntime({
+        resourceDir,
+        extractDir: path.join(tempRoot, 'extract-corrupt'),
+      }),
+    );
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
 
 test('Full staging clone and ditto fallback preserve metadata and independent file bytes', { skip: process.platform !== 'darwin' }, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-full-app-clone-'));
