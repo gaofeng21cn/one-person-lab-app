@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="assets/branding/opl-app-logo.png" alt="One Person Lab App 标志" width="132" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/opl-app-logo-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/opl-app-logo.png" />
+    <img src="assets/branding/opl-app-logo.png" alt="One Person Lab App 标志" width="132" />
+  </picture>
 </p>
 
 <p align="center"><a href="README.md">English</a> | <strong>中文</strong></p>
