@@ -193,7 +193,7 @@ test('composite actions forbid vars.* expressions and stable admission bounds ma
   assert.ok(stable.jobs['stable-admission-manifest']['timeout-minutes'] <= 8);
 });
 
-test('Standard macOS build defers inline notarization and refreshes stapled ZIP/metadata from one DMG notarization', () => {
+test('Standard macOS build notarizes and staples App before DMG packaging and verifies stapled mounted App', () => {
   const steps = build.build.steps as any[];
   const defenderIndex = steps.findIndex((s) => s.name === 'Exclude build workspace from Windows Defender scanning (hosted Windows)');
   const installIndex = steps.findIndex((s) => s.name === 'Install dependencies');
@@ -205,7 +205,7 @@ test('Standard macOS build defers inline notarization and refreshes stapled ZIP/
   assert.match(defender.run, /Add-MpPreference -ExclusionPath/);
 
   const macBuild = steps.find((s) => s.name === 'Build with electron-builder (macOS)');
-  assert.equal(macBuild.env.OPL_MACOS_DEFER_NOTARIZATION, '${{ inputs.require_macos_gatekeeper }}');
+  assert.equal(macBuild.env.OPL_MACOS_DEFER_NOTARIZATION, undefined);
   for (const key of ['appleId', 'appleIdPassword', 'teamId', 'identity']) {
     assert.ok(macBuild.env[key], `must retain ${key} env mapping`);
   }
@@ -227,6 +227,8 @@ test('Standard macOS build defers inline notarization and refreshes stapled ZIP/
 
   const verify = steps.find((s) => s.name === 'Verify Standard final distribution trust');
   assert.match(verify.run, /xcrun stapler validate "\$app_path"/);
+  assert.match(verify.run, /hdiutil attach "\$dmg_path"/);
+  assert.match(verify.run, /xcrun stapler validate "\$verify_mount\/One Person Lab\.app"/);
 
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-mac-updater-metadata-sync-'));
   try {

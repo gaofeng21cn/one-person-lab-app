@@ -1247,7 +1247,6 @@ jobs:
           CI: true
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           OPL_REQUIRE_MACOS_GATEKEEPER: ${{ inputs.require_macos_gatekeeper }}
-          OPL_MACOS_DEFER_NOTARIZATION: ${{ inputs.require_macos_gatekeeper }}
           OPL_APP_REPO_ROOT: ${{ github.workspace }}
 
       - name: Verify signed macOS App before distributable finalization
@@ -1461,6 +1460,17 @@ jobs:
           codesign --verify --strict --verbose=2 "$dmg_path"
           xcrun stapler validate "$dmg_path"
           spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg_path"
+          verify_mount="$(mktemp -d "$RUNNER_TEMP/opl-verify-standard-dmg.XXXXXX")"
+          cleanup_verify_mount() {
+            hdiutil detach "$verify_mount" >/dev/null 2>&1 || true
+            rm -rf "$verify_mount"
+          }
+          trap cleanup_verify_mount EXIT
+          hdiutil attach "$dmg_path" -nobrowse -readonly -mountpoint "$verify_mount" >/dev/null
+          xcrun stapler validate "$verify_mount/One Person Lab.app"
+          hdiutil detach "$verify_mount" >/dev/null
+          rm -rf "$verify_mount"
+          trap - EXIT
           jq -e --arg team_id "$EXPECTED_TEAM_ID" '
             .schema == "opl_apple_notarized_dmg_receipt.v1"
             and .status == "passed"
