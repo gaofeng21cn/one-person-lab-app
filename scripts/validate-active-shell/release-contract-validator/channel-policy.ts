@@ -98,21 +98,11 @@ function validateOptionalCertificationPolicy(releaseChannel) {
     || policy?.artifact_rebuild_allowed !== false
     || policy?.component_manifest_mutation_allowed !== false
     || policy?.component_manifest_resign_allowed !== false
-    || policy?.producer?.workflow !== '.github/workflows/release-post-publication-certification.yml'
-    || policy?.producer?.trigger !== 'workflow_run_after_successful_github_release_publication'
-    || policy?.producer?.automatic_prequeue_admission !== 'emit_not_run_until_exact_physical_capability_is_proven'
-    || policy?.producer?.physical_executor_workflow !== '.github/workflows/opl-first-run-vm.yml'
-    || policy?.producer?.dispatcher_execution !== 'github_hosted_read_only_public_artifact_consumer'
-    || policy?.producer?.stable_dag_dependency !== false
-    || policy?.producer?.may_queue_without_proven_capability !== false
-    || existingRepairVerification?.trigger !== 'workflow_dispatch'
     || existingRepairVerification?.operation !== 'verify_existing_repair'
-    || existingRepairVerification?.authority_binding !== 'canonical_main_plus_original_successful_stable_source_run_plus_successful_existing_repair_followup_run'
     || JSON.stringify(existingRepairVerification?.required_inputs) !== JSON.stringify([
       'source_run_id', 'followup_run_id', 'verification_source_commit', 'operator_confirmation',
     ])
     || existingRepairVerification?.confirmation !== 'VERIFY EXISTING ADDITIVE REPAIR'
-    || JSON.stringify(existingRepairVerification?.workflow_permissions) !== JSON.stringify({ contents: 'read', actions: 'read' })
     || existingRepairVerification?.public_mutation_allowed !== false
     || existingRepairVerification?.new_receipt_or_asset_allowed !== false
     || existingRepairVerification?.reuses_existing_public_repair_receipt !== true
@@ -156,7 +146,6 @@ function validateProviderConfigurationBoundary(boundary) {
     || independence?.dmg_build_requires_provider_credential !== false
     || independence?.manual_full_m1_requires_provider_credential !== false
     || independence?.local_manual_delivery_requires_provider_credential !== false
-    || independence?.manual_full_preview_publication_requires_provider_credential !== false
     || independence?.managed_package_currentness_requires_provider_credential !== false
     || releaseVmSmoke?.default_provider_configuration_status !== 'required_gateway_account_login'
     || releaseVmSmoke?.provider_configuration_is_blocking_release_gate !== true

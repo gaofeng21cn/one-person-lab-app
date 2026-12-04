@@ -28,12 +28,8 @@ export const releaseWorkflowPaths = [
   ".github/workflows/_release-homebrew-full-publish.yml",
   ".github/workflows/_release-standard-publish.yml",
   ".github/workflows/build-manual.yml",
-  ".github/workflows/release-diagnostics.yml",
-  ".github/workflows/docker-webui-clean-vm.yml",
   ".github/workflows/full-first-install-release.yml",
-  ".github/workflows/release-qualification.yml",
   ".github/workflows/opl-first-run-vm.yml",
-  ".github/workflows/release-manual-full-preview.yml",
   ".github/workflows/release-stable-post-success-followups.yml",
   ".github/workflows/release-nightly.yml",
   ".github/workflows/release-nightly-followups.yml",
@@ -43,7 +39,6 @@ export const releaseWorkflowPaths = [
 ];
 
 const windowsProfileWorkflowPaths = new Set([
-  '.github/workflows/docker-webui-clean-vm.yml',
   '.github/workflows/_build-reusable.yml',
   '.github/workflows/build-manual.yml',
 ]);

@@ -37,9 +37,6 @@ export const exactStableStandardBundlePermissions = {
   packages: 'read',
   'copilot-requests': 'write',
 } as const;
-export const manualPreviewWorkflowPath = '.github/workflows/release-manual-preview.yml';
-export const manualFullPreviewWorkflowPath = '.github/workflows/release-manual-full-preview.yml';
-export const manualFullPreviewMutationJob = 'mutate';
 export const webuiStablePromotionWorkflowPath = '.github/workflows/release-webui-stable.yml';
 export const webuiStablePromotionMutationJob = 'promote-webui-stable';
 export const webuiPromotionPublishEnvironment =
@@ -53,15 +50,11 @@ export const stableFollowupActionPaths = {
   homebrewFullHandoff: '.github/actions/release-followups/homebrew-full-handoff/action.yml',
 } as const;
 export const homebrewFullPublisherWorkflowPath = '.github/workflows/_release-homebrew-full-publish.yml';
-export const postPublicationOptionalCertificationWorkflowPath =
-  '.github/workflows/release-post-publication-certification.yml';
 export const stableDesktopFollowupWorkflowPath = stableFollowupWorkflowPath;
 export const desktopPlatformAddonWorkflowPath = '.github/workflows/_release-desktop-platform-addon.yml';
 export const fullAddonFollowerWorkflowPath = stableFollowupWorkflowPath;
 export const nightlyReleaseWorkflowPath = '.github/workflows/release-nightly.yml';
 export const nightlyFollowupWorkflowPath = '.github/workflows/release-nightly-followups.yml';
-export const previewLatestPointerWorkflowPath =
-  '.github/workflows/_release-preview-latest-pointer.yml';
 export const exactWebuiStablePromotionPermissions = {
   actions: 'read',
   contents: 'read',
@@ -69,12 +62,10 @@ export const exactWebuiStablePromotionPermissions = {
 } as const;
 
 export const expectedScheduledWorkflows = new Map([
-  ['codeql.yml', ['17 18 * * 0']],
   ['release-nightly.yml', ['17 19 * * *']],
 ]);
 export const expectedWorkflowRunFollowers = new Map([
   ['release-nightly-followups.yml', 'OPL Standard Nightly Release'],
-  ['release-post-publication-certification.yml', 'OPL Stable Follow-ups'],
   ['release-stable-post-success-followups.yml', 'OPL Stable Release Bundle'],
 ]);
 
@@ -82,8 +73,6 @@ export const stableReleaseActionPaths = [...new Set([
   '.github/actions/setup-active-shell-deps/action.yml',
   ...Object.values(stableFollowupActionPaths),
   stableFollowupWorkflowPath,
-  postPublicationOptionalCertificationWorkflowPath,
-  '.github/workflows/release-source-qualification.yml',
   ...releaseWorkflowPaths,
 ])];
 
@@ -101,51 +90,6 @@ export function isAuthorizedWebuiStablePromotionWriteJob(
       'cancel-in-progress': false,
     })
     && exactObject(job.permissions, exactWebuiStablePromotionPermissions);
-}
-
-function isAuthorizedManualPreviewWriteJob(
-  workflowPath: string,
-  jobId: string,
-  job: Record<string, any>,
-): boolean {
-  if (
-    workflowPath !== manualPreviewWorkflowPath
-    || !needsExactly(job, ['admission'])
-    || !exactObject(job.permissions, jobId === 'preview' ? { ...exactStableEntryPermissions, 'copilot-requests': 'write' } : exactStableEntryPermissions)
-    || job.secrets !== 'inherit'
-    || Object.prototype.hasOwnProperty.call(job, 'steps')
-  ) {
-    return false;
-  }
-  if (jobId === 'preview') {
-    return job.if === "${{ needs.admission.outputs.operation == 'preview' }}"
-      && job.uses === './.github/workflows/_release-bundle.yml'
-      && job.with?.operation === 'standard'
-      && job.with?.channel === 'preview'
-      && job.with?.publication_channel === 'preview'
-      && job.with?.latest_override_requested ===
-        "${{ needs.admission.outputs.latest_override_requested == 'true' }}"
-      && job.with?.include_full === false;
-  }
-  if (jobId === 'move-latest-pointer') {
-    return job.if === "${{ needs.admission.outputs.operation == 'move_latest_pointer' }}"
-      && job.uses === './.github/workflows/_release-preview-latest-pointer.yml'
-      && job.with?.app_ref === '${{ needs.admission.outputs.app_ref }}'
-      && job.with?.target_tag === '${{ needs.admission.outputs.target_tag }}'
-      && job.with?.expected_current_latest_tag ===
-        '${{ needs.admission.outputs.expected_current_latest_tag }}'
-      && job.with?.operation_started_at ===
-        '${{ needs.admission.outputs.operation_started_at }}'
-      && job.with?.operation_deadline_at ===
-        '${{ needs.admission.outputs.operation_deadline_at }}'
-      && hasStableMutationMutex(job);
-  }
-  return jobId === 'resume-preview'
-    && job.if === "${{ needs.admission.outputs.operation == 'resume_preview' }}"
-    && job.uses === './.github/workflows/_release-standard-publish.yml'
-    && job.with?.operation === 'resume_standard'
-    && job.with?.publication_channel === 'preview'
-    && hasStableMutationMutex(job);
 }
 
 export function isAuthorizedStableDesktopFollowupWriteJob(
@@ -491,20 +435,8 @@ export function validateWorkflowDispatchWriteAuthorityForWorkflows(appRoot: stri
         failures += validateExactActionPins(workflowPath, jobId, steps);
         continue;
       }
-      if (
-        workflowPath === '.github/workflows/release-diagnostics.yml'
-        && jobId === 'writers'
-        && job.if === "${{ github.event_name == 'workflow_dispatch' && inputs.diagnostic == 'nightly_release_notes' }}"
-        && exactObject(job.permissions, { contents: 'read', 'copilot-requests': 'write' })
-      ) {
-        failures += validateExactActionPins(workflowPath, jobId, steps);
-        continue;
-      }
       if (isAuthorizedWebuiStablePromotionWriteJob(workflowPath, jobId, job)) {
         failures += validateExactActionPins(workflowPath, jobId, steps);
-        continue;
-      }
-      if (isAuthorizedManualPreviewWriteJob(workflowPath, jobId, job)) {
         continue;
       }
       if (isAuthorizedStableDesktopFollowupWriteJob(workflowPath, jobId, job)) {
@@ -566,16 +498,6 @@ export function validateWorkflowDispatchWriteAuthorityForWorkflows(appRoot: stri
         && Object.keys(job.with ?? {}).length === 3
         && steps.length === 0
       ) {
-        continue;
-      }
-      if (
-        workflowPath === manualFullPreviewWorkflowPath
-        && jobId === manualFullPreviewMutationJob
-        && job.environment === 'release-stable'
-        && needsExactly(job, ['ingress'])
-        && exactObject(job.permissions, exactStableEntryPermissions)
-      ) {
-        failures += validateExactActionPins(workflowPath, jobId, steps);
         continue;
       }
       if (isAuthorizedInlineStableFollowups(workflowPath, jobId, job)) continue;

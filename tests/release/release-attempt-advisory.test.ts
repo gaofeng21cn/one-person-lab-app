@@ -13,10 +13,6 @@ const fullAddonWorkflow = fs.readFileSync(
   path.join(appRoot, ".github", "workflows", "_release-full-addon.yml"),
   "utf8",
 );
-const dockerCleanVmWorkflow = fs.readFileSync(
-  path.join(appRoot, ".github", "workflows", "docker-webui-clean-vm.yml"),
-  "utf8",
-);
 const firstRunVmWorkflow = fs.readFileSync(
   path.join(appRoot, ".github", "workflows", "opl-first-run-vm.yml"),
   "utf8",
@@ -127,13 +123,6 @@ test("Full build verifies managed carrier and Home readiness before expensive pa
     /bun vitest run[\s\S]*tests\/unit\/opl-runtime\/oplRuntimeBridge\.test\.ts[\s\S]*tests\/unit\/opl-runtime\/firstRunVmSmoke\.test\.ts[\s\S]*tests\/unit\/opl-runtime\/firstRunVmSmokeScripts\.test\.ts[\s\S]*tests\/unit\/guid\/oplHomeAssistants\.test\.ts[\s\S]*VITEST_INCLUDE_DOM=1 bun vitest run --project dom[\s\S]*tests\/unit\/guid\/HomeStarters\.dom\.test\.tsx[\s\S]*tests\/unit\/guid\/useGuidSend\.oplWhitelist\.dom\.test\.tsx/,
   );
   assert.ok(carrierGate < packageBuild, "managed carrier gate must run before Full package build");
-});
-
-test("desktop Stable leaves WebUI GHCR independent while Docker evidence still prunes seeded data", () => {
-  assert.match(
-    dockerCleanVmWorkflow,
-    /name: Stop Docker\/WebUI smoke container and prune generated volumes[\s\S]*sudo rm -rf[\s\S]*OnePersonLab\/data[\s\S]*OnePersonLab\/projects[\s\S]*name: Upload clean Linux VM Docker\/WebUI evidence/,
-  );
 });
 
 test("VM evidence upload excludes preseed caches and package inputs", () => {

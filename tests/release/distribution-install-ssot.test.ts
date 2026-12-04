@@ -135,7 +135,6 @@ test('distribution/install SSOT validates the current and approved state split',
     release.release_acceleration.hosted_linux_certification,
     {
       id: 'linux_x64_same_artifact_install_smoke',
-      workflow: '.github/workflows/release-post-publication-certification.yml',
       runner: 'ubuntu-latest',
       platform: 'linux-x64',
       artifact: 'One-Person-Lab-<version>-linux-x64.deb',

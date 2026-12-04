@@ -217,9 +217,6 @@ test('workflow callers consume resolver output while reusable build keeps generi
   const reusable = parseYaml(
     fs.readFileSync(path.join(appRoot, '.github/workflows/_build-reusable.yml'), 'utf8'),
   ) as any;
-  const packageValidation = parseYaml(
-    fs.readFileSync(path.join(appRoot, '.github/workflows/windows-updater-package-validation.yml'), 'utf8'),
-  ) as any;
 
   assert.equal(stable.on.workflow_dispatch.inputs.desktop_additional_platforms.default, '["linux-x64","windows-x64"]');
   assert.equal(bundle.on.workflow_call.inputs.stable_desktop_additional_platforms.default, '["linux-x64","windows-x64"]');
@@ -281,12 +278,6 @@ test('workflow callers consume resolver output while reusable build keeps generi
   assert.match(String(artifactUpload?.with?.path), /opl-windows-updater-assets\.json/);
   assert.match(String(artifactUpload?.with?.path), /opl-windows-authenticode-receipt\.json/);
   assert.doesNotMatch(String(artifactUpload?.with?.path), /latest-(?:x64-)?mac\.yml/);
-  assert.deepEqual(packageValidation.permissions, { contents: 'read', actions: 'read' });
-  assert.equal(packageValidation.jobs.build.uses, './.github/workflows/_build-reusable.yml');
-  assert.equal(packageValidation.jobs.build.with.require_windows_updater_assets, true);
-  assert.equal(packageValidation.jobs.build.with.upload_installers_only, false);
-  assert.equal(packageValidation.jobs.build.secrets, undefined);
-  assert.equal(JSON.parse(packageValidation.jobs.build.with.matrix).include[0].platform, 'windows-x64');
   const releaseBoundary = reusable.jobs['release-boundary'];
   assert.equal(
     releaseBoundary.steps.find((step: any) => step.name === 'Run audited release-boundary profile')
@@ -295,15 +286,9 @@ test('workflow callers consume resolver output while reusable build keeps generi
   );
 });
 
-test('Stable profile covers the shared build and clean-VM workflows', () => {
+test('Stable profile covers the shared build workflows', () => {
   assert.ok(releaseWorkflowPathsForProfile('stable').includes('.github/workflows/_build-reusable.yml'));
   assert.ok(releaseWorkflowPathsForProfile('stable').includes('.github/workflows/build-manual.yml'));
-  assert.equal(
-    releaseWorkflowPathsForProfile('stable').includes(
-      '.github/workflows/docker-webui-clean-vm.yml',
-    ),
-    true,
-  );
 });
 
 test('Stable validation fails closed when a required same-Release Desktop route drifts', () => {

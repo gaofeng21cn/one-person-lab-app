@@ -190,13 +190,6 @@ test("reusable release-boundary job validates the App projection without requiri
 test("fresh-runner release-boundary jobs install App root dependencies before validation", () => {
   const cases = [
     {
-      path: ".github/workflows/release-qualification.yml",
-      start: "  release-boundary:",
-      end: null,
-      install: "npm ci --ignore-scripts",
-      validation: "npm run test:release-boundary",
-    },
-    {
       path: ".github/workflows/_build-reusable.yml",
       start: "  release-boundary:",
       end: "\n  active-shell-tests:",
@@ -234,12 +227,6 @@ test("fresh-runner release-boundary jobs install App root dependencies before va
 
 test("fresh-runner release-boundary jobs install active Shell dependencies before W6 validation", () => {
   const cases = [
-    {
-      path: ".github/workflows/release-qualification.yml",
-      start: "  release-boundary:",
-      end: null,
-      validation: "npm run test:release-boundary",
-    },
     {
       path: ".github/workflows/_build-reusable.yml",
       start: "  release-boundary:",

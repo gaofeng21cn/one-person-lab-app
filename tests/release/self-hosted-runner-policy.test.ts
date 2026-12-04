@@ -29,7 +29,6 @@ function needsList(job: Record<string, any>): string[] {
 
 test('Stable and Latest allow the protected clean-install gate without advisory jobs', () => {
   const mandatoryWorkflows = [
-    'release-source-qualification.yml',
     'release-stable.yml',
     '_release-bundle.yml',
     '_release-standard-publish.yml',
@@ -53,7 +52,7 @@ test('Stable and Latest allow the protected clean-install gate without advisory 
       } else {
         assert.doesNotMatch(
           String(job.uses ?? ''),
-          /opl-first-run-vm|release-post-publication-certification/i,
+          /opl-first-run-vm/i,
           `${name}:${jobId} must not call optional or advisory certification`,
         );
       }
@@ -179,20 +178,7 @@ test('Native Stable build routes have independent capacity overrides and keep pl
   assert.match(desktop.jobs.build['runs-on'], /matrix[.]platform == 'linux-x64'.*OPL_RELEASE_LINUX_X64_RUNNER_LABELS/s);
 });
 
-test('Manual Full Preview keeps its explicit self-hosted exception outside Stable/Latest', () => {
-  const { workflow: manual } = readWorkflow('release-manual-full-preview.yml');
-  assert.deepEqual(manual.jobs.ingress['runs-on'], ['self-hosted', 'macOS', 'ARM64', 'opl-gui-vm']);
-  assert.doesNotMatch(
-    readWorkflow('release-stable.yml').source,
-    /release-manual-full-preview\.yml/,
-  );
-});
-
 test('Tart VM consumers and routine advisory jobs use distinct exact capability pools', () => {
-  const postPublication = readWorkflow('release-post-publication-certification.yml').source;
-  assert.equal((postPublication.match(/opl-cert-mac-tart/g) || []).length >= 1, true);
-  assert.doesNotMatch(postPublication, /opl-gui-vm/);
-
   const firstRun = readWorkflow('opl-first-run-vm.yml').workflow;
   assert.deepEqual(
     firstRun.jobs['clean-vm-first-run']['runs-on'],
@@ -210,35 +196,6 @@ test('Tart VM consumers and routine advisory jobs use distinct exact capability 
     firstRun.on.workflow_call.secrets.OPL_GATEWAY_RELEASE_TEST_ACCOUNT_PASSWORD.required,
     false,
   );
-  const advisory = readWorkflow('self-hosted-advisory.yml');
-  assert.match(advisory.source, /Requested labels are outside the declared advisory pool/);
-  assert.deepEqual(
-    advisory.workflow.on.workflow_dispatch.inputs.mac_runner_labels_json.default,
-    '["self-hosted","macOS","ARM64","opl-cert-mac-tart"]',
-  );
-  assert.deepEqual(
-    advisory.workflow.on.workflow_dispatch.inputs.windows_runner_labels_json.default,
-    '["self-hosted","Windows","X64","opl-cert-windows-wsl"]',
-  );
-  assert.deepEqual(
-    advisory.workflow.on.workflow_dispatch.inputs.mac_gui_runner_labels_json.default,
-    '["self-hosted","macOS","ARM64","opl-gui-vm"]',
-  );
-  assert.deepEqual(
-    advisory.workflow.on.workflow_dispatch.inputs.mac_vmware_runner_labels_json.default,
-    '["self-hosted","macOS","X64","opl-vmware-intel-host"]',
-  );
-
-  assert.equal(
-    advisory.workflow.jobs['mac-gui-advisory']['runs-on'],
-    '${{ fromJSON(needs.admit.outputs.mac_gui_labels_json) }}',
-  );
-  assert.equal(
-    advisory.workflow.jobs['mac-vmware-advisory']['runs-on'],
-    '${{ fromJSON(needs.admit.outputs.mac_vmware_labels_json) }}',
-  );
-  assert.equal(advisory.workflow.jobs['mac-gui-advisory']['continue-on-error'], true);
-  assert.equal(advisory.workflow.jobs['mac-vmware-advisory']['continue-on-error'], true);
 });
 
 test('runner policy requires protected clean-install qualification and permits dedicated macOS release workers', () => {
@@ -256,19 +213,6 @@ test('runner policy requires protected clean-install qualification and permits d
     pools['windows-wsl'].labels,
     ['self-hosted', 'Windows', 'X64', 'opl-cert-windows-wsl'],
   );
-  assert.deepEqual(policy.routine_advisory.targets, [
-    'mac-gui',
-    'mac-vmware-intel',
-    'mac-tart',
-    'windows-wsl',
-  ]);
-  assert.equal(policy.routine_advisory.source_identity, 'source_run_id+source_sha+target');
-  assert.equal(policy.routine_advisory.artifact_identity_allowed, false);
-  assert.equal(policy.routine_advisory.queue_when_not_ready, false);
-  assert.equal(policy.routine_advisory.release_blocking, false);
-  assert.equal(policy.routine_advisory.merge_blocking, false);
-  assert.equal(policy.routine_advisory.untrusted_pull_request_execution_allowed, false);
-  assert.equal(policy.routine_advisory.inventory_token_least_privilege_verified, false);
   assert.equal(
     policy.publication_floor.stable_and_latest_executor,
     'eligible_release_control_and_payload_transfer_pools',
@@ -294,71 +238,6 @@ test('runner policy requires protected clean-install qualification and permits d
     policy.protected_macos_clean_install_gate.missing_runner_or_credential_effect,
     'fail_closed_without_publication',
   );
-});
-
-test('offline self-hosted inventory is deferred before queueing and cannot become a publication dependency', () => {
-  const { workflow } = readWorkflow('release-post-publication-certification.yml');
-  const capability = workflow.jobs['admit-macos-vm'].steps.find(
-    (step: Record<string, unknown>) => step.id === 'capability',
-  ) as Record<string, any> | undefined;
-  assert.ok(capability, 'missing Standard capability preflight');
-
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-runner-policy-offline-'));
-  const fakeBin = path.join(root, 'bin');
-  const output = path.join(root, 'github-output.txt');
-  fs.mkdirSync(fakeBin, { recursive: true });
-  const offlineInventory = [
-    {
-      runners: [{
-        id: 22,
-        name: 'gaofeng-imac-opl-vmware-host',
-        status: 'offline',
-        busy: false,
-        labels: [
-          { name: 'self-hosted' },
-          { name: 'macOS' },
-          { name: 'X64' },
-          { name: 'opl-vmware-intel-host' },
-        ],
-      }],
-    },
-  ];
-  fs.writeFileSync(
-    path.join(fakeBin, 'gh'),
-    `#!/bin/sh\nprintf '%s\\n' '${JSON.stringify(offlineInventory)}'\n`,
-    { mode: 0o755 },
-  );
-
-  try {
-    const result = spawnSync('/bin/bash', ['-euo', 'pipefail', '-c', String(capability.run)], {
-      cwd: root,
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        PATH: `${fakeBin}:${process.env.PATH ?? ''}`,
-        GITHUB_OUTPUT: output,
-        GITHUB_REPOSITORY: 'gaofeng21cn/one-person-lab-app',
-        RUNNER_INVENTORY_TOKEN: 'read-only-test-token',
-        TART_SOURCE: 'tart-base',
-        RUNNER_LABELS: '["self-hosted","macOS","ARM64","opl-cert-mac-tart"]',
-      },
-    });
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.equal(
-      fs.readFileSync(output, 'utf8'),
-      'eligible=false\nreason_code=operator_deferred\n',
-    );
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-
-  const { workflow: stable } = readWorkflow('release-stable.yml');
-  for (const job of Object.values(stable.jobs ?? {}) as Array<Record<string, any>>) {
-    assert.equal(
-      needsList(job).some((dependency) => dependency === 'admit-standard-vm' || dependency === 'certify-standard-vm'),
-      false,
-    );
-  }
 });
 
 test('operator-deferred certification produces explicit not_run without a physical job', (t) => {

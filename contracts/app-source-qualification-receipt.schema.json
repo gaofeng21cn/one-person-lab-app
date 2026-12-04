@@ -38,7 +38,7 @@
       ],
       "properties": {
         "repository": { "const": "gaofeng21cn/one-person-lab-app" },
-        "workflow": { "const": ".github/workflows/release-source-qualification.yml" },
+        "workflow": { "const": ".github/workflows/release-stable.yml" },
         "event": { "const": "workflow_dispatch" },
         "operation_scope": {
           "enum": ["stable_operation_source_preflight", "standalone_diagnostic"]

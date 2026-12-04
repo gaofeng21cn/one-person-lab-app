@@ -115,21 +115,6 @@ export function collectBunToolchainCompatibilityViolations(
         'Setup bun',
       ),
     },
-    {
-      id: 'windows-updater-package-validation',
-      version: stepBunVersion(
-        readYaml(
-          path.join(
-            appRoot,
-            '.github',
-            'workflows',
-            'windows-updater-package-validation.yml',
-          ),
-        ),
-        'build-windows-updater-package',
-        'Setup Bun',
-      ),
-    },
   ];
   const violations: string[] = [];
   if (typeof appBunVersion !== 'string' || !versionParts(appBunVersion)) {
@@ -168,7 +153,7 @@ export function collectBunToolchainCompatibilityViolations(
     );
   }
   for (const caller of callers) {
-    if (studio && ['webui-dockerfile', 'windows-updater-package-validation'].includes(caller.id)) continue;
+    if (studio && caller.id === 'webui-dockerfile') continue;
     if (caller.version !== appBunVersion) {
       violations.push(
         `${caller.id} Bun version ${caller.version || '(missing)'} must equal ${appBunVersion}.`,

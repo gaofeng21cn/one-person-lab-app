@@ -208,10 +208,6 @@ test('new Standard consumes frozen protected evidence before sealing its run-bou
   );
   assert.match(stable['run-name'], /format\('OPL Stable \{0\} \{1\}', inputs\.operation, github\.run_id\)/);
   assert.equal(stable.jobs['source-qualification'], undefined);
-  assert.doesNotMatch(
-    readWorkflow('release-stable.yml'),
-    /uses:\s*\.\/\.github\/workflows\/release-source-qualification\.yml/,
-  );
   assert.deepEqual(stable.jobs.admission.needs, ['protected-operation-admission']);
   assert.equal(stable.jobs.admission.if, "${{ always() && inputs.entry == 'framework_release' }}");
   const stableAdmission = String(stable.jobs.admission.steps.find(

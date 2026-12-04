@@ -151,8 +151,6 @@ function validateReleasePlatformMatrix(releaseChannel, shellPaths, validationPro
       'exact_standard_bundle_release_updater_version'
     || windowsUpdater?.authenticode_receipt !==
       'opl-windows-authenticode-receipt.json'
-    || windowsUpdater?.upgrade_vm_qualification?.workflow !==
-      '.github/workflows/windows-updater-upgrade-vm-preflight.yml'
     || windowsUpdater?.upgrade_vm_qualification?.admission_validator !==
       'scripts/validate-windows-updater-upgrade-vm-admission.ts'
     || windowsUpdater?.upgrade_vm_qualification?.host_dry_run_harness !==

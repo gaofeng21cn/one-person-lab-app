@@ -156,12 +156,9 @@ test('release platform contract keeps the primary Stable platform separate from 
     unknown_result_policy: 'owner_authoritative_read_only_reconcile_no_retry_rerun_redispatch_or_cancel',
   });
   assert.deepEqual(release.post_publication_optional_certification.producer.existing_repair_verification, {
-    trigger: 'workflow_dispatch',
     operation: 'verify_existing_repair',
-    authority_binding: 'canonical_main_plus_original_successful_stable_source_run_plus_successful_existing_repair_followup_run',
     required_inputs: ['source_run_id', 'followup_run_id', 'verification_source_commit', 'operator_confirmation'],
     confirmation: 'VERIFY EXISTING ADDITIVE REPAIR',
-    workflow_permissions: { contents: 'read', actions: 'read' },
     public_mutation_allowed: false,
     new_receipt_or_asset_allowed: false,
     reuses_existing_public_repair_receipt: true,
@@ -274,9 +271,6 @@ test('release operations are one-shot, deadline-bound, and fail closed before pu
     '_release-full-addon.yml#publish-full',
     '_release-desktop-platform-addon.yml#append-platform',
     'release-stable-post-success-followups.yml#repair-additive',
-    'release-manual-preview.yml#resume-preview',
-    'release-manual-preview.yml#move-latest-pointer',
-    'release-manual-full-preview.yml#mutate',
   ]);
   assert.equal(operations.operator_entry, 'npm run release:stable-dispatch');
   assert.equal(operations.dispatch_plan_schema, 'opl_app_stable_dispatch_plan.v1');

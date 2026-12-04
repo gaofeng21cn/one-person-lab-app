@@ -56,7 +56,7 @@ function input(files: ReturnType<typeof fixture>): SourceQualificationBuildInput
     runId: '30230000001',
     runAttempt: 1,
     repository: 'gaofeng21cn/one-person-lab-app',
-    workflow: '.github/workflows/release-source-qualification.yml',
+    workflow: '.github/workflows/release-stable.yml',
     event: 'workflow_dispatch',
     ref: 'refs/heads/main',
     headSha: appSha,
@@ -69,7 +69,6 @@ function input(files: ReturnType<typeof fixture>): SourceQualificationBuildInput
     preflightManifestPath: files.preflight,
     cohortManifestPath: files.cohort,
     workflowPaths: [
-      '.github/workflows/release-source-qualification.yml',
       'contracts/app-source-qualification-receipt.schema.json',
       'scripts/source-qualification-receipt.ts',
       'scripts/validate-source-qualification-receipt.ts',
