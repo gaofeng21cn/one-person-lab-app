@@ -29,6 +29,8 @@ export type RuntimeExecutableIdentity = {
   opl_version: string;
   codex_path: string;
   codex_version: string;
+  agy_path?: string | null;
+  agy_version?: string | null;
   runtime_cohort_ref: string;
 };
 
@@ -172,21 +174,53 @@ function readExecutableVersion(executable: string, env: NodeJS.ProcessEnv): stri
   return version.split(/\r?\n/, 1)[0];
 }
 
+function resolveOptionalAgyExecutable(env: NodeJS.ProcessEnv, explicitCommand?: string): string | null {
+  const override = explicitCommand?.trim() || env.OPL_AGY_BIN?.trim();
+  if (override) {
+    try {
+      fs.accessSync(override, fs.constants.X_OK);
+      return path.resolve(override);
+    } catch {
+      return null;
+    }
+  }
+  for (const candidate of executableCandidates('agy', env)) {
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return path.resolve(candidate);
+    } catch {
+      // Optional backend CLI: fail open when absent from PATH.
+    }
+  }
+  return null;
+}
+
 export function resolveGuiRuntimeIdentity(options: {
   env?: NodeJS.ProcessEnv;
   oplCommand?: string;
   codexCommand?: string;
+  agyCommand?: string;
 } = {}): RuntimeExecutableIdentity {
   const env = options.env ?? process.env;
   const oplPath = resolveExecutable(options.oplCommand ?? 'opl', env);
   const codexPath = resolveExecutable(options.codexCommand ?? 'codex', env);
   const oplVersion = readOplPackageVersion(oplPath) ?? readExecutableVersion(oplPath, env);
   const codexVersion = readExecutableVersion(codexPath, env);
+  const agyPath = resolveOptionalAgyExecutable(env, options.agyCommand);
+  let agyVersion: string | null = null;
+  if (agyPath) {
+    try {
+      agyVersion = readExecutableVersion(agyPath, env);
+    } catch {
+      agyVersion = null;
+    }
+  }
   const cohortPayload = JSON.stringify({
     opl_path: oplPath,
     opl_version: oplVersion,
     codex_path: codexPath,
     codex_version: codexVersion,
+    ...(agyPath ? { agy_path: agyPath, agy_version: agyVersion } : {}),
   });
   const cohortHash = crypto.createHash('sha256').update(cohortPayload).digest('hex');
   return {
@@ -195,6 +229,8 @@ export function resolveGuiRuntimeIdentity(options: {
     opl_version: oplVersion,
     codex_path: codexPath,
     codex_version: codexVersion,
+    agy_path: agyPath,
+    agy_version: agyVersion,
     runtime_cohort_ref: `sha256:${cohortHash}`,
   };
 }
@@ -211,6 +247,7 @@ export function buildNativeCandidateOpenArgs(options: {
     PATH: env.PATH ?? '',
     OPL_APP_OPL_BIN: options.runtimeIdentity.opl_path,
     OPL_CODEX_BIN: options.runtimeIdentity.codex_path,
+    ...(options.runtimeIdentity.agy_path ? { OPL_AGY_BIN: options.runtimeIdentity.agy_path } : {}),
     OPL_NATIVE_WORKBENCH_CODEX_CWD: options.workspace,
     OPL_NATIVE_WORKBENCH_READ_ONLY: options.allowActions ? '0' : '1',
     OPL_APP_RUNTIME_IDENTITY_JSON: JSON.stringify(options.runtimeIdentity),

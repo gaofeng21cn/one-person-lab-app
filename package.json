@@ -33,7 +33,7 @@
     "i18n:types": "node --experimental-strip-types scripts/run-active-shell-command.ts bun run i18n:types",
     "i18n:check": "node --experimental-strip-types scripts/run-active-shell-command.ts node scripts/check-i18n.js",
     "test": "npm run test:source",
-    "test:source": "npm run test:ownership && npm run typecheck && npm run codex:model-policy:check && npm run validate:app-root-boundary && node --experimental-strip-types --test tests/optional/ensure-active-shell.test.ts",
+    "test:source": "npm run test:ownership && npm run typecheck && npm run codex:model-policy:check && npm run validate:app-root-boundary && node --experimental-strip-types --test tests/optional/ensure-active-shell.test.ts tests/optional/dual-backend-routing-contract.test.ts",
     "test:full": "node --experimental-strip-types scripts/run-active-shell-tests.ts",
     "test:coverage": "node --experimental-strip-types scripts/run-active-shell-command.ts bun run test:coverage",
     "test:contract": "node --experimental-strip-types scripts/run-active-shell-command.ts bun run test:contract",

@@ -167,6 +167,7 @@
     "studio_plugins": [
       "opl-dsh-tool-mcp",
       "opl-codex-native",
+      "opl-agy-native",
       "opl-framework-bridge",
       "opl-host-core",
       "opl-web-routes"
@@ -390,6 +391,7 @@
       "dsh_tools_to_codex_mcp_bridge",
       "dsh_tool_plugin_compatibility",
       "opl_codex_native_plugin",
+      "opl_agy_native_plugin",
       "opl_framework_bridge_plugin",
       "upstream_dsh_upgrade_replay_contract",
       "opl_packaged_runtime_extra_resource",
@@ -620,6 +622,7 @@
         },
         "launcher_env_abi": [
           "OPL_CODEX_BIN",
+          "OPL_AGY_BIN",
           "OPL_APP_OPL_BIN",
           "OPL_NATIVE_WORKBENCH_CODEX_CWD",
           "OPL_NATIVE_WORKBENCH_READ_ONLY"

@@ -12,7 +12,7 @@ One Person Lab App 将 **Codex CLI（`codex`）** 与 **AGY CLI（`agy`，Antigr
 1. **界面继续隐藏后端选择器**：首页与会话内均不展示 CLI / Backend 切换控件（`home_executor_selector_visible: false`、`conversation_backend_selector_visible: false`）。用户只需选择模型与推理强度。
 2. **按模型族无感自动路由**：
    - 选择 **GPT 系列模型**（如 `gpt-6.2-astra`、`gpt-6.2-sol` 等）或保持默认 `Auto`（解析至当前默认前沿模型 `gpt-6.2-astra + max`）时，自动路由至 **Codex CLI**（`opl-codex-native`，`codex app-server`）。
-   - 选择 **Gemini 系列模型**——首发旗舰为 OPL Gateway 提供的 **`gemini-4-neon`**（默认锁定最高推理强度 **`xhigh`**，用户可在推理菜单手动覆写；后续 Gateway 上架的新 `gemini-*` 模型动态归入同一家族并默认取最高支持强度）——自动路由至 **AGY CLI**（`opl-agy-native`，`agy acp --stdio`）。
+   - 选择 **Gemini 系列模型**——首发旗舰为 OPL Gateway 提供的 **`gemini-4-neon`**（默认锁定最高推理强度 **`xhigh`**，用户可在推理菜单手动覆写；后续 Gateway 上架的新 `gemini-*` 模型动态归入同一家族并默认取最高支持强度）——自动路由至 **AGY CLI**（`opl-agy-native`，`agy --input-format stream-json --output-format stream-json`）。
 3. **OPL Gateway 首次登录双分组自动配钥**：用户使用 OPL Gateway 账号登录并确认“设为模型访问方式”时，Framework 自动并行对账 **`codex` 分组** 与 **`gemini` 分组** 两把托管 API Key，分别完成 `$CODEX_HOME/config.toml` 绑定与受保护本地凭据落盘（`0600`），用户无需手工申请或粘贴第二把密钥。
 4. **保下限、争上限、弹性开放**：
    - **保下限（L0）**：任一后端 CLI 缺失或某一 Gateway 分组暂未开通时，绝不阻塞 App 启动或另一健康后端的正常对话；仅在用户显式选择缺失后端对应的模型族时给出单行就地引导。
@@ -69,8 +69,8 @@ One Person Lab App 将 **Codex CLI（`codex`）** 与 **AGY CLI（`agy`，Antigr
 | **单轮显式点名 `@Skill`** | `turn/start` 传入 `{ type: "skill", name, path }` | `opl-agy-native` 将点名项编译为受控 `<opl_invoked_skills>` 指引块（附精确 `SKILL.md` 绝对路径），指示模型读取并执行对应规程 |
 | **OPL 标准智能体** | `threadDeveloperInstructions` + `additionalContext` | 升级路由快照为后端中立字段（保留 `codex_visible_entry` 兼容），向 AGY 首轮注入等价 `<opl_standard_agent_selection>` 路由快照（及可选 `--agent` 绑定），中途切智能体注入 `<opl_turn_agent_override>` |
 | **全局指令 `AGENTS.md` 与附加指令** | `$CODEX_HOME/AGENTS.md` + `developerInstructions` | 全局指令保存时双向镜像至 `$CODEX_HOME/AGENTS.md` 与受管 `~/.opl/carriers/agy-home/GEMINI.md`（配合 `--gemini-dir` 隔离加载，不污染用户个人全局配置）；会话附加指令注入首轮 `<opl_developer_instructions>` |
-| **宿主与扩展 MCP 工具桥** | `-c mcp_servers.<id>.*` 挂载 `opl_studio_dsh`、`sharedAppsMcp`、`dsh_cua` | `OplHostCore` 抽离公共 `HostMcpTopology`，同时写入 ACP `session/new.mcpServers` 与 `--settings` 的 `mcpServers`（合并宿主三桥与已启用 Package MCP） |
-| **三档权限与人工审批** | `:danger-full-access` / `:workspace` / `:read-only` | 分别映射 `--dangerously-skip-permissions --mode auto`、`--mode accept-edits --add-dir <cwd>`、`--mode plan --sandbox`；ACP `session/request_permission` 归一化为前端同一 `codex/server-request` 审批卡片 |
+| **宿主与扩展 MCP 工具桥** | `-c mcp_servers.<id>.*` 挂载 `opl_studio_dsh`、`sharedAppsMcp`、`dsh_cua` | `OplHostCore` 抽离公共 `HostMcpTopology`，写入会话临时 `--settings` 的 `mcpServers`（合并宿主三桥与已启用 Package MCP） |
+| **三档权限与执行模式** | `:danger-full-access` / `:workspace` / `:read-only` | 分别映射 `--dangerously-skip-permissions --mode auto`、`--mode accept-edits --add-dir <cwd>`、`--mode plan --sandbox`；`stream-json` 工具调用与流式文本块归一化为前端统一 `codex/*` 事件流 |
 
 ## 6. 验证门禁
 
