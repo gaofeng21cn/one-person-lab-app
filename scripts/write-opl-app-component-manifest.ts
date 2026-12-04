@@ -25,11 +25,15 @@ export type AppComponentManifestInput = {
   sourceCommit: string;
   shellCommit: string;
   frameworkCommit: string;
+  shellFingerprint?: string;
+  bootstrapFingerprint?: string;
   tag: string;
   releaseUrl: string;
   assets: ReleaseAsset[];
   repo: string;
 };
+
+const sha256PrefixedPattern = /^sha256:[0-9a-f]{64}$/;
 
 function releaseIdentity(version: string, updaterVersion: string) {
   const versionChannel = version.includes('-nightly')
@@ -102,6 +106,8 @@ function options(argv: string[]) {
       'source-commit': { type: 'string' },
       'shell-commit': { type: 'string' },
       'framework-commit': { type: 'string' },
+      'shell-fingerprint': { type: 'string' },
+      'bootstrap-fingerprint': { type: 'string' },
       'release-json': { type: 'string' },
       output: { type: 'string' },
       repo: { type: 'string', default: 'gaofeng21cn/one-person-lab-app' },
@@ -113,14 +119,18 @@ function options(argv: string[]) {
   const sourceCommit = values['source-commit']?.trim() ?? '';
   const shellCommit = values['shell-commit']?.trim() ?? '';
   const frameworkCommit = values['framework-commit']?.trim() ?? '';
+  const shellFingerprint = values['shell-fingerprint']?.trim() || undefined;
+  const bootstrapFingerprint = values['bootstrap-fingerprint']?.trim() || undefined;
   if (!/^\d{2}\.\d{1,2}\.\d{1,2}(?:(?:-r[1-9][0-9]*)|-nightly(?:\.r[1-9][0-9]*)?|-preview\.r[1-9][0-9]*)?$/.test(version)
     || !updaterVersion
     || !/^[0-9a-f]{40}$/.test(sourceCommit)
     || !/^[0-9a-f]{40}$/.test(shellCommit)
     || !/^[0-9a-f]{40}$/.test(frameworkCommit)
+    || (shellFingerprint !== undefined && !sha256PrefixedPattern.test(shellFingerprint))
+    || (bootstrapFingerprint !== undefined && !sha256PrefixedPattern.test(bootstrapFingerprint))
     || !values['release-json']
     || !values.output) {
-    throw new Error('Pass --version <display-version> --updater-version <machine-semver> --source-commit <sha> --shell-commit <sha> --framework-commit <sha> --release-json <json> --output <json>.');
+    throw new Error('Pass --version <display-version> --updater-version <machine-semver> --source-commit <sha> --shell-commit <sha> --framework-commit <sha> [--shell-fingerprint <sha256:...>] [--bootstrap-fingerprint <sha256:...>] --release-json <json> --output <json>.');
   }
   return {
     version,
@@ -128,6 +138,8 @@ function options(argv: string[]) {
     sourceCommit,
     shellCommit,
     frameworkCommit,
+    shellFingerprint,
+    bootstrapFingerprint,
     releaseJson: path.resolve(values['release-json']),
     output: path.resolve(values.output),
     repo: values.repo?.trim() ?? 'gaofeng21cn/one-person-lab-app',
@@ -154,6 +166,12 @@ export function createAppComponentManifest(input: AppComponentManifestInput) {
   const identity = releaseIdentity(input.version, input.updaterVersion);
   if (input.tag !== `v${input.version}`) {
     throw new Error(`Release tag does not describe v${input.version}.`);
+  }
+  if (input.shellFingerprint !== undefined && !sha256PrefixedPattern.test(input.shellFingerprint)) {
+    throw new Error(`Invalid shellFingerprint: ${input.shellFingerprint}`);
+  }
+  if (input.bootstrapFingerprint !== undefined && !sha256PrefixedPattern.test(input.bootstrapFingerprint)) {
+    throw new Error(`Invalid bootstrapFingerprint: ${input.bootstrapFingerprint}`);
   }
   const hasUniversalInstaller = input.assets.some(
     (asset) => asset.name?.trim() === 'opl-install.sh',
@@ -182,6 +200,8 @@ export function createAppComponentManifest(input: AppComponentManifestInput) {
     version: input.version,
     release_version: input.version,
     updater_version: input.updaterVersion,
+    ...(input.shellFingerprint ? { shell_fingerprint: input.shellFingerprint } : {}),
+    ...(input.bootstrapFingerprint ? { bootstrap_fingerprint: input.bootstrapFingerprint } : {}),
     quality_status: identity.qualityStatus,
     build_trigger: identity.buildTrigger,
     preview_kind: identity.previewKind,
@@ -220,6 +240,8 @@ function main() {
     sourceCommit: input.sourceCommit,
     shellCommit: input.shellCommit,
     frameworkCommit: input.frameworkCommit,
+    shellFingerprint: input.shellFingerprint,
+    bootstrapFingerprint: input.bootstrapFingerprint,
     tag,
     releaseUrl: String(release.url ?? ''),
     assets: Array.isArray(release.assets) ? release.assets : [],

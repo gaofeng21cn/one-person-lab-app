@@ -81,7 +81,7 @@ export type AppDeliveryTopology = {
     second_session_store_or_action_bus_allowed: false;
   };
   runtime: {
-    supported_backend_scope: 'codex_cli_only';
+    supported_backend_scope: 'codex_cli_only' | 'codex_and_agy_cli';
     codex_interface: 'codex_app_server';
     codex_transport_by_carrier: Record<AppRuntimeForm, 'opl_codex_native_managed_app_server_stdio'>;
     opl_integration: 'framework_app_state_action_authentication_and_channel_callbacks_only';

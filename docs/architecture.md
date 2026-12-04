@@ -23,8 +23,12 @@ carrier qualification, release policy and user documentation. Framework owns
 generic discovery, presence checks, runtime aggregation and action producers.
 Agent Packages own business task lifecycle, domain schemas, artifacts and quality
 verdicts. In Framework v2, Runway records execution in SQLite and recovers work
-under the local `opld` service. Codex App Server owns thread identity, history,
-permissions and the Codex execution protocol.
+under the local `opld` service. Codex App Server (`codex`) and Antigravity CLI
+(`agy`) serve as dual first-class execution backends behind seamless model-family
+routing (`gpt-*` -> Codex CLI, `gemini-*` such as `gemini-4-neon` at `xhigh` -> AGY CLI;
+see [dual-backend routing SSOT](product/gui/dual-backend-model-routing.md)), each
+retaining its own canonical thread store and permission boundaries without a
+second Studio session database.
 
 Persistent service launchers retain discovered absolute carrier entrypoints,
 including stable executable symlinks. They do not turn those links into saved

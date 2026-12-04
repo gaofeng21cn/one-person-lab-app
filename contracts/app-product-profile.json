@@ -165,7 +165,7 @@
       "second_session_store_or_action_bus_allowed": false
     },
     "runtime": {
-      "supported_backend_scope": "codex_cli_only",
+      "supported_backend_scope": "codex_and_agy_cli",
       "codex_interface": "codex_app_server",
       "codex_transport_by_carrier": {
         "electron_desktop": "opl_codex_native_managed_app_server_stdio",
@@ -1248,6 +1248,11 @@
             "id": "gpt-5.5",
             "label_zh": "5.5",
             "label_en": "5.5"
+          },
+          {
+            "id": "gemini-4-neon",
+            "label_zh": "Gemini 4 Neon",
+            "label_en": "Gemini 4 Neon"
           }
         ]
       },
@@ -1950,12 +1955,14 @@
         "gpt-5.6-sol",
         "gpt-5.6-terra",
         "gpt-5.6-luna",
-        "gpt-5.5"
+        "gpt-5.5",
+        "gemini-4-neon"
       ],
       "known_model_reasoning_effort_overrides": {
         "gpt-5.6-sol": "max",
         "gpt-6-astra": "max",
-        "gpt-6.2-astra": "max"
+        "gpt-6.2-astra": "max",
+        "gemini-4-neon": "xhigh"
       },
       "unknown_default_model_policy": "ignore_catalog_default_for_app_auto",
       "unknown_model_reasoning_effort_policy": "highest_supported_reasoning_effort_from_catalog",
@@ -2002,6 +2009,47 @@
       "empty_value_policy": "inject_nothing",
       "reset_behavior": "clear_additional_instructions",
       "effect": "next_new_conversation"
+    }
+  },
+  "agy": {
+    "executor_id": "agy_cli",
+    "binary_name": "agy",
+    "default_model": "gemini-4-neon",
+    "default_reasoning_effort": "xhigh",
+    "gateway_group_id": "gemini",
+    "model_family_prefixes": ["gemini-"],
+    "admitted_models": [
+      {
+        "id": "gemini-4-neon",
+        "label_zh": "Gemini 4 Neon",
+        "label_en": "Gemini 4 Neon",
+        "default_reasoning_effort": "xhigh",
+        "supported_reasoning_efforts": ["low", "medium", "high", "xhigh", "max"],
+        "gateway_group_id": "gemini"
+      }
+    ],
+    "app_runtime_home": {
+      "default_path": "~/.opl/state/carriers/agy-home",
+      "override_env": "OPL_AGY_HOME",
+      "instruction_mirror_files": ["GEMINI.md", "AGENTS.md"]
+    },
+    "gateway_env_policy": {
+      "base_url_env": "GOOGLE_GEMINI_BASE_URL",
+      "api_key_env": "GEMINI_API_KEY",
+      "base_url_strip_v1_suffix": true,
+      "scrubbed_env_vars": [
+        "GOOGLE_API_KEY",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "GOOGLE_GENAI_USE_VERTEXAI",
+        "GOOGLE_CLOUD_PROJECT",
+        "GOOGLE_CLOUD_LOCATION",
+        "GOOGLE_CLOUD_QUOTA_PROJECT",
+        "CLOUDSDK_CORE_PROJECT",
+        "GCLOUD_PROJECT",
+        "VERTEX_PROJECT",
+        "VERTEXAI_PROJECT",
+        "VERTEXAI_LOCATION"
+      ]
     }
   },
   "first_run": {

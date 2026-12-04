@@ -82,36 +82,48 @@ it records one verified compatible combination. DSH's active profile and officia
 `clientModules` graph remain the runtime authority. The App release controller must still
 admit the candidate before signing or publishing it.
 
-### Track 3 — Stable release
+### Track 3 — Low-frequency carrier release & optional baseline refresh
 
-#### Shell-unchanged path (most releases)
+Because Track 1 (`dsh-plugins-latest`), Framework Base (`opl update apply`), and OPL
+Packages (`opl packages update`) keep existing installations up to date continuously,
+**ordinary feature, UI, and agent iterations stop at Track 2 and do NOT trigger
+`release-stable.yml`**. Desktop carrier releases run at a much lower cadence under two
+explicit scenarios:
 
-**Precondition**: Electron, DSH cohort, and the `AppWebEntry` boot shell are identical to the
-previous Stable release bytes. A passing composition receipt from Track 2 exists.
+#### Scenario A: Shell-changed carrier release (required for existing users)
+
+When Electron, the pinned DSH cohort, `desktop/` main-process code, `AppWebEntry` boot
+shell, or non-plugin carrier dependencies change, `oplShellFingerprint` changes:
+
+1. Run a new Track 2 composition test if the DSH cohort or shared contracts changed.
+2. Dispatch `release-stable.yml` (optionally passing `composition_run_id` when its receipt
+   matches the frozen App and Studio commits).
+3. Existing Desktop users detect the new `oplShellFingerprint` and upgrade via repaired
+   `.blockmap` differential block downloads (`blockMapSize` synchronized post-notarization,
+   `updaterCacheDirName` preserved, and cross-tag GitHub Release blockmap resolution active).
+
+#### Scenario B: Periodic shell-unchanged baseline refresh (for first-time installers only)
+
+**Precondition**: Electron, DSH cohort, `desktop/`, and the `AppWebEntry` boot shell are
+identical to the previous Stable release (`oplShellFingerprint` unchanged), and a passing
+composition receipt from Track 2 exists. Dispatched occasionally (e.g., at major milestones)
+so brand-new DMG/EXE first-time installers start with pre-bundled current plugins.
 
 Steps:
 1. Pass the successful Studio composition run to
-   `release:stable-dispatch ... --composition-run-id <run>`. The App source gate records
+   `release-stable.yml` (`composition_run_id=<run>`). The App source gate records
    the exact producer run and build-input archive digest in its operation fingerprint.
 2. Download the input, verify the producer workflow, App/Studio commits, archive digest and
-   receipt, then install the tested tarballs with the receipt lockfile. Do not create a
+   receipt, then install the tested tarballs with the receipt lockfile without creating a
    second runtime Bundle Profile.
-3. Build the versioned carrier bundle using the published Host and Client plugin bytes.
-   Build the boot shell and private Superagent engine as carrier inputs.
-4. The same composition is installed for macOS, Linux, Windows and the Windows Guest Host
-   build. Renderer cache identity includes the registry-composition mode.
-5. Sign and notarize via the existing `release-stable.yml` path. Standard clean-install
-   acceptance applies to the exact signed package before publication.
-
-Release duration is measured per candidate rather than asserted in advance. Published
-Host and Client plugin compilation can be reused; signing, notarization and installed
-acceptance remain required. The small boot shell remains carrier-owned.
-
-#### Shell-changed path
-
-When Electron or the DSH cohort changes, the carrier build remains necessary. The same
-composition input can be used when its receipt declares the exact frozen App and Studio
-commits. A changed DSH cohort or changed client carrier requires a new composition test.
+3. Build the versioned carrier bundle using the published Host and Client plugin bytes and
+   stamp the unchanged `oplShellFingerprint` into `package.json`, `latest*.yml`, and
+   `opl-app-component-manifest.json`.
+4. Sign, notarize, synchronize post-staple ZIP `sha512`/`size`/`blockMapSize`, and validate
+   via `release-stable.yml`.
+5. **Existing Desktop users whose `oplShellFingerprint` already matches skip the carrier
+   download completely (`shellEquivalentSkipped: true`, `0 B` carrier traffic)** and stay
+   current via Track 1 plugin updates.
 
 ## Registry and Public Feed
 

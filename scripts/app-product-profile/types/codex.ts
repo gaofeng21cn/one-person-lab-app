@@ -86,3 +86,33 @@ export type AppCodexProfile = {
     effect: string;
   };
 };
+
+export type AppAgyAdmittedModel = {
+  id: string;
+  label_zh: string;
+  label_en: string;
+  default_reasoning_effort: string;
+  supported_reasoning_efforts: string[];
+  gateway_group_id: string;
+};
+
+export type AppAgyProfile = {
+  executor_id: 'agy_cli';
+  binary_name: 'agy';
+  default_model: string;
+  default_reasoning_effort: string;
+  gateway_group_id: string;
+  model_family_prefixes: string[];
+  admitted_models: AppAgyAdmittedModel[];
+  app_runtime_home: {
+    default_path: string;
+    override_env: string;
+    instruction_mirror_files: string[];
+  };
+  gateway_env_policy: {
+    base_url_env: 'GOOGLE_GEMINI_BASE_URL';
+    api_key_env: 'GEMINI_API_KEY';
+    base_url_strip_v1_suffix: true;
+    scrubbed_env_vars: string[];
+  };
+};

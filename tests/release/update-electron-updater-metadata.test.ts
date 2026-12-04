@@ -65,13 +65,52 @@ test('rebinds only the finalized DMG entries in electron-updater metadata', () =
 
     const result = updateElectronUpdaterMetadataForArtifact(dmgPath, root);
     const metadata = parseYaml(fs.readFileSync(path.join(root, 'latest-mac.yml'), 'utf8'));
-    const dmg = metadata.files.find((entry) => entry.url === dmgName);
-    const zip = metadata.files.find((entry) => entry.url === zipName);
+    const dmg = metadata.files.find((entry: { url: string }) => entry.url === dmgName);
+    const zip = metadata.files.find((entry: { url: string }) => entry.url === zipName);
     assert.equal(dmg.sha512, crypto.createHash('sha512').update(fs.readFileSync(dmgPath)).digest('base64'));
     assert.equal(dmg.size, fs.statSync(dmgPath).size);
     assert.deepEqual(zip, { url: zipName, sha512: 'zip-sha', size: 12 });
     assert.equal(metadata.path, zipName);
     assert.deepEqual(result.metadata_files, ['latest-mac.yml']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('synchronizes finalized ZIP blockMapSize and preserves oplShellFingerprint after post-staple repackaging', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-updater-final-zip-'));
+  try {
+    const zipName = 'One-Person-Lab-26.12.5-mac-arm64.zip';
+    const dmgName = 'One-Person-Lab-26.12.5-mac-arm64.dmg';
+    const zipPath = path.join(root, zipName);
+    const blockmapPath = `${zipPath}.blockmap`;
+    const shellFp = `sha256:${'f'.repeat(64)}`;
+    fs.writeFileSync(zipPath, 'repackaged-stapled-zip-payload-bytes\n');
+    fs.writeFileSync(blockmapPath, 'new-post-staple-blockmap-payload-bytes-longer\n');
+    fs.writeFileSync(path.join(root, 'latest-mac.yml'), [
+      'version: 26.12.591',
+      `oplShellFingerprint: ${shellFp}`,
+      'files:',
+      `  - url: ${zipName}`,
+      '    sha512: old-zip-sha',
+      '    size: 100',
+      '    blockMapSize: 12',
+      `  - url: ${dmgName}`,
+      '    sha512: dmg-sha',
+      '    size: 200',
+      `path: ${zipName}`,
+      'sha512: old-zip-sha',
+      '',
+    ].join('\n'));
+
+    const result = updateElectronUpdaterMetadataForArtifact(zipPath, root);
+    const metadata = parseYaml(fs.readFileSync(path.join(root, 'latest-mac.yml'), 'utf8'));
+    const zip = metadata.files.find((entry: { url: string }) => entry.url === zipName);
+    assert.equal(metadata.oplShellFingerprint, shellFp);
+    assert.equal(zip.size, fs.statSync(zipPath).size);
+    assert.equal(zip.blockMapSize, fs.statSync(blockmapPath).size);
+    assert.equal(result.artifact.blockMapSize, fs.statSync(blockmapPath).size);
+    assert.equal(metadata.sha512, zip.sha512);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

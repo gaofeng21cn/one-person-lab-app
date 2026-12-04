@@ -30,6 +30,9 @@ One Person Lab App 默认保存的是 `Auto` 模式，不是某次解析得到�
    不再硬编码 GPT-5.6 的旧兼容值。
 7. 固定选择从目录消失时，保留为不可用选择，直到用户恢复 Auto 或另选模型。
    自动模式只保存 Auto，不保存旧解析快照。
+8. 双后端模型族无感分流（GPT 系列走 Codex CLI，`gemini-4-neon` 默认 `xhigh` 及后续
+   `gemini-*` 走 AGY CLI）与统一能力注入详见
+   [双后端无感模型路由规范](dual-backend-model-routing.md)。
 
 当前 Studio 通过 App-admitted resolver 使用外部或 Framework-managed Codex CLI；精确
 版本来自当前 qualification inputs 与实际运行回读，不在此维护第二版本表。App 将目录中可用的

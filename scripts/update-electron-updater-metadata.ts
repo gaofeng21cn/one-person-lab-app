@@ -7,11 +7,12 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 
-type UpdaterFile = { url?: unknown; sha512?: unknown; size?: unknown };
+type UpdaterFile = { url?: unknown; sha512?: unknown; size?: unknown; blockMapSize?: unknown };
 type UpdaterMetadata = {
   path?: unknown;
   sha512?: unknown;
   files?: unknown;
+  oplShellFingerprint?: unknown;
 };
 
 export function isElectronUpdaterMetadataName(name: string) {
@@ -29,10 +30,19 @@ export function isElectronUpdaterMetadataName(name: string) {
 
 function artifactIdentity(artifactPath: string) {
   const bytes = fs.readFileSync(artifactPath);
+  const blockmapPath = `${artifactPath}.blockmap`;
+  let blockMapSize: number | undefined;
+  if (fs.existsSync(blockmapPath)) {
+    const stat = fs.statSync(blockmapPath);
+    if (stat.isFile() && stat.size > 0) {
+      blockMapSize = stat.size;
+    }
+  }
   return {
     name: path.basename(artifactPath),
     sha512: crypto.createHash('sha512').update(bytes).digest('base64'),
     size: bytes.length,
+    ...(blockMapSize !== undefined ? { blockMapSize } : {}),
   };
 }
 
@@ -53,6 +63,9 @@ export function updateElectronUpdaterMetadataForArtifact(artifactPath: string, m
         if (entry?.url === identity.name) {
           entry.sha512 = identity.sha512;
           entry.size = identity.size;
+          if (identity.blockMapSize !== undefined) {
+            entry.blockMapSize = identity.blockMapSize;
+          }
           matched = true;
         }
       }

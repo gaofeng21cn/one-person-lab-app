@@ -4,6 +4,7 @@
     "scripts/validate-workflows.ts",
     "scripts/release-version.ts",
     "scripts/resolve-nightly-version.ts",
+    "scripts/evaluate-nightly-carrier-gate.ts",
     "scripts/write-opl-app-component-manifest.ts",
     "scripts/generate-release-notes.ts",
     "scripts/generate-frozen-universal-installer.ts",

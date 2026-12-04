@@ -1181,7 +1181,26 @@
     "forbidden_external_targets": [
       "developer_checkout_selection",
       "homebrew_or_global_tool_upgrade"
-    ]
+    ],
+    "shell_equivalence_skip": {
+      "schema": "opl_desktop_shell_fingerprint.v1",
+      "field": "oplShellFingerprint",
+      "manifest_field": "shell_fingerprint",
+      "producer": "opl-studio/scripts/desktop/shell-fingerprint.mjs",
+      "runtime_enforcer": "opl-studio/desktop/updater.mjs",
+      "skip_when_equal": true,
+      "excluded_hot_updatable_inputs": [
+        "opl-studio/plugins/{core,extensions,channels}/opl-*"
+      ],
+      "rule": "When a newer published Desktop Release carries the exact same oplShellFingerprint as the running packaged App, desktop/updater.mjs reports not_available with shellEquivalentSkipped=true and downloads zero carrier bytes while DSH plugins, OPL Base, and OPL Packages update independently."
+    },
+    "differential_blockmap": {
+      "macos_zip_blockmap_required": true,
+      "windows_nsis_differential_required": true,
+      "post_staple_blockmap_size_sync": "scripts/update-electron-updater-metadata.ts",
+      "preserve_updater_cache_dir_name": "opl-studio/scripts/desktop/write-app-update-config.mjs",
+      "cross_tag_previous_blockmap_resolver": "opl-studio/desktop/updater.mjs"
+    }
   },
   "local_data_lifecycle": {
     "owner": "one-person-lab-app",
@@ -1588,6 +1607,14 @@
       "latest-arm64-mac.yml",
       "opl-app-component-manifest.json"
     ],
+    "shell_change_gate": {
+      "enabled": true,
+      "evaluator": "scripts/evaluate-nightly-carrier-gate.ts",
+      "shell_fingerprint_producer": "opl-studio/scripts/desktop/shell-fingerprint.mjs",
+      "force_override_input": "force_build",
+      "unchanged_receipt_stage": "unchanged",
+      "rule": "Scheduled or dispatched Nightly runs skip macOS DMG/ZIP rebuilding and emit an opl.release-receipt.v1 unchanged receipt when neither oplShellFingerprint nor first-install bootstrap inputs changed relative to the latest published Nightly component manifest, unless force_build=true is explicitly supplied."
+    },
     "rule": "Nightly production defaults to the daily schedule. A user-explicit development_validation may invoke workflow_dispatch with the exact publish_nonlatest_nightly confirmation and must execute the same scheduled Nightly path. The frozen request, qualification, publication receipt, and followers bind the invocation mode, event, authority source, exact run, and cohort. Neither mode publishes Full or WebUI or changes Latest. A separate explicit protected single-use exact-CAS operation may move Latest to the published Nightly without changing Preview quality; the next qualified Stable reclaims by default. From 26.8.14, Stable display revisions are allocated only from existing same-day Stable tags or Releases. Nightly and Preview display revisions are separate channel namespaces and never consume a Stable -rN slot. Stable uses machine slot 91 plus its own revision so an unsuffixed Stable outranks the same-core Nightly or Preview prerelease without borrowing their display revision. Historical releases before the cutover keep the shared allocator and recorded updater identity."
   },
   "webui_ghcr_image": {

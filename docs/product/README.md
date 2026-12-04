@@ -34,5 +34,6 @@ domain engine.
 | [`gui/opl-studio-plan.md`](gui/opl-studio-plan.md) | `opl-studio` Native successor development, current pre-adoption boundary, minimum-complete product, and staged cutover evidence plan. |
 | [`gui/deepseek-harness-composition-plan.md`](gui/deepseek-harness-composition-plan.md) | DeepSeek Harness GUI reuse boundary and OPL spatial/temporal composition migration plan. |
 | [`gui/settings-control-center.md`](gui/settings-control-center.md) | App-owned Settings Control Center product system and validation boundary. |
+| [`gui/dual-backend-model-routing.md`](gui/dual-backend-model-routing.md) | 双后端（Codex CLI + AGY CLI）无感模型路由、OPL Gateway 双分组配钥及智能体/Skills/指令/MCP 同构注入 SSOT。 |
 
 Retired shell-candidate proof remains in Git history; current adoption policy lives in the App candidate contracts.

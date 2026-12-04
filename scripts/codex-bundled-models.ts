@@ -65,12 +65,25 @@ export function projectBundledCodexModels(
   );
   const ordered = [visible.find((model) => model.slug === defaultModel)!,
     ...visible.filter((model) => model.slug !== defaultModel)];
-  display.visible_models = ordered.map((model) => {
+  const codexVisibleModels = ordered.map((model) => {
     const old = existing.get(model.slug);
     const label = model.display_name.replace(/^GPT[- ]/i, '').replaceAll('-', ' ');
     return { id: model.slug, label_zh: old?.label_zh ?? label, label_en: old?.label_en ?? label };
   });
+  const agyAdmitted = Array.isArray(next.agy?.admitted_models) ? next.agy.admitted_models : [];
+  const codexIds = new Set(codexVisibleModels.map((model) => model.id));
+  const agyVisibleModels = agyAdmitted
+    .filter((model: any) => typeof model?.id === 'string' && model.id.trim() && !codexIds.has(model.id))
+    .map((model: { id: string; label_zh: string; label_en: string }) => {
+      const old = existing.get(model.id);
+      return {
+        id: model.id,
+        label_zh: old?.label_zh ?? model.label_zh,
+        label_en: old?.label_en ?? model.label_en,
+      };
+    });
+  display.visible_models = [...codexVisibleModels, ...agyVisibleModels];
   policy.builtin_model_catalog_source = bundledCodexCatalogSource;
-  policy.frontier_model_preference_order = ordered.map((model) => model.slug);
+  policy.frontier_model_preference_order = display.visible_models.map((model: { id: string }) => model.id);
   return next;
 }

@@ -25,6 +25,11 @@ on:
         required: false
         default: main
         type: string
+      force_build:
+        description: Force macOS Nightly DMG/ZIP rebuild even when shell and bootstrap fingerprints match
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -53,6 +58,12 @@ jobs:
       framework_ref: ${{ steps.meta.outputs.framework_ref }}
       shell_repository: ${{ steps.profile.outputs.shell_repository }}
       shell_root: ${{ steps.profile.outputs.shell_root }}
+      build_required: ${{ steps.gate.outputs.build_required }}
+      gate_reason: ${{ steps.gate.outputs.gate_reason }}
+      shell_fingerprint: ${{ steps.gate.outputs.shell_fingerprint }}
+      bootstrap_fingerprint: ${{ steps.gate.outputs.bootstrap_fingerprint }}
+      previous_published_version: ${{ steps.gate.outputs.previous_published_version }}
+      previous_published_tag: ${{ steps.gate.outputs.previous_published_tag }}
     steps:
       - name: Checkout canonical App main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,9 +130,43 @@ jobs:
             echo "framework_ref=$framework_ref"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Checkout shallow Studio source for shell fingerprint gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.profile.outputs.shell_repository }}
+          ref: ${{ steps.meta.outputs.shell_ref }}
+          path: ${{ steps.profile.outputs.shell_root }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Evaluate Nightly shell and bootstrap change gate
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_BUILD: ${{ inputs.force_build && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          shell_fp="$(node '${{ steps.profile.outputs.shell_root }}/scripts/desktop/shell-fingerprint.mjs')"
+          prev_dir="$RUNNER_TEMP/prev-nightly-manifest"
+          mkdir -p "$prev_dir"
+          latest_nightly_tag="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --exclude-drafts --exclude-pre-releases=false --json tagName,isPrerelease --jq '[.[] | select(.isPrerelease and (.tagName | contains("-nightly")))][0].tagName // ""' || true)"
+          prev_args=()
+          if [ -n "$latest_nightly_tag" ]; then
+            if gh release download "$latest_nightly_tag" --repo "$GITHUB_REPOSITORY" --pattern opl-app-component-manifest.json --dir "$prev_dir" --clobber 2>/dev/null; then
+              prev_args=(--previous-manifest "$prev_dir/opl-app-component-manifest.json")
+            fi
+          fi
+          node --experimental-strip-types scripts/evaluate-nightly-carrier-gate.ts \
+            --app-root . \
+            --shell-fingerprint "$shell_fp" \
+            --force-build "$FORCE_BUILD" \
+            --github-output "$GITHUB_OUTPUT" \
+            "${prev_args[@]}"
+
   build-macos:
     name: Build Nightly macOS arm64 package
     needs: [prepare]
+    if: ${{ needs.prepare.outputs.build_required == 'true' }}
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_MACOS_RUNNER_LABELS || '["macos-15"]') }}
     timeout-minutes: 60
     steps:
@@ -178,6 +223,7 @@ jobs:
           OPL_APP_REPO_ROOT: ${{ github.workspace }}
           OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          OPL_SHELL_FINGERPRINT: ${{ needs.prepare.outputs.shell_fingerprint }}
           OPL_REQUIRE_MACOS_GATEKEEPER: 'false'
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           CI: 'true'
@@ -315,6 +361,8 @@ jobs:
             --source-commit '${{ needs.prepare.outputs.app_ref }}' \
             --shell-commit '${{ needs.prepare.outputs.shell_ref }}' \
             --framework-commit '${{ needs.prepare.outputs.framework_ref }}' \
+            --shell-fingerprint '${{ needs.prepare.outputs.shell_fingerprint }}' \
+            --bootstrap-fingerprint '${{ needs.prepare.outputs.bootstrap_fingerprint }}' \
             --release-json release-view.json \
             --output nightly-assets/opl-app-component-manifest.json
           gh release upload "$tag" nightly-assets/opl-app-component-manifest.json \
@@ -362,12 +410,19 @@ jobs:
           CANDIDATE_VERSION: ${{ needs.prepare.outputs.version }}
           CANDIDATE_TAG: ${{ needs.prepare.outputs.tag }}
           CANDIDATE_COMMIT: ${{ needs.prepare.outputs.app_ref }}
+          BUILD_REQUIRED: ${{ needs.prepare.outputs.build_required }}
+          PREV_PUBLISHED_VERSION: ${{ needs.prepare.outputs.previous_published_version }}
+          PREV_PUBLISHED_TAG: ${{ needs.prepare.outputs.previous_published_tag }}
           BUILD_OK: ${{ needs.build-macos.result == 'success' && steps.gh_release.outcome == 'success' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           args=(--subject-id opl-app --lane nightly --version "$CANDIDATE_VERSION" --tag "$CANDIDATE_TAG" --commit "$CANDIDATE_COMMIT" --run-url "$RUN_URL" --output "$RUNNER_TEMP/release-receipt.json")
-          if [ "$BUILD_OK" = "true" ]; then
+          if [ "$BUILD_REQUIRED" = "false" ]; then
+            args+=(--stage unchanged)
+            if [ -n "$PREV_PUBLISHED_VERSION" ]; then args+=(--published-version "$PREV_PUBLISHED_VERSION"); fi
+            if [ -n "$PREV_PUBLISHED_TAG" ]; then args+=(--published-tag "$PREV_PUBLISHED_TAG"); fi
+          elif [ "$BUILD_OK" = "true" ]; then
             args+=(--stage published --published-version "$CANDIDATE_VERSION" --published-tag "$CANDIDATE_TAG" --qualification-status passed)
           else
             args+=(--stage blocked --qualification-status failed --blocker-code nightly_publish_failed --blocker-message "Nightly build or GitHub prerelease publication failed")

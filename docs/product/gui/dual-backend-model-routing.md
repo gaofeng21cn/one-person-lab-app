@@ -1,0 +1,79 @@
+# 双后端无感模型路由与统一能力注入规范（Codex CLI + AGY CLI）
+
+Owner: `one-person-lab-app`
+Purpose: `dual_backend_model_routing_and_capability_injection_ssot`
+State: `active`
+Machine boundary: 本文是 OPL App 双后端（Codex CLI 与 AGY CLI）产品行为、无感模型路由、OPL Gateway 双分组配钥及智能体/Skills/指令/MCP 同构注入的单一权威设计规范（SSOT）。产品默认模型策略与可见列表以 `contracts/app-product-profile.json` 为准，Framework 配钥与载体同步以 `one-person-lab` 实现为准，Studio 路由与插件适配以 `opl-studio` 实现为准。
+
+## 1. 核心产品结论
+
+One Person Lab App 将 **Codex CLI（`codex`）** 与 **AGY CLI（`agy`，Antigravity CLI）** 同时作为一等默认后端维护，但对普通用户保持 **零后端心智负担**：
+
+1. **界面继续隐藏后端选择器**：首页与会话内均不展示 CLI / Backend 切换控件（`home_executor_selector_visible: false`、`conversation_backend_selector_visible: false`）。用户只需选择模型与推理强度。
+2. **按模型族无感自动路由**：
+   - 选择 **GPT 系列模型**（如 `gpt-6.2-astra`、`gpt-6.2-sol` 等）或保持默认 `Auto`（解析至当前默认前沿模型 `gpt-6.2-astra + max`）时，自动路由至 **Codex CLI**（`opl-codex-native`，`codex app-server`）。
+   - 选择 **Gemini 系列模型**——首发旗舰为 OPL Gateway 提供的 **`gemini-4-neon`**（默认锁定最高推理强度 **`xhigh`**，用户可在推理菜单手动覆写；后续 Gateway 上架的新 `gemini-*` 模型动态归入同一家族并默认取最高支持强度）——自动路由至 **AGY CLI**（`opl-agy-native`，`agy acp --stdio`）。
+3. **OPL Gateway 首次登录双分组自动配钥**：用户使用 OPL Gateway 账号登录并确认“设为模型访问方式”时，Framework 自动并行对账 **`codex` 分组** 与 **`gemini` 分组** 两把托管 API Key，分别完成 `$CODEX_HOME/config.toml` 绑定与受保护本地凭据落盘（`0600`），用户无需手工申请或粘贴第二把密钥。
+4. **保下限、争上限、弹性开放**：
+   - **保下限（L0）**：任一后端 CLI 缺失或某一 Gateway 分组暂未开通时，绝不阻塞 App 启动或另一健康后端的正常对话；仅在用户显式选择缺失后端对应的模型族时给出单行就地引导。
+   - **争上限（L1/L2）**：自动探测受管运行时与本机已安装的 `codex` / `agy`（含环境变量覆盖、OPL 受管目录、Antigravity.app 内置二进制、`~/.local/bin/agy` 与 Homebrew），并实时合并 OPL Gateway `/v1beta/models` 动态目录。
+   - **单一存储红线**：严禁在 Studio 层新建第二套本地会话数据库（`second_session_store_or_action_bus_allowed: false`）。Codex 与 AGY 各自持有原生会话历史，跨模型族切换通过轻量级伴生会话接力索引（Companion Thread Handoff）透明衔接。
+
+## 2. 跨仓职责边界（Owner Matrix）
+
+| 仓库 | 权威职责 | 禁止越界行为 |
+| --- | --- | --- |
+| `one-person-lab-app` | 持有可见模型清单（含 `gemini-4-neon` 及默认强度 `xhigh`）、模型族路由合同、双默认依赖声明与无后端选择器 UI 约束 | 不直接管理 CLI 子进程，不持有网关密钥正文，不在包根堆积宿主运行代码 |
+| `one-person-lab`（Framework `opld`） | 持有 OPL Gateway 双分组（`codex` + `gemini`）幂等配钥、`buildAgyGatewayEnv` 环境净化、`codex-sync` + `agy-sync` 双载体同步、全局用户指令双端镜像与后端中立智能体投影 | 不接管 App 默认模型选择算法，不将明文密钥投影至公开 `app_state` 或 `read_model` |
+| `opl-studio` | 持有 `OplExecutionRouter`、`opl-codex-native`、`opl-agy-native` 及公共 `HostMcpTopology`，提供统一线程/轮次/审批 RPC 与流式事件归一化 | 不创建第二套 SQLite 聊天记录库，不复制或私自裁剪 Framework 投影的智能体目录 |
+
+## 3. 模型目录、推理强度与无感路由规则
+
+### 3.1 模型族判定与默认强度
+
+- **模型族分类器（`resolveModelBackend`）**：
+  - `gemini-*`（或目录项显式标记 `backend: "agy"` / `provider: "antigravity"`）→ 路由至 `agy`。
+  - 其余 App 准入 GPT 模型及 `codex` 目录模型 → 路由至 `codex`。
+- **`gemini-4-neon` 产品策略**：
+  - 作为 App 官方准入可见模型加入 `visible_models`（显示标签 `Gemini 4 Neon`，与原始 ID 区分，满足友好名称规范）。
+  - 在 `known_model_reasoning_effort_overrides` 中固定默认推理强度为 `"xhigh"`。
+  - 在 Codex 内置目录同步（`npm run codex:model-policy:sync -- --bundled`）时，同步器在更新 `codex debug models --bundled` 条目后，自动保留并合并 `agy.admitted_models` 中的准入 Gemini 模型及其 `xhigh` 覆写，确保离线与在线校验完全确定性收敛。
+- **动态新模型扩展**：
+  - `opl-agy-native` 不能仅依赖本地 `agy models` 静态输出，而必须以 **OPL Gateway `${GOOGLE_GEMINI_BASE_URL}/v1beta/models` 实时探测 + App 准入保底目录 + 本地 `agy models` 补充** 生成 AGY 可用目录。
+  - 未来 Gateway 新增的 `gemini-*` 模型开启高级自定义模型开关或纳入 App 准入列表后，自动匹配 `unknown_model_reasoning_effort_policy = highest_supported_reasoning_effort_from_catalog`，默认采用最高支持强度（如 `xhigh` 或 `max`）。
+
+### 3.2 新会话与同会话跨后端切模接力（Companion Thread Handoff）
+
+- **新建会话**：首轮 `sendMessage` 根据解析后的目标模型直接调用对应原生后端创建会话（`canonical_thread_host` 为 `"codex"` 或 `"agy"`）。
+- **已有会话同族切模**：沿用原后端原生切模能力（Codex 走 `turn/start` 模型/强度覆写；AGY 在轮次空闲期平滑热替换会话 worker 的 `--model` 与 `--effort` 参数）。
+- **已有会话跨族切模（GPT ↔ Gemini）**：
+  - `OplExecutionRouter` 维护只存 ID 与游标的轻量路由索引 `thread-handoff-index.json`（不存消息正文副本）。
+  - 当检测到当前选中模型的目标后端与原线程宿主不同，自动以相同工作目录 `cwd` 在目标后端懒创建或复用伴生会话，读取原宿主最新已完成轮次的精简上下文摘要作为首轮 `<opl_cross_backend_handoff>` 系统背景注入，并在 `readThread` / `listThreads` 时按主会话身份聚合展示。
+
+## 4. OPL Gateway 首次登录双分组无感配钥
+
+1. **双槽位幂等协调**：
+   - `codex` 槽位：匹配标签含 `codex` 的分组，沿用存量幂等键 `opl-app-key-create:<user_id>:<installation_id>`，保持已登录老用户零迁移无感兼容，写入 `$CODEX_HOME/config.toml`。
+   - `gemini` 槽位：匹配标签含 `gemini` 的分组，使用幂等键 `opl-app-key-create:<user_id>:<installation_id>:gemini` 与名称 `<canonical_key_name>-gemini` 自动创建或重激活托管 Key。
+2. **密钥隔离与进程级环境净化**：
+   - Gemini 托管 Key 仅写入 `~/.opl/state/connect/gateway-gemini-credential.json`（目录 `0700`、文件 `0600`），严禁出现在 `opl_gateway_account_read_model.v1` 或任何 CLI 标准输出中。
+   - 宿主启动 `agy` 时通过 `buildAgyGatewayEnv()` 剥离本机 `GOOGLE_API_KEY`、`GOOGLE_APPLICATION_CREDENTIALS`、`GOOGLE_GENAI_USE_VERTEXAI`、`GOOGLE_CLOUD_PROJECT`、`VERTEX_PROJECT` 等 11 项冲突环境变量，精确注入 `GOOGLE_GEMINI_BASE_URL=https://gateway.medopl.com`（不含 `/v1`）、`GEMINI_API_KEY` 与 `AGY_CLI_DISABLE_AUTO_UPDATE=true`。
+
+## 5. 智能体、全局/Package Skills、指令与 MCP 的双后端同构注入
+
+以 Framework `~/.opl` 为唯一真相源，通过 **安装期静态双载体投射 + 会话期动态装配** 保证两套后端行为一致：
+
+| 能力面 | Codex CLI 注入路径 | AGY CLI（`v1.5.24+`）同构注入路径 |
+| --- | --- | --- |
+| **Package / 全局 Skills** | `carriers/codex-sync` 投射至 `~/.opl/carriers/codex-marketplace` 并注册插件 | `carriers/agy-sync` 投射至 `~/.opl/carriers/agy-plugins`（支持 `agy plugin install`），且会话级 `--settings` 临时文件通过 `skillDirs` 强制兜底挂载启用包 `skills/` 与 `~/.opl/skills` |
+| **单轮显式点名 `@Skill`** | `turn/start` 传入 `{ type: "skill", name, path }` | `opl-agy-native` 将点名项编译为受控 `<opl_invoked_skills>` 指引块（附精确 `SKILL.md` 绝对路径），指示模型读取并执行对应规程 |
+| **OPL 标准智能体** | `threadDeveloperInstructions` + `additionalContext` | 升级路由快照为后端中立字段（保留 `codex_visible_entry` 兼容），向 AGY 首轮注入等价 `<opl_standard_agent_selection>` 路由快照（及可选 `--agent` 绑定），中途切智能体注入 `<opl_turn_agent_override>` |
+| **全局指令 `AGENTS.md` 与附加指令** | `$CODEX_HOME/AGENTS.md` + `developerInstructions` | 全局指令保存时双向镜像至 `$CODEX_HOME/AGENTS.md` 与受管 `~/.opl/carriers/agy-home/GEMINI.md`（配合 `--gemini-dir` 隔离加载，不污染用户个人全局配置）；会话附加指令注入首轮 `<opl_developer_instructions>` |
+| **宿主与扩展 MCP 工具桥** | `-c mcp_servers.<id>.*` 挂载 `opl_studio_dsh`、`sharedAppsMcp`、`dsh_cua` | `OplHostCore` 抽离公共 `HostMcpTopology`，同时写入 ACP `session/new.mcpServers` 与 `--settings` 的 `mcpServers`（合并宿主三桥与已启用 Package MCP） |
+| **三档权限与人工审批** | `:danger-full-access` / `:workspace` / `:read-only` | 分别映射 `--dangerously-skip-permissions --mode auto`、`--mode accept-edits --add-dir <cwd>`、`--mode plan --sandbox`；ACP `session/request_permission` 归一化为前端同一 `codex/server-request` 审批卡片 |
+
+## 6. 验证门禁
+
+1. `one-person-lab`：`npm run v2:test` 覆盖 Gateway 双分组登录/刷新/修复/断连、单分组缺失保下限降级、`agy-sync` 投射与全局指令双端镜像。
+2. `opl-studio`：`npm run test:webui-host`、`bun run scripts/model-policy-regression.ts` 与 `npm run validate:candidate` 覆盖 `gemini-4-neon` 默认 `xhigh` 解析、`OplExecutionRouter` 按模型族路由、跨后端伴生会话接力、MCP/Skill/Agent 同构注入与 ACP 流式事件转换。
+3. `one-person-lab-app`：`npm test`（含 `codex:model-policy:check`）校验产品契约、双默认依赖声明与文档边界无漂移。

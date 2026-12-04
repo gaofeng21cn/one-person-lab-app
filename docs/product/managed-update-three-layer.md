@@ -31,23 +31,54 @@ The current ordinary App may remain fixed to Codex CLI. That product choice
 does not make Codex Plugin Manager the OPL Package authority or require a user
 facing executor selector during this migration.
 
-The local update lanes follow the same ownership split. A current Package does
-not require rebuilding the App: use the App Updates surface or the Framework
-command `opl packages update --json`, which updates only installed Packages
-through their native carriers and verifies fresh readback. Updating OPL Base
-stages the App-owned runtime through `opl update apply --json` and may require
-an App restart. Compatible DSH Host and Client plugins use the native `opl-studio`
-profile package manager and activate on restart. DSH's official `clientModules`
-service scans the active profile's `dsh.client` declarations and rebuilds the graph
-from the resolved packages. Electron, the pinned DSH core cohort, and the small
-`AppWebEntry` boot shell use the App updater or the explicit `manual:local-app`
-build lane.
+The local update lanes follow the same ownership split across **four independent
+online update channels** so routine product evolution never forces an existing user
+to re-download a multi-hundred-MB desktop installer:
+
+| Channel | Scope | Typical Payload | Cadence & Activation |
+| --- | --- | --- | --- |
+| **1. OPL Packages** (`opl.package.v2`) | Domain agents, skills, MCPs, and workflows | Tens of KB to a few MB | Continuous per-owner GHCR (`latest-stable`) / Git publication; applied via `opl packages update --json` without restarting the App. |
+| **2. DSH Plugins** (`@gaofeng21cn/opl-*`) | Product UI (`opl-studio-client`), Host services, channels, and extensions | Tens of KB to a few MB | Continuous merge-triggered publication (`dsh-plugins-latest`); installed outside `app.asar` in `DSH_HOME/profiles/opl-studio`. Pure client plugins hot-apply via `renderer_reload`; Host plugins activate on fast restart. |
+| **3. OPL Base** (`one-person-lab`) | Framework CLI, `opld` daemon, and runtime substrate | Single-digit MB | Independent Framework channel; staged in background via `opl update apply --json` and activated on next cold startup. |
+| **4. Desktop Carrier Shell** (`opl_app`) | Electron runtime, pinned DSH core cohort, `desktop/` main process, and `AppWebEntry` boot shell | ~20–60 MB differential (`.blockmap`) or full carrier on first DMG upgrade | **Low-frequency, on-demand only** when carrier-owned inputs change. Guarded by `oplShellFingerprint` so baseline-refresh releases are skipped (`0 B` download) on already-current shells. |
+
+### Shell-Equivalence Skip & Differential Carrier Updates (`opl_desktop_shell_fingerprint.v1`)
+
+Desktop carrier builds compute a deterministic **`oplShellFingerprint`** (`sha256:<64-hex>`)
+over carrier-owned inputs only (`desktop/`, `src/`, shared `packages/`, private
+`opl-superagent-engine`, branding/builder configs, Electron/Builder toolchain, pinned
+`@deepseek-ai/*` cohort, and non-plugin runtime dependencies in `package-lock.json`),
+explicitly excluding independently published `@gaofeng21cn/opl-*` DSH plugins:
+
+1. **Zero-byte skip on shell-unchanged baseline refreshes**: Every desktop build stamps
+   `oplShellFingerprint` into packaged `package.json`, `latest*.yml` updater feeds, and
+   `opl-app-component-manifest.json`. When a new Stable or Nightly release is published
+   solely to refresh first-install DMG/EXE snapshots (`oplShellFingerprint` matches the
+   running App), `desktop/updater.mjs` short-circuits `electron-updater` via
+   `isUpdateSupported`, reporting `not_available` (`shellEquivalentSkipped: true`) and
+   downloading **zero carrier bytes** while DSH plugins, OPL Base, and OPL Packages
+   continue updating through Channels 1–3.
+2. **Nightly carrier build gate**: Scheduled `release-nightly.yml` runs compare the current
+   carrier + first-install bootstrap fingerprint against the latest published Nightly
+   manifest and emit an `unchanged` receipt without rebuilding or bumping the macOS DMG/ZIP
+   when nothing in the carrier layer changed (unless `force_build=true` is explicitly passed).
+3. **Repaired `.blockmap` binary differential updates**: When `oplShellFingerprint` genuinely
+   changes (for example, an Electron security bump or DSH cohort upgrade), `electron-updater`
+   downloads only changed archive blocks:
+   - Post-notarization macOS ZIP repackaging updates `sha512`, `size`, **and `blockMapSize`**
+     in `latest-mac.yml` / `latest-arm64-mac.yml`.
+   - `app-update.yml` preserves `updaterCacheDirName` so cached `update.zip` / `current.blockmap`
+     artifacts remain discoverable across upgrades.
+   - `desktop/updater.mjs` maps the installed machine `updaterVersion` back to its canonical
+     GitHub Release tag (`v<displayVersion>`) via `previousBlockmapBaseUrlOverride` and URL
+     normalization so cross-tag GitHub Release `.blockmap` lookups succeed even when local
+     `current.blockmap` is absent.
 
 ### DSH Plugin Updates Within The App Layer
 
-The three product layers do not require every App change to replace the desktop
-bundle. The bundled DSH profile supplies a baseline; native profile dependencies
-can override individual compatible npm packages outside the signed App. DSH
+The product layers do not require App changes outside the carrier shell to replace the desktop
+bundle. The bundled DSH profile supplies a first-install baseline; native profile dependencies
+override individual compatible npm packages outside the signed App. DSH
 owns metadata admission, profile resolution, pnpm locking and rollback. DSH's
 official `client-modules` service scans the active Host profile's `dsh.client`
 declarations and composes the browser graph; App/Shell only transport and mount

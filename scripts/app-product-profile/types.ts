@@ -6,7 +6,7 @@ import type {
 import type { AppGuiCapabilitiesProfile } from './types/gui-capabilities.ts';
 import type { AppGuiConversationProfile } from './types/gui-conversation.ts';
 import type { AppGuiHomeProfile } from './types/gui-home.ts';
-import type { AppCodexProfile } from './types/codex.ts';
+import type { AppAgyProfile, AppCodexProfile } from './types/codex.ts';
 import type { AppFirstRunProfile } from './types/first-run.ts';
 
 export type {
@@ -158,6 +158,7 @@ export type AppProductProfile = {
     agent_package_registry: AppGuiCapabilitiesProfile['agent_package_registry'];
   };
   codex: AppCodexProfile;
+  agy?: AppAgyProfile;
   first_run: AppFirstRunProfile;
   settings: {
     visible_tabs: string[];
