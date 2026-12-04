@@ -168,7 +168,8 @@
   "methods": {
     "listThreads": "canonical_thread_directory",
     "readThread": "canonical_thread_and_turns",
-    "startTurn": "return_threadId_and_turnId_after_start_without_waiting_for_completion; inherit_existing_thread_settings",
+    "releaseThread": "best_effort_idle_thread_writer_lease_release_without_mutating_history",
+    "startTurn": "return_threadId_and_turnId_after_start_without_waiting_for_completion; inherit_existing_thread_settings_or_forkFromThreadId",
     "steerTurn": "canonical_active_turn_steering",
     "interruptTurn": "canonical_active_turn_interrupt",
     "listPendingServerRequests": "canonical_pending_approvals_and_questions",
@@ -207,6 +208,7 @@
   },
   "turn_input": {
     "threadId": "optional_existing_id",
+    "forkFromThreadId": "optional_source_thread_id_to_branch_into_a_new_thread_when_locked_or_diverging",
     "prompt": "text",
     "model": "optional_explicit_selection",
     "reasoningEffort": "optional_explicit_selection",
@@ -226,8 +228,8 @@
     "attachment_bytes_each": 10485760,
     "download_bytes": 268435456,
     "upload_chunk_bytes": 524288,
-    "upload_receipt_ttl_seconds": 600,
     "download_chunk_bytes": 524288,
+    "upload_receipt_ttl_seconds": 600,
     "relay_loopback_body_bytes": 1048576,
     "remote_message_bytes": 4194304,
     "remote_fragment_bytes": 49152,
@@ -247,7 +249,8 @@
   "optional_capabilities": [
     "streamingDrafts",
     "resumableEvents",
-    "e2eePush"
+    "e2eePush",
+    "forkThread"
   ],
   "host_approval_policy": {
     "default_approval_mode": "auto",
