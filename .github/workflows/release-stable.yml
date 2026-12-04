@@ -1421,6 +1421,11 @@ jobs:
     name: Build and publish multi-arch WebUI
     needs: [prepare, publish-standard]
     if: ${{ !cancelled() && (inputs.targets == 'all' || inputs.targets == 'webui') && (needs['publish-standard'].result == 'success' || needs['publish-standard'].result == 'skipped') }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/release-webui.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
