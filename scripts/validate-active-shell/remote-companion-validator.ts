@@ -9,7 +9,7 @@ const internetRef = 'contracts/app-remote-companion-internet.json';
 const accountAccessRef = `${internetRef}#account_access`;
 export const remoteCompanionStates = ['unavailable', 'unpaired', 'qr_ready', 'active', 'revoking', 'attention'];
 export const remoteCompanionMethods = [
-  'listThreads', 'readThread', 'startTurn', 'steerTurn', 'interruptTurn',
+  'listThreads', 'readThread', 'releaseThread', 'startTurn', 'steerTurn', 'interruptTurn',
   'listPendingServerRequests', 'respondToServerRequest', 'readCodexModels',
   'listThreadWorkspace', 'readThreadWorkspaceFile', 'readThreadWorkspaceGit',
   'renameThread', 'setArchived', 'readThreadItem',
