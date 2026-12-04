@@ -266,7 +266,6 @@ function validateDockerWebuiSmokeGateContract(contract) {
   assertFieldsMatch(contract.workflow_import, {
     live_release_import: 'none',
     authority: 'standalone_diagnostic_only_non_authoritative_for_stable_mutation',
-    manual_producer_workflow: '.github/workflows/docker-webui-clean-vm.yml',
     manual_producer_platform_input: 'platform',
   }, 'Docker/WebUI smoke gate workflow_import');
   assertFieldsMatch(contract.workflow_import?.manual_producer_platforms, {

@@ -572,8 +572,6 @@
         "changes_quality": false,
         "explicit_user_override_required": true,
         "stable_or_preview_candidate_allowed": true,
-        "entry_workflow": ".github/workflows/release-manual-preview.yml",
-        "reusable_workflow": ".github/workflows/_release-preview-latest-pointer.yml",
         "protected_environment": "release-preview-latest",
         "run_attempt": "first_only",
         "mutation": "single_expected_current_cas",
@@ -1046,7 +1044,6 @@
         "latest_pointer_mutation_allowed": false,
         "upgrade_vm_qualification": {
           "status": "optional_signed_upgrade_certification_pending_external_triggers_nonblocking_publication",
-          "workflow": ".github/workflows/windows-updater-upgrade-vm-preflight.yml",
           "admission_validator": "scripts/validate-windows-updater-upgrade-vm-admission.ts",
           "host_dry_run_harness": "scripts/Test-OPLWindowsUpdaterUpgradeVM.ps1",
           "dry_run_receipt_schema": "docs/delivery/validation/windows-platform/windows-updater-upgrade-vm-dry-run-receipt.schema.json",
@@ -1151,13 +1148,11 @@
       "windows": {
         "selection": "exact_owned_paths_only",
         "owned_test_paths": [
-          "tests/release/docker-webui-clean-windows-dispatch.test.ts",
           "tests/release/docker-webui-native-windows-smoke.test.ts",
           "tests/release/docker-webui-windows-installer.test.ts",
           "tests/release/docker-webui-windows-validation-fixtures.test.ts",
           "tests/release/windows-platform-factory-contract.test.ts",
           "tests/release/windows-stable-surface.test.ts",
-          "tests/release/windows-updater-upgrade-vm.test.ts",
           "tests/release/windows-wsl2-validation-fixtures.test.ts"
         ]
       },
@@ -1216,7 +1211,6 @@
       "dmg_build_requires_provider_credential": false,
       "manual_full_m1_requires_provider_credential": false,
       "local_manual_delivery_requires_provider_credential": false,
-      "manual_full_preview_publication_requires_provider_credential": false,
       "managed_package_currentness_requires_provider_credential": false
     },
     "release_vm_smoke": {
@@ -1848,10 +1842,7 @@
         "release-stable.yml#resume-standard",
         "_release-full-addon.yml#publish-full",
         "_release-desktop-platform-addon.yml#append-platform",
-        "release-stable-post-success-followups.yml#repair-additive",
-        "release-manual-preview.yml#resume-preview",
-        "release-manual-preview.yml#move-latest-pointer",
-        "release-manual-full-preview.yml#mutate"
+        "release-stable-post-success-followups.yml#repair-additive"
       ],
       "operator_entry": "npm run release:stable-dispatch",
       "dispatch_plan_schema": "opl_app_stable_dispatch_plan.v1",
@@ -2122,7 +2113,6 @@
         "schema": "opl_manual_full_preview_publication_contract.v1",
         "state": "temporary_non_stable_prerelease",
         "owner": "one-person-lab-app_unique_release_mutation_owner",
-        "workflow": ".github/workflows/release-manual-full-preview.yml",
         "trigger": "workflow_dispatch",
         "operations": [
           "publish",
@@ -2637,7 +2627,6 @@
           "generation_failure_blocks_publication": false,
           "ai_scope": "user_visible_summary_only",
           "fixed_disclosure_and_release_identity_owner": "scripts/nightly-release-notes.ts",
-          "check_workflow": ".github/workflows/release-diagnostics.yml",
           "check_workflow_input": {
             "diagnostic": "nightly_release_notes"
           },
@@ -4581,7 +4570,6 @@
     },
     "source_qualification": {
       "schema": "opl_app_source_qualification_receipt.v1",
-      "workflow": ".github/workflows/release-source-qualification.yml",
       "receipt_script": "scripts/source-qualification-receipt.ts",
       "validator": "scripts/validate-source-qualification-receipt.ts",
       "runner": "github_hosted_ubuntu_latest",
@@ -4649,7 +4637,6 @@
       }
     },
     "apple_credentials_diagnostic": {
-      "workflow": ".github/workflows/release-diagnostics.yml",
       "diagnostic": "apple_credentials",
       "authority": "diagnostic_only",
       "may_create_stable_admission_manifest": false,
@@ -4796,17 +4783,8 @@
       "network_failure"
     ],
     "producer": {
-      "workflow": ".github/workflows/release-post-publication-certification.yml",
-      "trigger": "workflow_run_after_successful_github_release_publication",
-      "automatic_prequeue_admission": "emit_not_run_until_exact_physical_capability_is_proven",
-      "physical_executor_workflow": ".github/workflows/opl-first-run-vm.yml",
-      "dispatcher_execution": "github_hosted_read_only_public_artifact_consumer",
-      "stable_dag_dependency": false,
-      "may_queue_without_proven_capability": false,
       "existing_repair_verification": {
-        "trigger": "workflow_dispatch",
         "operation": "verify_existing_repair",
-        "authority_binding": "canonical_main_plus_original_successful_stable_source_run_plus_successful_existing_repair_followup_run",
         "required_inputs": [
           "source_run_id",
           "followup_run_id",
@@ -4814,17 +4792,12 @@
           "operator_confirmation"
         ],
         "confirmation": "VERIFY EXISTING ADDITIVE REPAIR",
-        "workflow_permissions": {
-          "contents": "read",
-          "actions": "read"
-        },
         "public_mutation_allowed": false,
         "new_receipt_or_asset_allowed": false,
         "reuses_existing_public_repair_receipt": true,
         "canonical_main_executor_required": true
       },
       "existing_desktop_verification": {
-        "trigger": "workflow_dispatch",
         "operation": "verify_existing_desktop",
         "required_inputs": ["source_run_id", "followup_run_id", "verification_source_commit"],
         "standard_publication_evidence": "successful_standard_publication_job",
@@ -5097,7 +5070,6 @@
         "enforcement_before_authenticated_transport_allowed": false
       },
       "routine_advisory": {
-        "workflow": ".github/workflows/self-hosted-advisory.yml",
         "admission_schema": "opl_app_self_hosted_advisory_admission.v3",
         "target_admission_schema": "opl_app_self_hosted_advisory_target_admission.v1",
         "targets": [
@@ -5124,19 +5096,6 @@
         "rule": "Routine advisory runs only for one admitted immutable successful main validation source. Every target is admitted independently; unavailable capacity produces a typed not_run receipt without queueing or affecting Stable, Latest, or merge availability."
       },
       "binding_status": "role_labels_require_fresh_github_and_fleet_readback_before_use",
-      "legacy_bindings": [
-        {
-          "workflow": ".github/workflows/release-manual-full-preview.yml",
-          "labels": [
-            "self-hosted",
-            "macOS",
-            "ARM64",
-            "opl-gui-vm"
-          ],
-          "scope": "explicit_non_stable_manual_full_preview_only",
-          "migration": "retain_until_dedicated_role_mapping_and_workflow_settings_readback"
-        }
-      ],
       "rule": "Self-hosted runners add platform evidence and development throughput but are never a Stable or Latest availability dependency. Fleet leases coordinate physical machines; GitHub Actions owns runner registration and scheduling; neither control plane may be inferred from the other's inventory alone."
     },
     "github_actions": {
@@ -5238,7 +5197,6 @@
         "truth_boundary": "Cache presence, restore hits, misses, writes, and cleanup receipts are acceleration evidence only; they cannot claim artifact identity, release readiness, owner approval, stable/latest publication, runtime truth, or domain truth."
       },
       "diagnostics_workflow_policy": {
-        "workflow": ".github/workflows/release-diagnostics.yml",
         "diagnostics": [
           "desktop",
           "apple_credentials",
@@ -5794,7 +5752,6 @@
     ],
     "hosted_linux_certification": {
       "id": "linux_x64_same_artifact_install_smoke",
-      "workflow": ".github/workflows/release-post-publication-certification.yml",
       "runner": "ubuntu-latest",
       "platform": "linux-x64",
       "artifact": "One-Person-Lab-<version>-linux-x64.deb",

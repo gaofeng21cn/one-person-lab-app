@@ -21,13 +21,11 @@ export const stableRequiredPlatformIds = ['macos-arm64'];
 export const additionalDesktopPlatformIds = ['linux-x64', 'windows-x64'];
 export const previewPlatformIds = ['macos-arm64', 'linux-x64'];
 export const windowsValidationTestPaths = [
-  'tests/release/docker-webui-clean-windows-dispatch.test.ts',
   'tests/release/docker-webui-native-windows-smoke.test.ts',
   'tests/release/docker-webui-windows-installer.test.ts',
   'tests/release/docker-webui-windows-validation-fixtures.test.ts',
   'tests/release/windows-platform-factory-contract.test.ts',
   'tests/release/windows-stable-surface.test.ts',
-  'tests/release/windows-updater-upgrade-vm.test.ts',
   'tests/release/windows-wsl2-validation-fixtures.test.ts',
 ];
 

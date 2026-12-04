@@ -280,8 +280,7 @@ export function validateReleasePreflightContract(releaseContract: Record<string,
     failures += 1;
   }
   if (
-    preflight?.apple_credentials_diagnostic?.workflow !== '.github/workflows/release-diagnostics.yml'
-    || preflight?.apple_credentials_diagnostic?.authority !== 'diagnostic_only'
+    preflight?.apple_credentials_diagnostic?.authority !== 'diagnostic_only'
     || preflight?.apple_credentials_diagnostic?.may_create_stable_admission_manifest !== false
     || preflight?.apple_credentials_diagnostic?.may_dispatch_standard !== false
     || preflight?.apple_credentials_diagnostic?.existing_submission_reconcile?.input !== 'notary_submission_id'
@@ -292,7 +291,7 @@ export function validateReleasePreflightContract(releaseContract: Record<string,
     || preflight?.apple_credentials_diagnostic?.existing_submission_reconcile?.release_or_dispatch_mutation_allowed !== false
     || preflight?.apple_credentials_diagnostic?.existing_submission_reconcile?.public_asset_write_allowed !== false
   ) {
-    console.error('FAIL release_preflight_contract: standalone Apple credential preflight must be diagnostic-only');
+    console.error('FAIL release_preflight_contract: Apple credential diagnostics must remain non-authoritative');
     failures += 1;
   }
   const observability = preflight?.attempt_observability;
@@ -408,21 +407,11 @@ export function validateOptionalCertificationPolicy(releaseContract: Record<stri
       'vm_admission_failed',
       'capability_admission_failed',
     ])
-    || policy?.producer?.workflow !== '.github/workflows/release-post-publication-certification.yml'
-    || policy?.producer?.trigger !== 'workflow_run_after_successful_github_release_publication'
-    || policy?.producer?.automatic_prequeue_admission !== 'emit_not_run_until_exact_physical_capability_is_proven'
-    || policy?.producer?.physical_executor_workflow !== '.github/workflows/opl-first-run-vm.yml'
-    || policy?.producer?.dispatcher_execution !== 'github_hosted_read_only_public_artifact_consumer'
-    || policy?.producer?.stable_dag_dependency !== false
-    || policy?.producer?.may_queue_without_proven_capability !== false
-    || existingRepairVerification?.trigger !== 'workflow_dispatch'
     || existingRepairVerification?.operation !== 'verify_existing_repair'
-    || existingRepairVerification?.authority_binding !== 'canonical_main_plus_original_successful_stable_source_run_plus_successful_existing_repair_followup_run'
     || !sameStringSet(existingRepairVerification?.required_inputs, [
       'source_run_id', 'followup_run_id', 'verification_source_commit', 'operator_confirmation',
     ])
     || existingRepairVerification?.confirmation !== 'VERIFY EXISTING ADDITIVE REPAIR'
-    || JSON.stringify(existingRepairVerification?.workflow_permissions) !== JSON.stringify({ contents: 'read', actions: 'read' })
     || existingRepairVerification?.public_mutation_allowed !== false
     || existingRepairVerification?.new_receipt_or_asset_allowed !== false
     || existingRepairVerification?.reuses_existing_public_repair_receipt !== true

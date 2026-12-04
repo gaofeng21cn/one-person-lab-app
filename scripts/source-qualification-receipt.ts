@@ -14,7 +14,6 @@ const operationScopes = [
   'standalone_diagnostic',
 ] as const;
 const requiredWorkflowPaths = [
-  '.github/workflows/release-source-qualification.yml',
   'contracts/app-source-qualification-receipt.schema.json',
   'scripts/source-qualification-receipt.ts',
   'scripts/validate-source-qualification-receipt.ts',
@@ -47,7 +46,7 @@ export type SourceQualificationReceipt = {
   completed_at: string;
   execution: {
     repository: 'gaofeng21cn/one-person-lab-app';
-    workflow: '.github/workflows/release-source-qualification.yml';
+    workflow: '.github/workflows/release-stable.yml';
     event: 'workflow_dispatch';
     operation_scope: OperationScope;
     ref: 'refs/heads/main';
@@ -232,7 +231,7 @@ export function buildSourceQualificationReceipt(
   if (!Number.isFinite(Date.parse(completedAt))) throw new Error('Completion time must be ISO-8601.');
   if (input.runAttempt !== 1) throw new Error('Source preflight accepts only run attempt 1.');
   if (input.repository !== 'gaofeng21cn/one-person-lab-app') throw new Error('Source preflight repository is invalid.');
-  if (input.workflow !== '.github/workflows/release-source-qualification.yml') throw new Error('Source preflight workflow is invalid.');
+  if (input.workflow !== '.github/workflows/release-stable.yml') throw new Error('Source preflight workflow is invalid.');
   if (input.event !== 'workflow_dispatch' || input.ref !== 'refs/heads/main') {
     throw new Error('Source preflight must be a main-only workflow_dispatch run.');
   }
@@ -286,7 +285,7 @@ export function buildSourceQualificationReceipt(
     completed_at: completedAt,
     execution: {
       repository: 'gaofeng21cn/one-person-lab-app',
-      workflow: '.github/workflows/release-source-qualification.yml',
+      workflow: '.github/workflows/release-stable.yml',
       event: 'workflow_dispatch',
       operation_scope: operationScope(input.operationScope),
       ref: 'refs/heads/main',
@@ -356,7 +355,7 @@ export function validateSourceQualificationReceipt(
     || receipt.execution.event !== 'workflow_dispatch'
     || !operationScopes.includes(receipt.execution.operation_scope)
     || receipt.execution.ref !== 'refs/heads/main'
-    || receipt.execution.workflow !== '.github/workflows/release-source-qualification.yml'
+    || receipt.execution.workflow !== '.github/workflows/release-stable.yml'
     || receipt.execution.execution_class !== 'github_hosted'
     || receipt.execution.runner_labels.length !== 1
     || receipt.execution.runner_labels[0] !== 'ubuntu-latest'

@@ -595,9 +595,6 @@ test("operation safety is explicit in the machine contract", () => {
     "_release-full-addon.yml#publish-full",
     "_release-desktop-platform-addon.yml#append-platform",
     "release-stable-post-success-followups.yml#repair-additive",
-    "release-manual-preview.yml#resume-preview",
-    "release-manual-preview.yml#move-latest-pointer",
-    "release-manual-full-preview.yml#mutate",
   ]);
   assert.equal(control.operation_control.partial_workflow_rerun_allowed, false);
   assert.equal(control.operation_control.operator_entry, "npm run release:stable-dispatch");

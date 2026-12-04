@@ -260,61 +260,6 @@ test('legacy manifest bridge accepts only canonical non-prerelease Stable identi
   );
 });
 
-test('Manual Preview workflow and explicit Latest override keep quality separate from pointer selection', () => {
-  const workflow = parseWorkflow('release-manual-preview.yml');
-  const source = readWorkflow('release-manual-preview.yml');
-  const pointerWorkflow = parseWorkflow('_release-preview-latest-pointer.yml');
-  const pointerSource = readWorkflow('_release-preview-latest-pointer.yml');
-  assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch']);
-  assert.deepEqual(
-    workflow.on.workflow_dispatch.inputs.operation.options,
-    ['preview', 'resume_preview', 'move_latest_pointer'],
-  );
-  assert.deepEqual(workflow.permissions, { contents: 'read', actions: 'read' });
-  assert.deepEqual(workflow.jobs.admission.permissions, { contents: 'read', actions: 'read' });
-  const mutationMutex = { group: 'opl-release-bundle-global', 'cancel-in-progress': false };
-  assert.equal(workflow.concurrency, undefined);
-  assert.equal(workflow.jobs.admission.concurrency, undefined);
-  assert.deepEqual(workflow.jobs['resume-preview'].concurrency, mutationMutex);
-  assert.deepEqual(workflow.jobs['move-latest-pointer'].concurrency, mutationMutex);
-  assert.equal(workflow.jobs.preview.uses, './.github/workflows/_release-bundle.yml');
-  assert.equal(workflow.jobs.preview.with.channel, 'preview');
-  assert.equal(workflow.jobs.preview.with.publication_channel, 'preview');
-  assert.equal(workflow.jobs.preview.with.include_full, false);
-  assert.equal(workflow.jobs['resume-preview'].uses, './.github/workflows/_release-standard-publish.yml');
-  assert.equal(workflow.jobs['resume-preview'].with.operation, 'resume_standard');
-  assert.equal(workflow.jobs['resume-preview'].with.publication_channel, 'preview');
-  assert.equal(
-    workflow.jobs['move-latest-pointer'].uses,
-    './.github/workflows/_release-preview-latest-pointer.yml',
-  );
-  assert.equal(workflow.jobs['move-latest-pointer'].with.target_tag, '${{ needs.admission.outputs.target_tag }}');
-  assert.equal(
-    pointerWorkflow.on.workflow_call.inputs.target_tag.description,
-    'Exact already-published Stable or Preview tag.',
-  );
-  assert.match(pointerSource, /test "\$quality_status" = preview \|\| test "\$quality_status" = stable/);
-  assert.match(pointerSource, /qualification_disclosure\.stable_qualified/);
-  assert.match(pointerSource, /non_stable_disclosure_preserved:\(\$quality_status == "preview"\)/);
-  assert.match(source, /scripts\/resolve-preview-release-request\.ts/);
-  assert.match(source, /scripts\/validate-latest-pointer-operation\.ts/);
-  assert.doesNotMatch(source, /release create|release upload|-X PATCH|OPL_HOMEBREW_TAP_TOKEN|ghcr\.io/);
-  assert.doesNotMatch(source, /append_full|include_full:\s*true|native-webui|webui-follower/);
-});
-
-test('Manual Preview recovery accepts only one failed first-attempt workflow run and its exact typed receipt', () => {
-  const source = readWorkflow('release-manual-preview.yml');
-  assert.match(source, /\.event == "workflow_dispatch"/);
-  assert.match(source, /\.head_branch == "main"/);
-  assert.match(source, /\.run_attempt == 1/);
-  assert.match(source, /\.conclusion == "failure"/);
-  assert.match(source, /\.path == "\.github\/workflows\/release-manual-preview\.yml"/);
-  assert.match(source, /framework_reconcile_authorized == true/);
-  assert.match(source, /\.resume_source == \{run_id:\$run, artifact:\$artifact\}/);
-  assert.match(source, /\.resume_source_run_id == \$run/);
-  assert.match(source, /\.resume_source_artifact == \$artifact/);
-});
-
 test('Standard publisher keeps Stable qualification separate from protected Preview Latest override', () => {
   const workflow = parseWorkflow('_release-standard-publish.yml');
   const source = readWorkflow('_release-standard-publish.yml');

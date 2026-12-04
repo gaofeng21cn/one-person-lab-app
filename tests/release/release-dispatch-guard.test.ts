@@ -13,7 +13,7 @@ import { createStableFailureFingerprint } from '../../scripts/stable-stage-resul
 const appSha = '1'.repeat(40);
 const shellSha = '2'.repeat(40);
 const frameworkSha = '3'.repeat(40);
-const workflow = '.github/workflows/release-source-qualification.yml';
+const workflow = '.github/workflows/release-stable.yml';
 const operationId = 'stable-frozen-cohort-42';
 const operationStartedAt = '2026-07-26T06:00:00.000Z';
 const observedAt = '2026-07-26T06:01:00.000Z';
@@ -173,7 +173,7 @@ test('post-dispatch unexpected EOF remains outcome_unknown after one logical bou
 test('structured extraction returns the unique exact first attempt and ignores unrelated runs', () => {
   const result = extractUniqueOwnerWorkflowRun([
     ownerRun(10, { head_sha: 'f'.repeat(40) }),
-    ownerRun(11, { path: '.github/workflows/release-stable.yml@refs/heads/main' }),
+    ownerRun(11, { path: '.github/workflows/release-nightly.yml@refs/heads/main' }),
     ownerRun(12, { run_attempt: 2 }),
     ownerRun(13),
   ], {
@@ -208,7 +208,7 @@ test('zero and ambiguous exact owner-run matches remain outcome_unknown', () => 
 
 test('Standard readback matches its exact authority across a main revision change', () => {
   const identity = {
-    workflow: 'release-source-qualification.yml',
+    workflow,
     headSha: appSha,
     operationId,
     authorityId: 'authority-42',
@@ -232,7 +232,7 @@ test('Standard readback matches its exact authority across a main revision chang
     standardOwner(37, { run_attempt: 2 }),
     standardOwner(38, { created_at: '2026-07-26T05:59:00Z' }),
     standardOwner(39, { created_at: '2026-07-26T06:06:00Z' }),
-    standardOwner(40, { path: '.github/workflows/release-stable.yml' }),
+    standardOwner(40, { path: '.github/workflows/release-nightly.yml' }),
   ], identity);
   assert.equal(result.status, 'unique');
   assert.equal(result.run?.id, 35);

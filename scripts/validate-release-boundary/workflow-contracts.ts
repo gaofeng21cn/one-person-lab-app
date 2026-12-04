@@ -4,8 +4,6 @@ import { validateStableFollowupTopology } from './workflow-contracts/followup-st
 import { validateHomebrewFullPromotionTopology } from './workflow-contracts/followup-homebrew-full.ts';
 import { validateNightlyReleaseTopology } from './workflow-contracts/followup-nightly.ts';
 import {
-  validatePreviewLatestPointerTopology,
-  validateManualFullPreviewControlPlane,
   validateIndependentWebuiPreviewTopology,
 } from './workflow-contracts/release-preview-topology.ts';
 import {
@@ -31,7 +29,6 @@ export {
   validateWorkflowNode24Policy,
   validateStableReleaseActionPinPolicy,
   validateCompositeActionExpressionPolicy,
-  validateManualFullPreviewControlPlane,
   validateIndependentWebuiPreviewTopology,
 };
 
@@ -40,9 +37,7 @@ export function validateWorkflowDispatchWriteAuthority(appRoot: string): number 
     validateReleaseBundleTopology(appRoot) +
     validateStableFollowupTopology(appRoot) +
     validateNightlyReleaseTopology(appRoot) +
-    validatePreviewLatestPointerTopology(appRoot) +
     validateIndependentWebuiPreviewTopology(appRoot) +
-    validateManualFullPreviewControlPlane(appRoot) +
     validateHomebrewFullPromotionTopology(appRoot);
   failures += validateWorkflowDispatchWriteAuthorityForWorkflows(appRoot);
   return failures;

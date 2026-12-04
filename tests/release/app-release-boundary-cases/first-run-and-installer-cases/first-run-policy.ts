@@ -218,11 +218,6 @@ test("release qualification requires protected Gateway credentials only for Stan
   );
   assert.equal(
     boundary.artifact_and_package_independence
-      .manual_full_preview_publication_requires_provider_credential,
-    false,
-  );
-  assert.equal(
-    boundary.artifact_and_package_independence
       .managed_package_currentness_requires_provider_credential,
     false,
   );

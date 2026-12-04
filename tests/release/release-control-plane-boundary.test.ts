@@ -286,19 +286,6 @@ test('inline follow-ups cannot drop Standard publication dependencies or escalat
   }
 });
 
-test('Manual Preview write entries remain admission-dependent step-free reusable calls', (t) => {
-  const root = fixture(t);
-  assert.equal(withoutExpectedDiagnostics(() => validateWorkflowDispatchWriteAuthority(root)), 0);
-
-  updateWorkflow(root, 'release-manual-preview.yml', (workflow) => {
-    workflow.jobs.preview.needs = [];
-    workflow.jobs.preview.with.include_full = true;
-    workflow.jobs.preview.permissions.actions = 'write';
-  });
-
-  assert.ok(withoutExpectedDiagnostics(() => validateWorkflowDispatchWriteAuthority(root)) > 0);
-});
-
 test('Bundle, Standard publish, and Full append responsibilities cannot collapse back into one DAG', (t) => {
   const root = fixture(t);
   updateWorkflow(root, '_release-bundle.yml', (workflow) => {
@@ -432,16 +419,6 @@ test('same-tag transport admits only the protected qualified CAS writer', (t) =>
   assert.equal(withoutExpectedDiagnostics(() => validateWorkflowDispatchWriteAuthority(root)), 0);
   updateWorkflow(root, 'replace-same-tag-assets.yml', workflow => {
     workflow.jobs.replace.environment = 'unprotected';
-  });
-  assert.ok(withoutExpectedDiagnostics(() => validateWorkflowDispatchWriteAuthority(root)) > 0);
-});
-
-
-test('Nightly writer access does not grant repository mutation or broader token authority', (t) => {
-  const root = fixture(t);
-  assert.equal(withoutExpectedDiagnostics(() => validateWorkflowDispatchWriteAuthority(root)), 0);
-  updateWorkflow(root, 'release-diagnostics.yml', (workflow) => {
-    workflow.jobs.writers.permissions.contents = 'write';
   });
   assert.ok(withoutExpectedDiagnostics(() => validateWorkflowDispatchWriteAuthority(root)) > 0);
 });

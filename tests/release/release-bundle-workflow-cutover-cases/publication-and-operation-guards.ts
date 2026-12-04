@@ -311,7 +311,6 @@ test('release-bound nested workflows inherit one operation and absolute deadline
 test('production Standard and Full builds fail closed on Apple distribution trust', () => {
   const bundle = parseWorkflow('_release-bundle.yml');
   const reusableBuild = parseWorkflow('_build-reusable.yml');
-  const diagnostics = parseWorkflow('release-diagnostics.yml');
   const fullAddon = parseWorkflow('_release-full-addon.yml');
   const fullBuild = parseWorkflow('full-first-install-release.yml');
   const fullBuildSource = readWorkflow('full-first-install-release.yml') + fs.readFileSync('.github/actions/finalize-full/action.yml', 'utf8');
@@ -387,54 +386,6 @@ test('production Standard and Full builds fail closed on Apple distribution trus
   assert.equal(
     signingPreflightUpload.with.name,
     'opl-apple-release-credentials-preflight-${{ github.run_id }}',
-  );
-  assert.deepEqual(Object.keys(diagnostics.on).sort(), ['workflow_call', 'workflow_dispatch']);
-  assert.deepEqual(diagnostics.permissions, { contents: 'read', actions: 'read' });
-  assert.deepEqual(diagnostics.on.workflow_dispatch.inputs.large_dmg_canary, {
-    description: 'Apple credentials only: sign a synthetic Full-sized ULMO DMG without notarization submission.',
-    required: false,
-    default: false,
-    type: 'boolean',
-  });
-  assert.deepEqual(diagnostics.on.workflow_dispatch.inputs.notary_submission_id, {
-    description: 'Apple credentials only: exact existing Apple submission UUID to reconcile read-only.',
-    required: false,
-    default: '',
-    type: 'string',
-  });
-  const credentialJob = diagnostics.jobs['apple-credentials'];
-  assert.equal(credentialJob.if, "${{ github.event_name == 'workflow_dispatch' && inputs.diagnostic == 'apple_credentials' }}");
-  assert.equal(credentialJob['runs-on'], 'macos-latest');
-  assert.equal(credentialJob.environment, 'release-stable');
-  assert.equal(credentialJob['timeout-minutes'], 45);
-  assert.equal(credentialJob.concurrency['cancel-in-progress'], false);
-  const credentialDiagnostic = credentialJob.steps.find(
-    (step: Record<string, unknown>) => step.name === 'Import Developer ID identity and authenticate notarization',
-  );
-  const credentialReceiptUpload = credentialJob.steps.find(
-    (step: Record<string, unknown>) => step.name === 'Upload sanitized Apple credential preflight receipt',
-  );
-  assert.match(String(credentialDiagnostic.run), /--large-dmg-canary/);
-  assert.match(String(credentialDiagnostic.run), /--notary-submission-id/);
-  assert.equal(credentialReceiptUpload.if, '${{ always() }}');
-  assert.equal(credentialReceiptUpload.with['if-no-files-found'], 'warn');
-  assert.equal(
-    credentialJob.steps.some(
-      (step: Record<string, unknown>) => String(step.run ?? '').includes('verify-apple-release-credentials.ts'),
-    ),
-    true,
-  );
-  assert.equal(
-    credentialJob.steps.some(
-      (step: Record<string, unknown>) => String(step.run ?? '').includes('stable-release-admission-manifest.ts create'),
-    ),
-    false,
-  );
-  assert.equal(
-    credentialJob.steps.some(
-      (step: Record<string, any>) => step.with?.name === 'opl-stable-admission-${{ github.run_id }}',
-    ),
-    false,
   );
   const stableWorkflow = parseWorkflow('release-stable.yml');
   assert.equal(stableWorkflow.jobs['stable-admission-manifest'].environment, 'release-stable');

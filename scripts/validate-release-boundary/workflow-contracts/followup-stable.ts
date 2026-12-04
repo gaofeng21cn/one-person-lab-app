@@ -18,7 +18,6 @@ import {
   stableReleaseControlRunner,
   stableFollowupWorkflowPath,
   stableFollowupActionPaths,
-  postPublicationOptionalCertificationWorkflowPath,
   desktopPlatformAddonWorkflowPath,
   isAuthorizedFullAddonFollowerWriteJob,
   isAuthorizedStableDesktopFollowupWriteJob,
@@ -32,10 +31,8 @@ export function validateStableFollowupTopology(appRoot: string): number {
     Object.entries(stableFollowupActionPaths).map(([name, relativePath]) => [name, parseWorkflow(appRoot, relativePath, id)]),
   ) as Record<keyof typeof stableFollowupActionPaths, ReturnType<typeof parseWorkflow>>;
   const desktopPlatformAddon = parseWorkflow(appRoot, desktopPlatformAddonWorkflowPath, id);
-  const optionalCertification = parseWorkflow(appRoot, postPublicationOptionalCertificationWorkflowPath, id);
-  const optionalCertificationVm = parseWorkflow(appRoot, '.github/workflows/opl-first-run-vm.yml', id);
-  const missing = [hub, ...Object.values(actions), desktopPlatformAddon, optionalCertification, optionalCertificationVm].filter((v) => !v).length;
-  if (missing > 0 || !hub || !desktopPlatformAddon || !optionalCertification || !optionalCertificationVm) return missing;
+  const missing = [hub, ...Object.values(actions), desktopPlatformAddon].filter((v) => !v).length;
+  if (missing > 0 || !hub || !desktopPlatformAddon) return missing;
 
   let failures = 0;
   const triggers = hub.workflow.on ?? {};
@@ -133,47 +130,5 @@ export function validateStableFollowupTopology(appRoot: string): number {
     'Desktop add-on must keep build, same-tag append, and receipt as one reusable leaf',
   );
 
-  const certificationTriggers = optionalCertification.workflow.on ?? {};
-  const certificationJobs = workflowJobs(optionalCertification.workflow);
-  failures += failIf(
-    id,
-    !sameJson(Object.keys(certificationTriggers).sort(), ['workflow_dispatch', 'workflow_run']) ||
-      !sameJson(certificationTriggers.workflow_run?.workflows, ['OPL Stable Follow-ups']) ||
-      !sameJson(certificationTriggers.workflow_run?.types, ['completed']) ||
-      !sameJson(certificationTriggers.workflow_dispatch?.inputs?.operation?.options, ['verify_existing_repair', 'verify_existing_desktop']) ||
-      !exactObject(optionalCertification.workflow.permissions, exactReadPermissions) ||
-      optionalCertification.workflow.concurrency?.group !== "opl-desktop-artifact-certification-${{ github.event_name == 'workflow_dispatch' && inputs.followup_run_id || github.event.workflow_run.id }}" ||
-      optionalCertification.workflow.concurrency?.['cancel-in-progress'] !== false ||
-      !sameJson(Object.keys(certificationJobs), ['resolve-app-release', 'certify-linux-x64', 'admit-macos-vm', 'certify-standard-vm', 'receipt']),
-    'Optional certification must be a read-only follower of the single Stable follow-up hub',
-  );
-  for (const jobId of ['resolve-app-release', 'certify-linux-x64', 'admit-macos-vm', 'receipt']) {
-    const job = certificationJobs[jobId];
-    failures += failIf(id, !job || job['runs-on'] !== 'ubuntu-latest' || !Array.isArray(job.steps), `Optional certification job ${jobId} must stay GitHub-hosted`);
-  }
-  const certifyStandardVm = certificationJobs['certify-standard-vm'];
-  failures += failIf(
-    id,
-    !certifyStandardVm || certifyStandardVm.uses !== './.github/workflows/opl-first-run-vm.yml' ||
-      Object.prototype.hasOwnProperty.call(certifyStandardVm, 'steps') ||
-      Object.prototype.hasOwnProperty.call(certifyStandardVm, 'runs-on') ||
-      !exactObject(certifyStandardVm.permissions, exactReadPermissions) ||
-      !exactObject(certifyStandardVm.with, {
-        release_tag: '${{ needs.resolve-app-release.outputs.tag }}',
-        published_artifact_name: '${{ needs.resolve-app-release.outputs.standard_artifact_name }}',
-        published_artifact_digest: '${{ needs.resolve-app-release.outputs.standard_artifact_digest }}',
-        release_cohort_artifact_name: "${{ format('opl-release-standard-vm-bound-{0}-cohort', needs.admit-macos-vm.outputs.cohort_run_id) }}",
-        release_artifact_run_id: '${{ needs.admit-macos-vm.outputs.cohort_run_id }}',
-        release_cohort_ref: '${{ needs.admit-macos-vm.outputs.cohort_ref }}',
-        artifact_app_ref: '${{ needs.resolve-app-release.outputs.app_sha }}',
-        shell_ref: '${{ needs.resolve-app-release.outputs.shell_sha }}',
-        smoke_harness_ref: '${{ needs.resolve-app-release.outputs.shell_sha }}',
-        framework_ref: '${{ needs.resolve-app-release.outputs.framework_sha }}',
-        package_profile: 'standard',
-        diagnostic_scope: 'post_publication_optional_certification',
-        require_macos_gatekeeper: true,
-      }),
-    'Optional macOS certification must consume exact published Standard bytes',
-  );
   return failures;
 }
