@@ -9,4 +9,4 @@ export { assertOfficialProfileShape, assertLocalizedUxOverrideShape } from './ap
 export { assertAppProductProfileGuiAuthority, assertAppProductProfileHomeCodexPolicy } from './app-product-profile-shared/gui-authority.ts';
 export { assertAppProductProfileGuiInteractionBaseline, assertAppProductProfileSettingsVisualSystem } from './app-product-profile-shared/gui-baseline.ts';
 export { assertAppProductProfileCodexModelDisplayOptions } from './app-product-profile-shared/codex-policy.ts';
-export { appOwnedOplStandardAgentMembershipPolicy } from './validate-active-shell/app-contract-constants.ts';
+export { appOwnedOplStandardAgentMembershipPolicy } from './app-product-profile-shared/contract-constants.ts';

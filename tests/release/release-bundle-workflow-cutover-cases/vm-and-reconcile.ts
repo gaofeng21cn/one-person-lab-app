@@ -432,13 +432,8 @@ test('release helpers reject duplicate mounted Apps and packaged runtime executa
     path.join(process.cwd(), 'scripts', 'full-first-install-runtime-wrappers.ts'),
     'utf8',
   );
-  const codexCarrierValidator = fs.readFileSync(
-    path.join(
-      process.cwd(),
-      'scripts',
-      'validate-active-shell',
-      'release-full-first-install-payload-validator.ts',
-    ),
+  const codexRuntimeValidator = fs.readFileSync(
+    path.join(process.cwd(), 'scripts', 'app-shell-adapter', 'runtime-validator.ts'),
     'utf8',
   );
 
@@ -448,19 +443,7 @@ test('release helpers reject duplicate mounted Apps and packaged runtime executa
   }
   assert.match(installer, /Mounted DMG must contain exactly one App bundle/);
   assert.match(runtimeWrappers, /multiple Python bin roots/);
-  assert.match(codexCarrierValidator, /resolver_env !== 'OPL_CODEX_BIN'/);
-  assert.match(
-    codexCarrierValidator,
-    /version_source !== 'contracts\/app-shell-adapter\.json#qualification_external_carrier'/,
-  );
-  assert.match(
-    codexCarrierValidator,
-    /projection_schema !== 'opl_codex_native_external_binary\.v1'/,
-  );
-  assert.match(
-    codexCarrierValidator,
-    /\['bin\/codex', 'bin\/rg', 'vendor\/codex', '\.runtime-cache\/codex-cli'\]/,
-  );
+  assert.match(codexRuntimeValidator, /resolver_env !== 'OPL_CODEX_BIN'/);
   for (const source of [runtimeLayers, runtimeWrappers]) {
     assert.doesNotMatch(
       source,

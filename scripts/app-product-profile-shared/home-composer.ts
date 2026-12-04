@@ -1,4 +1,4 @@
-import { appOwnedOplStandardAgentMembershipPolicy } from '../validate-active-shell/app-contract-constants.ts';
+import { appOwnedOplStandardAgentMembershipPolicy } from './contract-constants.ts';
 
 export const expectedHomeComposerStateContract = {
   contract_id: 'opl_home_composer_state.v1',

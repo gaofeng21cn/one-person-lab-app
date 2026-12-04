@@ -77,14 +77,7 @@ test('standalone Windows RC publication is retired without fabricating runtime a
   const release = JSON.parse(
     fs.readFileSync(path.join(appRoot, 'contracts/app-release-channel.json'), 'utf8'),
   );
-  const execution = JSON.parse(
-    fs.readFileSync(path.join(appRoot, 'contracts/app-windows-wsl2-execution.json'), 'utf8'),
-  );
-  const install = JSON.parse(
-    fs.readFileSync(path.join(appRoot, 'contracts/app-install-exposure-policy.json'), 'utf8'),
-  );
   const history = release.distribution_semantics.publication_history.windows_x64_rc_preview;
-  const routing = install.distribution_install_model.platform_routing.windows_personal;
 
   assert.equal(
     release.distribution_semantics.implementation_state.windows_x64_rc_preview,
@@ -103,17 +96,6 @@ test('standalone Windows RC publication is retired without fabricating runtime a
     release.release_platform_matrix.capabilities['windows-arm64'].publication_status,
     'development_validation_only',
   );
-  assert.equal(execution.release_boundary.standalone_rc_publication_allowed, false);
-  assert.equal(execution.release_boundary.stable_same_tag_windows_asset_publication_allowed, true);
-  assert.equal(execution.release_boundary.stable_asset_publication_proves_wsl2_runtime_acceptance, false);
-  assert.equal(execution.release_boundary.stable_asset_publication_proves_installed_behavior, false);
-  assert.equal(execution.release_boundary.current_wsl2_runtime_acceptance, 'not_claimed');
-  assert.equal(routing.current_default_runtime_form, 'desktop');
-  assert.equal(routing.desktop_publication_proves_runtime_acceptance, false);
-  assert.equal(routing.desktop_publication_proves_installed_behavior, false);
-  assert.equal(routing.standalone_rc_preview.state, 'retired');
-  assert.equal(routing.standalone_rc_preview.publication_workflow_present, false);
-  assert.equal(routing.standalone_rc_preview.download_helper_present, false);
 
   for (const relativePath of [
     'scripts/download-windows-preview.ps1',

@@ -118,11 +118,11 @@ run_lane() {
   case "$lane" in
     smoke)
       npm run ensure:shell
-      npm run validate:active-shell -- --quick
+      npm test
       ;;
     active-shell)
       npm run ensure:shell
-      npm run validate:active-shell
+      npm run test:full
       ;;
     release-boundary)
       npm run ensure:shell
@@ -134,7 +134,7 @@ run_lane() {
       ;;
     structure)
       npm run ensure:shell
-      npm run validate:active-shell -- --quick
+      npm test
       npm run validate:release-boundary
       ;;
     full)
@@ -152,7 +152,6 @@ run_lane() {
       # validator below still enforces every exact job permission and value.
       actionlint -shellcheck= -pyflakes= -ignore '^unknown permission scope "copilot-requests"\.'
       npm run typecheck
-      npm run validate:active-shell
       OPL_RELEASE_VALIDATION_PROFILE=stable run_release_boundary_profile stable
       npm run build-mac:arm64
       OPL_PREFLIGHT_FINAL_STATUS=passed

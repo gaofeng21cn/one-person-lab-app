@@ -17,7 +17,7 @@ export const remoteCompanionMethods = [
 
 const extensionModules = ['calendar', 'reminders', 'location', 'photos', 'music', 'health', 'alarms'];
 
-const readContract = (name: string) => JSON.parse(readFileSync(new URL(`../../contracts/${name}`, import.meta.url), 'utf8'));
+const readContract = (name: string) => JSON.parse(readFileSync(new URL(`../contracts/${name}`, import.meta.url), 'utf8'));
 const requireValue = (condition: unknown, message: string) => { if (!condition) throw new Error(message); };
 const object = (value: any) => value && typeof value === 'object' && !Array.isArray(value);
 const nonempty = (value: unknown) => typeof value === 'string' && value.trim().length > 0;

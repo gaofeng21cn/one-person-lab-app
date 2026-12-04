@@ -34,8 +34,6 @@ const expectedHostedLinux = {
   desktop_manifest_cohort_binding_required: true,
   same_deb_artifact_identity_required: true,
   cross_component_version_sha_or_cohort_equality_required: false,
-  dependency_compatibility_contract_ref:
-    'contracts/app-install-exposure-policy.json#component_interoperability.compatibility_admission',
   typed_admission_schema: 'opl_app_stable_desktop_asset_append.v1',
   typed_execution_evidence_schema: 'opl_app_linux_same_tag_desktop_install.v1',
   clean_machine_preinstall_absence_required: true,

@@ -11,8 +11,6 @@ import {
 } from "../helpers.ts";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { validateFirstRunMatrix } from "../../../../scripts/validate-active-shell/first-run-matrix-validator.ts";
-import { validateReleaseChannelContract } from "../../../../scripts/validate-active-shell/release-contract-validator.ts";
 import { syncAppProductProfileToShell } from "../../../../scripts/app-product-profile.ts";
 
 const readJson = (relativePath: string) =>
@@ -30,8 +28,6 @@ export {
   writeFile,
   spawnSync,
   createHash,
-  validateFirstRunMatrix,
-  validateReleaseChannelContract,
   syncAppProductProfileToShell,
   readJson,
 };

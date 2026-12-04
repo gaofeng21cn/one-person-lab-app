@@ -15,9 +15,6 @@ export function assertCompanionPayloadProfileShape(profile: AppProductProfile): 
   ) {
     throw new Error('App product profile must consume the Framework-compiled OPL Flow capability build lock at Full build time only');
   }
-  if (profile.companion_payloads.install_exposure_policy_ref !== 'contracts/app-install-exposure-policy.json') {
-    throw new Error('App product profile companion payloads must reference app-install-exposure-policy.json');
-  }
   if (profile.companion_payloads.public_abi?.primary_semantic_entry !== 'skill') {
     throw new Error('App product profile companion payloads must keep skill as the primary semantic entry');
   }

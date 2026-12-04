@@ -1,8 +1,10 @@
-import { assertDeepEqualJson, assertIncludesAll } from './assertions.ts';
+import { isDeepStrictEqual } from 'node:util';
+import { assertStringArrayIncludes as assertIncludesAll } from '../value-assertions.ts';
+function assertDeepEqualJson(actual: unknown, expected: unknown, label: string) { if (!isDeepStrictEqual(actual, expected)) throw new Error(`${label} must be ${JSON.stringify(expected)}; got ${JSON.stringify(actual)}`); }
 import { assertExpectedFields } from '../value-assertions.ts';
 import { matchesHomebrewTapFollowerPolicy } from '../homebrew-tap-follower-policy.ts';
 
-export function validateReleaseHomebrewDistribution(releaseChannel) {
+export function validateReleaseHomebrewDistribution(releaseChannel: any) {
   const homebrew = releaseChannel.homebrew_tap_distribution;
   if (
     homebrew?.owner !== 'one-person-lab-app' ||
@@ -56,7 +58,7 @@ export function validateReleaseHomebrewDistribution(releaseChannel) {
   validateReleaseHomebrewCodexToolPolicy(homebrew);
 }
 
-function validateReleaseHomebrewCaskInstallPolicy(homebrew) {
+function validateReleaseHomebrewCaskInstallPolicy(homebrew: any) {
   if (
     homebrew.cask_install_policy?.standard_cask !== 'one-person-lab' ||
     homebrew.cask_install_policy?.standard_cask_install_ref !== 'gaofeng21cn/one-person-lab/one-person-lab' ||
@@ -95,7 +97,7 @@ function validateReleaseHomebrewCaskInstallPolicy(homebrew) {
   assertDeepEqualJson(homebrew.nightly_casks, ['one-person-lab-nightly'], 'Release channel Homebrew nightly casks');
 }
 
-function validateReleaseHomebrewTapUpdatePolicy(homebrew) {
+function validateReleaseHomebrewTapUpdatePolicy(homebrew: any) {
   const tapUpdate = homebrew.tap_update_policy;
   assertExpectedFields(
     [
@@ -152,7 +154,7 @@ function validateReleaseHomebrewTapUpdatePolicy(homebrew) {
   );
 }
 
-function validateReleaseHomebrewVmGate(releaseChannel) {
+function validateReleaseHomebrewVmGate(releaseChannel: any) {
   const homebrewVmGate = releaseChannel.release_acceleration?.vm_gates?.find(
     (gate: { id?: string }) => gate.id === 'homebrew_standard_cask_clean_vm_smoke',
   );
@@ -175,7 +177,7 @@ function validateReleaseHomebrewVmGate(releaseChannel) {
   );
 }
 
-function validateReleaseHomebrewOplPackagesBoundary(homebrew) {
+function validateReleaseHomebrewOplPackagesBoundary(homebrew: any) {
   assertDeepEqualJson(homebrew.opl_packages_boundary, {
     software_object: 'opl_packages',
     lifecycle_owner: 'one-person-lab',
@@ -192,7 +194,7 @@ function validateReleaseHomebrewOplPackagesBoundary(homebrew) {
   }, 'Release channel Homebrew OPL Packages boundary');
 }
 
-function validateReleaseHomebrewCodexToolPolicy(homebrew) {
+function validateReleaseHomebrewCodexToolPolicy(homebrew: any) {
   if (
     homebrew.codex_tool_policy?.compatibility_mode !== 'minimum_version_plus_capability_smoke' ||
     homebrew.codex_tool_policy?.prefer_valid_newer_system_tool !== true ||

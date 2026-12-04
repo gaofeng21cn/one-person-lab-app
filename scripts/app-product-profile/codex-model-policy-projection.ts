@@ -7,8 +7,6 @@ export type CodexConfiguredDefault = {
 
 export type CodexModelPolicyContractBundle = {
   productProfile: JsonObject;
-  guiProductContract: JsonObject;
-  pageStateMatrix: JsonObject;
 };
 
 function requireNonEmptyString(value: unknown, label: string): string {
@@ -42,7 +40,7 @@ export function projectCodexModelPolicyContracts(
   source: CodexModelPolicyContractBundle,
 ): CodexModelPolicyContractBundle {
   const bundle = structuredClone(source);
-  const { productProfile, guiProductContract, pageStateMatrix } = bundle;
+  const { productProfile } = bundle;
   const configuredDefault = readCodexConfiguredDefault(productProfile);
   const { model, reasoning_effort: reasoningEffort } = configuredDefault;
   const policy = productProfile.codex.auto_model_policy;
@@ -80,48 +78,6 @@ export function projectCodexModelPolicyContracts(
     ...policy.known_model_reasoning_effort_overrides,
     [model]: reasoningEffort,
   };
-
-  guiProductContract.executor_policy.default_model = model;
-  guiProductContract.executor_policy.default_reasoning_effort = reasoningEffort;
-  guiProductContract.executor_policy.default_model_display_value = displayLabelZh;
-  guiProductContract.executor_policy.home_model_status_label = displayLabelZh;
-  guiProductContract.executor_policy.home_model_status_label_en = displayLabelEn;
-  guiProductContract.executor_policy.model_display_options_policy.user_reasoning_effort_options = includeReasoningEffort(
-    guiProductContract.executor_policy.model_display_options_policy.user_reasoning_effort_options,
-    reasoningEffort,
-  );
-  guiProductContract.first_launch_readiness_policy.default_model = model;
-  guiProductContract.first_launch_readiness_policy.default_reasoning_effort = reasoningEffort;
-  const guiHome = guiProductContract.pages?.guid_home;
-  if (guiHome?.model_status) {
-    guiHome.model_status.display_value = displayLabelZh;
-  }
-  if (Array.isArray(guiHome?.must_show)) {
-    guiHome.must_show = guiHome.must_show.map((entry: unknown) =>
-      typeof entry === 'string' && entry.startsWith('Codex model selector defaults to ')
-        ? `Codex model selector defaults to ${displayLabelZh}`
-        : entry,
-    );
-  }
-
-  const guidHome = pageStateMatrix.pages.find((page: JsonObject) => page.id === 'guid_home');
-  if (!guidHome?.home_view_model) {
-    throw new Error('app-page-state-matrix must expose guid_home.home_view_model');
-  }
-  guidHome.home_view_model.codex_default_model = model;
-  guidHome.home_view_model.codex_default_reasoning_effort = reasoningEffort;
-  guidHome.home_view_model.codex_default_display_label = displayLabelZh;
-  guidHome.home_view_model.codex_default_model_display_value = displayLabelZh;
-  if (guidHome.model_status) {
-    guidHome.model_status.display_value = displayLabelZh;
-  }
-  if (Array.isArray(guidHome.must_show)) {
-    guidHome.must_show = guidHome.must_show.map((entry: unknown) =>
-      typeof entry === 'string' && entry.startsWith('Codex model selector defaulting to ')
-        ? `Codex model selector defaulting to ${displayLabelZh}`
-        : entry,
-    );
-  }
 
   return bundle;
 }

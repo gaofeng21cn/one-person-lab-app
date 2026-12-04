@@ -3,13 +3,10 @@ import type {
   ShellAdapterContract,
 } from './types.ts';
 import {
-} from './types.ts';
-import {
   assertRelativePath,
   assertStringArray,
   resolveShellAdapterIdentity,
 } from './reader.ts';
-import { validateGuiProductContractPolicyFields } from '../app-shell-adapter-contract-validators.ts';
 
 export function validateChannelThreadBindingBoundary(
   boundary: ChannelThreadBindingBoundary | undefined,

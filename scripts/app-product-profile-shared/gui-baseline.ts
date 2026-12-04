@@ -11,7 +11,7 @@ import {
   appOwnedSessionWorkspaceModel,
   appOwnedTranscriptExport,
   appOwnedUnifiedContextMenu,
-} from '../validate-active-shell/app-contract-constants.ts';
+} from './contract-constants.ts';
 
 export function assertAppProductProfileGuiInteractionBaseline(
   profile: ProductProfileLike,

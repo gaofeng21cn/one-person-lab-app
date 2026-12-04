@@ -12,8 +12,6 @@ import { appRoot } from './app-product-profile/paths.ts';
 
 const contractPaths = {
   productProfile: 'contracts/app-product-profile.json',
-  guiProductContract: 'contracts/app-gui-product-contract.json',
-  pageStateMatrix: 'contracts/app-page-state-matrix.json',
 } as const;
 
 function readBundle(): CodexModelPolicyContractBundle {

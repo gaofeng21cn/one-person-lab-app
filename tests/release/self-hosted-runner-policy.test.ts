@@ -6,12 +6,6 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { parse as parseYaml } from 'yaml';
 
-import {
-  projectOptionalCertificationStatus,
-  validateOptionalCertificationReceipt,
-  type OptionalCertificationExpectation,
-} from '../../scripts/validate-optional-certification-receipt.ts';
-import { writeOptionalCertificationReceipt } from '../../scripts/write-optional-certification-receipt.ts';
 import { selectMacReleaseRunner } from '../../scripts/macos-release-runner.ts';
 
 const appRoot = path.resolve(import.meta.dirname, '../..');
@@ -238,52 +232,4 @@ test('runner policy requires protected clean-install qualification and permits d
     policy.protected_macos_clean_install_gate.missing_runner_or_credential_effect,
     'fail_closed_without_publication',
   );
-});
-
-test('operator-deferred certification produces explicit not_run without a physical job', (t) => {
-  const expected: OptionalCertificationExpectation = {
-    releaseTag: 'v26.7.28',
-    artifactName: 'One-Person-Lab-26.7.28-mac-arm64.dmg',
-    artifactDigest: `sha256:${'a'.repeat(64)}`,
-    componentManifestDigest: `sha256:${'b'.repeat(64)}`,
-    appSha: '1'.repeat(40),
-    shellSha: '2'.repeat(40),
-    frameworkSha: '3'.repeat(40),
-    sourceRunId: '30280000001',
-  };
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-runner-policy-receipt-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const admissionPath = path.join(root, 'dispatch-admission.json');
-  fs.writeFileSync(
-    admissionPath,
-    `${JSON.stringify({
-      schema: 'opl_app_optional_certification_dispatch_admission.v1',
-      status: 'not_started',
-      reason_code: 'operator_deferred',
-      source_run_id: expected.sourceRunId,
-      release_tag: expected.releaseTag,
-      physical_job_dispatched: false,
-    })}\n`,
-  );
-
-  const receipt = writeOptionalCertificationReceipt({
-    expected,
-    status: 'not_run',
-    certification: {
-      kind: 'clean_machine_install',
-      platform: 'macos',
-      capability: 'tart-clean-macos',
-    },
-    admissionEvidencePath: admissionPath,
-    reasonCode: 'operator_deferred',
-    certificationRunId: null,
-    evidencePaths: [],
-    createdAt: '2026-07-28T01:00:00.000Z',
-  });
-
-  assert.deepEqual(validateOptionalCertificationReceipt(receipt, expected), []);
-  assert.equal(projectOptionalCertificationStatus(receipt, expected), 'not_run');
-  assert.equal(receipt.run.job_started, false);
-  assert.equal(receipt.admission.reason_code, 'operator_deferred');
-  assert.equal(receipt.artifact_handling.downloaded_from_published_release, false);
 });

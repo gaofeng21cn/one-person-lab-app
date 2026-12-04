@@ -17,12 +17,7 @@
   },
   "contract_refs": {
     "active_shell": "contracts/app-shell-adapter.json",
-    "page_state": "contracts/app-page-state-matrix.json",
-    "first_run": "contracts/app-first-run-test-matrix.json",
-    "install_exposure": "contracts/app-install-exposure-policy.json",
     "release_channel": "contracts/app-release-channel.json",
-    "gui_product": "contracts/app-gui-product-contract.json",
-    "settings_control_plane": "contracts/app-settings-control-plane.json",
     "remote_companion": "contracts/app-remote-companion.json"
   },
   "release_roles": {
@@ -42,7 +37,7 @@
   },
   "computer_use": {
     "schema": "opl_app_computer_use_profile.v1",
-    "policy_ref": "contracts/app-gui-product-contract.json#computer_use_policy",
+    "policy_ref": "contracts/app-product-profile.json#computer_use",
     "desktop_default_provider": "dsh-cua",
     "lifecycle_class": "studio_dsh_native_cua_mcp",
     "lifecycle_owner": "opl-studio",
@@ -73,7 +68,7 @@
       "missing_permission_status": "permission_required"
     },
     "browser": {
-      "policy_ref": "contracts/app-gui-product-contract.json#computer_use_policy.browser_provider",
+      "policy_ref": "contracts/app-product-profile.json#computer_use.browser",
       "default_provider": "playwright-mcp",
       "mcp_server_id": "playwright",
       "upstream_package": "@playwright/mcp",
@@ -288,7 +283,7 @@
       "independent_runtime_persistence_and_release_required": true,
       "codex_state_volume_required": true,
       "multi_tenant_claim_allowed": false,
-      "security_admission_ref": "contracts/app-install-exposure-policy.json#installer_surfaces.docker_webui.installer_model.cloud_deployment_model",
+      "security_admission_ref": "contracts/app-release-channel.json#webui_ghcr_image",
       "preview_admission_ref": "contracts/opl-studio-cloud-workspace-image-handoff.schema.json",
       "release_contract_ref": "contracts/app-release-channel.json#distribution_semantics.cohort_policy"
     },
@@ -810,7 +805,6 @@
       "default_css_theme_name": "Default",
       "codex_theme_default_enabled": false,
       "visual_source_cohort_ref": "contracts/app-gui-visual-source-cohort.json",
-      "visual_reference_cohort_ref": "contracts/app-gui-visual-reference-cohort.json",
       "shared_visual_primitives": [
         "composer",
         "rail_row",
@@ -1813,7 +1807,7 @@
           "external",
           "components"
         ],
-        "application_management_policy_ref": "contracts/app-gui-product-contract.json#pages.app_management.software_catalog_policy",
+        "application_management_policy_ref": "contracts/app-product-profile.json#gui.agent_package_registry.catalog_presentation_policy",
         "ownership_classifier": {
           "source_fields": [
             "catalog_origin",
@@ -2647,8 +2641,6 @@
       "purpose": "app_owned_settings_control_plane",
       "state": "active",
       "machine_boundary": "Hydrated Settings registry and OPL card-based control-center input for active shell adapters. This contract owns ordinary and secondary page routing, compatibility redirects, slots, bilingual item search, page DOM/anchor requirements, visual behavior, and state/action source classification. It does not own OPL runtime truth, provider implementation, domain truth, release readiness, or shell-local rendering details.",
-      "source_contract_ref": "contracts/app-gui-product-contract.json#settings_navigation",
-      "page_state_matrix_ref": "contracts/app-page-state-matrix.json#pages",
       "product_profile_projection_target": "settings.control_plane",
       "active_shell": "opl-studio",
       "shell_adapter_role": "render_host_and_route_adapter_only",
@@ -2870,7 +2862,7 @@
       "shell_adapter_slot": {
         "host_component": "SettingsHost",
         "adapter_slot": "SettingsShellAdapterSlot",
-        "registry_source": "contracts/app-settings-control-plane.json",
+        "registry_source": "contracts/app-product-profile.json#settings.control_plane",
         "adapter_contract_ref": "contracts/app-shell-adapter.json#implementation_probes.settings_control_plane_shell_adapter_slot",
         "shell_may_own": ["container layout", "tab switching", "extension tab mount/keep-alive", "route sync"],
         "app_owns": [
@@ -3224,37 +3216,32 @@
         "schema": "settings_control_center_product_system_inventory.v1",
         "policy": "machine_verifiable_app_owned_settings_product_system_manifest",
         "source_refs": [
-          "contracts/app-settings-control-plane.json",
-          "contracts/app-gui-product-contract.json#settings_navigation.settings_ia",
-          "contracts/app-page-state-matrix.json#pages",
-          "scripts/validate-active-shell/settings-control-plane-validator.ts",
-          "scripts/validate-active-shell/page-state-app-settings-validator.ts",
-          "tests/release/app-release-boundary-cases/settings-control-plane-validation.test.ts"
+          "contracts/app-product-profile.json#settings.control_plane"
         ],
         "entries": [
           {
             "id": "ordinary_product_pages",
-            "owner_surface": "contracts/app-settings-control-plane.json#ordinary_routes.product_page_id",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.ordinary_routes",
             "validator_guard": "appOwnedSettingsTopLevelEntryIds"
           },
           {
             "id": "secondary_pages",
-            "owner_surface": "contracts/app-settings-control-plane.json#secondary_pages",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.secondary_pages",
             "validator_guard": "about_only"
           },
           {
             "id": "compatibility_redirects",
-            "owner_surface": "contracts/app-settings-control-plane.json#compatibility_redirects",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.compatibility_redirects",
             "validator_guard": "appOwnedSettingsCompatibilityRedirects"
           },
           {
             "id": "legacy_redirects",
-            "owner_surface": "contracts/app-settings-control-plane.json#legacy_route_redirects",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.legacy_route_redirects",
             "validator_guard": "about_must_not_redirect"
           },
           {
             "id": "experience_contract",
-            "owner_surface": "contracts/app-settings-control-plane.json#experience_contract",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.experience_contract",
             "validator_guard": "visual_search_page_dom_and_anchor_contracts"
           },
           {
@@ -3264,12 +3251,12 @@
           },
           {
             "id": "page_contracts",
-            "owner_surface": "contracts/app-settings-control-plane.json#experience_contract.page_contracts",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.experience_contract.page_contracts",
             "validator_guard": "ten_page_experience_contracts"
           },
           {
             "id": "page_state_matrix",
-            "owner_surface": "contracts/app-page-state-matrix.json#pages",
+            "owner_surface": "contracts/app-product-profile.json#settings.control_plane.ordinary_routes",
             "validator_guard": "page_experience_and_compatibility_mirror"
           },
           {
@@ -3315,7 +3302,7 @@
       "route_identity_policy": "keep_current_shell_route_ids_distinct_from_user_facing_ia_groups",
       "user_navigation_projection": {
         "schema": "opl_app_settings_user_navigation.v2",
-        "source_ref": "contracts/app-gui-product-contract.json#settings_navigation.settings_ia",
+        "source_ref": "contracts/app-product-profile.json#settings.settings_information_architecture",
         "carrier_route_policy": "ten_stable_ordinary_route_ids_paths_slots_and_anchors_remain_addressable_but_are_not_rendered_as_ten_primary_navigation_items",
         "primary_group_order": [
           "overview",
@@ -3572,7 +3559,7 @@
           "frequency": "first_run_or_when_model_changes",
           "product_page_id": "models",
           "page_state_id": "access",
-          "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.models"
+          "experience_contract_ref": "contracts/app-product-profile.json#settings.control_plane.experience_contract.page_contracts.models"
         },
         {
           "id": "workspace",
@@ -3609,7 +3596,7 @@
           "frequency": "occasional",
           "product_page_id": "agents",
           "page_state_id": "agents",
-          "experience_contract_ref": "contracts/app-settings-control-plane.json#agents_capabilities_ownership.agents"
+          "experience_contract_ref": "contracts/app-product-profile.json#settings.control_plane.agents_capabilities_ownership.agents"
         },
         {
           "id": "capabilities",
@@ -3628,7 +3615,7 @@
           "frequency": "occasional",
           "product_page_id": "capabilities",
           "page_state_id": "capabilities",
-          "experience_contract_ref": "contracts/app-settings-control-plane.json#agents_capabilities_ownership.capabilities"
+          "experience_contract_ref": "contracts/app-product-profile.json#settings.control_plane.agents_capabilities_ownership.capabilities"
         },
         {
           "id": "resources",
@@ -3647,7 +3634,7 @@
           "frequency": "occasional",
           "product_page_id": "resources",
           "page_state_id": "settings_resources",
-          "experience_contract_ref": "contracts/app-settings-control-plane.json#experience_contract.page_contracts.resources"
+          "experience_contract_ref": "contracts/app-product-profile.json#settings.control_plane.experience_contract.page_contracts.resources"
         },
         {
           "id": "environment",
@@ -3818,7 +3805,7 @@
           "wrapper_policy": "host_provides_wrapper"
         }
       },
-      "agents_capabilities_ownership_ref": "contracts/app-settings-control-plane.json#agents_capabilities_ownership",
+      "agents_capabilities_ownership_ref": "contracts/app-product-profile.json#settings.control_plane.agents_capabilities_ownership",
       "state_action_policy": {
         "default_state_source": "opl app state --profile fast --json",
         "default_refresh_source": "opl app state --profile fast --json",
@@ -3889,7 +3876,7 @@
           "contracts/app-product-profile.json#codex",
           "contracts/app-product-profile.json#codex.auto_model_policy",
           "contracts/app-product-profile.json#gui.home.codex_model_display_options",
-          "contracts/app-gui-product-contract.json#executor_policy"
+          "contracts/app-product-profile.json#codex.auto_model_policy"
         ],
         "default_model_ref": "contracts/app-product-profile.json#codex.default_model",
         "default_reasoning_effort_ref": "contracts/app-product-profile.json#codex.default_reasoning_effort",
@@ -4000,8 +3987,8 @@
               "docker_volume_mapping": "host data directory -> /data",
               "docker_volume_rewire_allowed": false
             },
-            "app_update_state_policy_ref": "contracts/app-gui-product-contract.json#framework_surfaces.managed_update_plane.app_update_state_policy",
-            "managed_update_repair_availability_policy_ref": "contracts/app-gui-product-contract.json#framework_surfaces.managed_update_plane.repair_availability_policy",
+            "app_update_state_policy_ref": "contracts/app-release-channel.json#managed_update_plane.software_lifecycle",
+            "managed_update_repair_availability_policy_ref": "contracts/app-release-channel.json#managed_update_plane.carrier_reconciliation",
             "managed_dependency_summary": {
               "source_ref": "opl update status --json#managed_update.components[component_id=opl_base].current.dependency_catalog.dependencies[]",
               "required_ids": ["codex-cli"],
@@ -4141,7 +4128,7 @@
           "capabilities": {
             "route_id": "capabilities",
             "state_source": "opl app state --profile fast --json#app_state.agent_packages.directory.entries + app_state.agent_packages.status_index + owner capability projections",
-            "ownership_ref": "contracts/app-settings-control-plane.json#agents_capabilities_ownership.capabilities",
+            "ownership_ref": "contracts/app-product-profile.json#settings.control_plane.agents_capabilities_ownership.capabilities",
             "groups": ["opl_flow_managed", "opl_managed_companion", "manual_and_third_party"],
             "entity_kinds": [
               "standard_agent",
@@ -4193,7 +4180,7 @@
           "agents": {
             "route_id": "agents",
             "state_source": "opl app state --profile fast --json#app_state.agent_packages.directory.entries + app_state.agent_packages.status_index + app_state.runtime_source_carriers.items[]",
-            "ownership_ref": "contracts/app-settings-control-plane.json#agents_capabilities_ownership.agents",
+            "ownership_ref": "contracts/app-product-profile.json#settings.control_plane.agents_capabilities_ownership.agents",
             "directory_projection_surface": {
               "surface": "settings_agents",
               "primary_identity": "public_agent_package_directory_entries",
@@ -4213,14 +4200,14 @@
               "normalization_policy": "shell uses directory.entries as the only manageable collection, joins optional fresh diagnostics by canonical package_id, and keeps directory lifecycle, presence, callability, readiness, and actions authoritative on overlap",
               "canonical_directory_absent_policy": "render loading, empty, last-good stale, or failed without synthesizing rows or actions from status_index, runtime_source_carriers, modules, Home shortcuts, or App metadata",
               "runtime_carrier_failure_policy": "fresh carrier failure projects package-local attention_needed and launch_blocked without changing catalog membership or blocking unrelated packages",
-              "catalog_interaction_contract_ref": "contracts/app-gui-product-contract.json#pages.settings_agents.agent_package_lifecycle_ux.directory_controls",
-              "package_action_contract_ref": "contracts/app-gui-product-contract.json#pages.settings_agents.agent_package_lifecycle_ux.canonical_action_contract",
+              "catalog_interaction_contract_ref": "contracts/app-runtime-bridge.json#canonical_state_display_action_map",
+              "package_action_contract_ref": "contracts/app-runtime-bridge.json#canonical_state_display_action_map.rows",
               "settings_action_scope": "owner_projected_settings_actions_only",
               "settings_action_inference_allowed": false,
               "status_model": {
                 "policy": "software_management_status_with_readiness_details",
-                "user_facing_projection_ref": "contracts/app-gui-product-contract.json#pages.app_management.software_catalog_policy",
-                "detail_readiness_projection_ref": "contracts/app-gui-product-contract.json#pages.settings_agents.agent_package_lifecycle_ux.user_facing_status_projection",
+                "user_facing_projection_ref": "contracts/app-product-profile.json#gui.agent_package_registry.catalog_presentation_policy",
+                "detail_readiness_projection_ref": "contracts/app-runtime-bridge.json#agent_availability_projection",
                 "readiness_projection_scope": "software_details_and_conversation_entry_only",
                 "localized_metadata_source": "app_state.agent_packages.directory.entries",
                 "axes": [
@@ -4308,7 +4295,7 @@
           "about": {
             "route_id": "about",
             "state_source": "desktop main-process app metadata + single shared updater state store",
-            "app_update_state_policy_ref": "contracts/app-gui-product-contract.json#framework_surfaces.managed_update_plane.app_update_state_policy",
+            "app_update_state_policy_ref": "contracts/app-release-channel.json#managed_update_plane.software_lifecycle",
             "forbidden_sources": ["update check on page mount", "Framework state as App version authority"]
           }
         }
@@ -4316,7 +4303,7 @@
       "visual_qa_policy": {
         "policy": "settings_control_center_visual_qa_is_shell_behavior_evidence",
         "component_audit": {
-          "contract_ref": "contracts/app-gui-product-contract.json#settings_navigation.settings_ia.protocols.visual_qa_expectations.settings_component_audit",
+          "contract_ref": "contracts/app-product-profile.json#settings.control_plane.visual_qa_policy",
           "scope": "all_Settings_routes_sections_rows_actions_and_interaction_states",
           "required_color_schemes": ["light", "dark"],
           "required_focus_routes": [
@@ -4801,7 +4788,7 @@
                 "risk": "read_only",
                 "normal_summary": "Overview shows overall usability and one next useful action without copying the sidebar.",
                 "next_action": "open the page that owns the item needing attention",
-                "details_ref": "contracts/app-gui-product-contract.json#pages.settings_general",
+                "details_ref": "contracts/app-product-profile.json#settings.control_plane.ordinary_routes",
                 "editable_reason": "read-only summary; edits happen on the owning page",
                 "surface_class": "status",
                 "item_id": "overall_status"
@@ -4817,7 +4804,7 @@
                 "risk": "reversible",
                 "normal_summary": "Account & Access owns login, identity, balance, usage, managed Key status, and manual API-key access.",
                 "next_action": "connect, refresh, or disconnect Gateway access on its owner page",
-                "details_ref": "contracts/app-gui-product-contract.json#pages.settings_gateway",
+                "details_ref": "contracts/app-product-profile.json#settings.control_plane.ordinary_routes",
                 "editable_reason": "Gateway credentials and account lifecycle are user-initiated and reversible",
                 "surface_class": "configuration",
                 "item_id": "gateway_account"
@@ -4833,7 +4820,7 @@
                 "risk": "reversible",
                 "normal_summary": "Models shows the real model source, selected and default model, and active Codex CLI without duplicating Gateway account details.",
                 "next_action": "change the model preference or open Account & Access when credentials need attention",
-                "details_ref": "contracts/app-gui-product-contract.json#pages.settings_access",
+                "details_ref": "contracts/app-product-profile.json#settings.control_plane.ordinary_routes",
                 "editable_reason": "model and reasoning preferences are local and reversible",
                 "surface_class": "configuration",
                 "item_id": "model_access"
@@ -4849,7 +4836,7 @@
                 "risk": "confirmation_required",
                 "normal_summary": "Working Directory owns the logical workspace root; desktop may use the owner-projected action, standalone WebUI shows its actual owner-projected root read-only, and Docker WebUI shows read-only /projects.",
                 "next_action": "change the desktop logical workspace root, or edit standalone host configuration / Docker deployment configuration outside the browser for a WebUI root or bind change",
-                "details_ref": "contracts/app-gui-product-contract.json#pages.settings_workspace",
+                "details_ref": "contracts/app-product-profile.json#settings.control_plane.ordinary_routes",
                 "editable_reason": "workspace mutations require explicit user action and confirmation while user instruction changes keep stale-write and backup guards",
                 "surface_class": "configuration",
                 "item_id": "workspace_root"
@@ -4865,7 +4852,7 @@
                 "risk": "reversible",
                 "normal_summary": "Agents renders Framework-projected standard Agent and workflow Package entries, keeps static professional package data as metadata only, and owns package search, role/status/source filters, dynamic directory reload from fresh App state, projected lifecycle actions, Developer Mode, and Home visibility.",
                 "next_action": "search or filter the directory, reload its fresh App-state projection, or execute the package row action projected by Framework",
-                "details_ref": "contracts/app-gui-product-contract.json#pages.settings_agents",
+                "details_ref": "contracts/app-product-profile.json#settings.control_plane.ordinary_routes",
                 "editable_reason": "Framework owns directory and action truth; the App only renders canonical payloads and routes missing workspace activation to Workspace",
                 "surface_class": "configuration",
                 "item_id": "agent_package_directory"
@@ -4881,7 +4868,7 @@
                 "risk": "reversible",
                 "normal_summary": "Capabilities groups capability Packages, OPL Flow, OPL-managed companions, connection applications, and local Skills or Plugins by canonical owner without duplicating Agent or workflow Package lifecycle.",
                 "next_action": "open capability details or Maintenance for owner-routed updates and repairs",
-                "details_ref": "contracts/app-gui-product-contract.json#pages.settings_capabilities",
+                "details_ref": "contracts/app-product-profile.json#settings.control_plane.ordinary_routes",
                 "editable_reason": "manual and third-party capability mutations require explicit user action while OPL Flow reconciliation remains package-owned",
                 "surface_class": "status",
                 "item_id": "capability_directory"
@@ -4897,7 +4884,7 @@
                 "risk": "confirmation_required",
                 "normal_summary": "Resources owns local browser access, WebUI, and owner-projected optional connections while separating readiness from action executability.",
                 "next_action": "open an available resource action only when the projected action is executable",
-                "details_ref": "contracts/app-gui-product-contract.json#pages.settings_resources",
+                "details_ref": "contracts/app-product-profile.json#settings.control_plane.ordinary_routes",
                 "editable_reason": "resource deployment actions require dry-run or input confirmation",
                 "surface_class": "configuration",
                 "item_id": "resource_connections"
@@ -4913,7 +4900,7 @@
                 "risk": "confirmation_required",
                 "normal_summary": "Runtime & Maintenance separates Service Status, Updates & Repair, and Logs & Diagnostics; desktop log location is editable only on the last destination and WebUI remains read-only.",
                 "next_action": "open the owning destination for service status, an update or repair, or log and diagnostic access",
-                "details_ref": "contracts/app-gui-product-contract.json#pages.settings_environment",
+                "details_ref": "contracts/app-product-profile.json#settings.control_plane.ordinary_routes",
                 "editable_reason": "state-changing maintenance requires action routes and confirmation",
                 "surface_class": "action",
                 "item_id": "maintenance_hub"
@@ -4929,7 +4916,7 @@
                 "risk": "confirmation_required",
                 "normal_summary": "Storage shows cached local and Docker usage, read-only log-path context, and previewed cleanup without owning path configuration.",
                 "next_action": "refresh usage or preview owner-scoped cleanup before confirmation",
-                "details_ref": "contracts/app-gui-product-contract.json#pages.settings_storage",
+                "details_ref": "contracts/app-product-profile.json#settings.control_plane.ordinary_routes",
                 "editable_reason": "cleanup requires preview, confirmation, and receipt",
                 "surface_class": "action",
                 "item_id": "data_storage_safety"
@@ -4945,7 +4932,7 @@
                 "risk": "reversible",
                 "normal_summary": "Preferences owns App behavior, notifications, display, fonts, and themes only.",
                 "next_action": "change App behavior or display preferences inline",
-                "details_ref": "contracts/app-gui-product-contract.json#pages.settings_theme",
+                "details_ref": "contracts/app-product-profile.json#settings.control_plane.ordinary_routes",
                 "editable_reason": "App preferences are local, reversible, and do not own workspace or conversation context",
                 "surface_class": "configuration",
                 "item_id": "app_preferences"
@@ -5016,8 +5003,7 @@
         "schema": "settings_codex_quiet_experience.v2",
         "owner": "one-person-lab-app",
         "purpose": "machine_verifiable_settings_visual_search_page_and_dom_contract",
-        "source_contract_ref": "contracts/app-gui-product-contract.json#settings_navigation.settings_ia",
-        "page_state_matrix_ref": "contracts/app-page-state-matrix.json#pages",
+        "source_contract_ref": "contracts/app-product-profile.json#settings.settings_information_architecture",
         "visual_system": {
           "style": "codex_quiet_control_center_with_opl_information_architecture",
           "style_exclusion": "multi_hue_card_dashboard",
@@ -5704,7 +5690,7 @@
               "capabilities.image_voice",
               "capabilities.packages"
             ],
-            "package_management_ref": "contracts/app-settings-control-plane.json#agents_capabilities_ownership.capabilities.package_management"
+            "package_management_ref": "contracts/app-product-profile.json#settings.control_plane.agents_capabilities_ownership.capabilities.package_management"
           },
           "agents": {
             "product_page_id": "agents",
@@ -6152,8 +6138,8 @@
               "log_directory_owner": "Logs_and_Diagnostics_owns_the_Desktop_application.setLogDirectory_action_standalone_WebUI_read_only_systemInfo_projection_and_Docker_WebUI_read_only_/data/logs_projection",
               "webui_log_action_execution_allowed": false
             },
-            "app_update_state_policy_ref": "contracts/app-gui-product-contract.json#framework_surfaces.managed_update_plane.app_update_state_policy",
-            "managed_update_repair_availability_policy_ref": "contracts/app-gui-product-contract.json#framework_surfaces.managed_update_plane.repair_availability_policy",
+            "app_update_state_policy_ref": "contracts/app-release-channel.json#managed_update_plane.software_lifecycle",
+            "managed_update_repair_availability_policy_ref": "contracts/app-release-channel.json#managed_update_plane.carrier_reconciliation",
             "layout_policy": {
               "section_presentation": "unframed_heading_plus_flat_rows",
               "row_separation": "section_scoped_hairlines",
@@ -6562,7 +6548,7 @@
               "state_source": "desktop_main_process_app_metadata + single_main_process_updater_state_store",
               "framework_state_role": "diagnostic_supplement_only"
             },
-            "app_update_state_policy_ref": "contracts/app-gui-product-contract.json#framework_surfaces.managed_update_plane.app_update_state_policy",
+            "app_update_state_policy_ref": "contracts/app-release-channel.json#managed_update_plane.software_lifecycle",
             "primary_action": {
               "id": "check_updates",
               "availability": "always",
@@ -7047,14 +7033,12 @@
     }
   },
   "companion_payloads": {
-    "install_exposure_policy_ref": "contracts/app-install-exposure-policy.json",
     "public_abi": {
       "primary_semantic_entry": "skill",
       "preferred_app_distribution": "plugin_packaged_skill",
       "plugin_must_not_create_second_semantics": true,
       "cli_and_app_share_skill_semantics": true
     },
-    "exposure_classes_ref": "contracts/app-install-exposure-policy.json#exposure_classes",
     "domain_modules": ["med-autoscience", "med-autogrant", "redcube-ai", "opl-meta-agent", "opl-bookforge", "med-autocast"],
     "capability_strategy_consumer": {
       "consumption_scope": "full_build_time_only",
@@ -7068,7 +7052,7 @@
       "owner": "app_automation_surface",
       "cron_skill_packaged": false,
       "exposure": "automation_page_and_task_routing",
-      "product_policy_ref": "contracts/app-gui-product-contract.json#scheduled_tasks_policy",
+      "product_policy_ref": "contracts/app-product-profile.json#companion_payloads.native_automation",
       "active_adapter_contract_ref": "contracts/app-shell-adapter.json#scheduled_tasks_adapter",
       "route": "/scheduled",
       "scheduler_authority": "framework_workbench_schedule_and_history",
@@ -7080,8 +7064,8 @@
     },
     "domain_plugin_skills_must_not_be_companion_mirrors": true,
     "class": "opl_base_integrations",
-    "opl_packages_projection_ref": "contracts/app-install-exposure-policy.json#exposure_classes.codex_surface",
-    "opl_packages_lifecycle_ref": "contracts/app-install-exposure-policy.json#agent_installation_contract.managed_package_distribution"
+    "opl_packages_projection_ref": "contracts/app-runtime-bridge.json#canonical_state_display_action_map",
+    "opl_packages_lifecycle_ref": "contracts/app-release-channel.json#managed_update_plane.software_lifecycle"
   },
   "boundary": {
     "app_owns": [
@@ -7144,7 +7128,7 @@
         "full ledger drilldown"
       ],
       "full_ledger_policy": "on_demand_diagnostic_or_release_evidence_only",
-      "ordinary_cockpit_surface_budget_ref": "contracts/app-gui-product-contract.json#ordinary_cockpit_surface_budget"
+      "ordinary_cockpit_surface_budget_ref": "contracts/app-product-profile.json#gui.home.activity_center_policy"
     },
     "release_evidence_scope": {
       "classification": "cohort_bound_app_user_path_evidence",
@@ -7159,7 +7143,7 @@
   "install_update_taxonomy": {
     "source_refs": [
       "contracts/app-release-channel.json#managed_update_plane.software_lifecycle",
-      "contracts/app-install-exposure-policy.json#software_lifecycle"
+      "contracts/app-release-channel.json#managed_update_plane.software_lifecycle"
     ],
     "public_software_objects": ["opl_base", "opl_app", "opl_packages"],
     "managed_update_component_keys": ["opl_base", "opl_app", "opl_packages"],

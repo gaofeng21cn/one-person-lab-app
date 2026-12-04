@@ -22,10 +22,6 @@ export function validateReleaseBoundaryScriptDependencies(appRoot: string): numb
   let failures = 0;
   failures += runNodeValidation(appRoot, [
     '--experimental-strip-types',
-    'scripts/validate-agent-installation-contract.ts',
-  ]);
-  failures += runNodeValidation(appRoot, [
-    '--experimental-strip-types',
     'scripts/update-homebrew-tap.ts',
     '--self-check',
   ]);

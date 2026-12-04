@@ -5,7 +5,6 @@ import test from 'node:test';
 import {
   validateReleaseAccelerationPolicy,
 } from '../../scripts/validate-release-boundary/release-contract-policy.ts';
-import { validateAppGuiProductContract } from '../../scripts/validate-active-shell/gui-product-contract-validator.ts';
 
 const appRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -62,8 +61,6 @@ test('Framework checkpoint plus the App executor is the only live release mutati
 
 test('release platform contract keeps the primary Stable platform separate from same-tag Desktop additions', () => {
   const release = readJson('contracts/app-release-channel.json');
-  const gui = readJson('contracts/app-gui-product-contract.json');
-  const installExposure = readJson('contracts/app-install-exposure-policy.json');
   const matrix = release.release_platform_matrix;
   assert.deepEqual(matrix.policies.stable_required.platforms, ['macos-arm64']);
   assert.equal(matrix.policies.stable_required.blocks_base_terminal, true);
@@ -173,17 +170,6 @@ test('release platform contract keeps the primary Stable platform separate from 
       'standard_linux_x64_build',
     ),
     false,
-  );
-  assert.doesNotThrow(() => validateAppGuiProductContract(gui, release, installExposure));
-
-  const missingCoreMac = structuredClone(release);
-  missingCoreMac.release_validation_profiles.stable.required_lanes =
-    missingCoreMac.release_validation_profiles.stable.required_lanes.filter(
-      (lane: string) => lane !== 'standard_macos_arm64_build',
-    );
-  assert.throws(
-    () => validateAppGuiProductContract(gui, missingCoreMac, installExposure),
-    /App GUI stable release required lanes/,
   );
 });
 
@@ -356,7 +342,7 @@ test('source-validation sparse checkout includes nested active-shell files witho
   const workflow = fs.readFileSync(path.join(appRoot, '.github/workflows/non-release-validation.yml'), 'utf8');
   const packageJson = readJson('package.json');
   assert.match(workflow, /https:\/\/github\.com\/\$OPL_FAMILY_OWNER\/opl-studio\.git/);
-  assert.match(workflow, /sparse-checkout set --cone contracts desktop scripts\/desktop/);
+  assert.match(workflow, /sparse-checkout set --cone contracts desktop/);
   assert.match(workflow, /OPL_APP_SHELL_ROOT: \$\{\{ runner\.temp \}\}\/opl-studio/);
   assert.doesNotMatch(workflow, /https:\/\/github\.com\/gaofeng21cn\/opl-aion-shell\.git/);
   assert.doesNotMatch(workflow, /OPL_AIONUI_TEST_SHELL_ROOT/);
@@ -538,7 +524,6 @@ test('legacy broker, session, and operator contracts are historical receipt read
     'release:owner-candidate-record:verify',
   ]);
   assert.deepEqual(legacy.retained_read_only_package_scripts, [
-    'release:historical-candidate-record:status',
     'release:historical-bundle:status',
   ]);
   assert.equal(

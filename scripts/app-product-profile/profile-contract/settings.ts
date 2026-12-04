@@ -4,13 +4,8 @@ import { assertIncludesAll, assertStringArray, developerProfileCapabilityAxes } 
 export function assertSettingsProfileShape(profile: AppProductProfile): void {
   assertStringArray(profile.settings.visible_tabs, 'settings.visible_tabs');
   const controlPlane = profile.settings.control_plane;
-  if (
-    !controlPlane ||
-    controlPlane.source_contract_ref !== 'contracts/app-gui-product-contract.json#settings_navigation'
-  ) {
-    throw new Error(
-      'App product profile settings.control_plane must project contracts/app-gui-product-contract.json#settings_navigation'
-    );
+  if (!controlPlane || controlPlane.product_profile_projection_target !== 'settings.control_plane') {
+    throw new Error('App product profile settings.control_plane must remain the App-owned settings projection');
   }
   const ordinaryRoutes = Array.isArray(controlPlane.ordinary_routes) ? controlPlane.ordinary_routes : [];
   const secondaryPages = Array.isArray(controlPlane.secondary_pages) ? controlPlane.secondary_pages : [];

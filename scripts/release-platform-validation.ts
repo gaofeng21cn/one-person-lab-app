@@ -21,12 +21,7 @@ export const stableRequiredPlatformIds = ['macos-arm64'];
 export const additionalDesktopPlatformIds = ['linux-x64', 'windows-x64'];
 export const previewPlatformIds = ['macos-arm64', 'linux-x64'];
 export const windowsValidationTestPaths = [
-  'tests/release/docker-webui-native-windows-smoke.test.ts',
-  'tests/release/docker-webui-windows-installer.test.ts',
-  'tests/release/docker-webui-windows-validation-fixtures.test.ts',
-  'tests/release/windows-platform-factory-contract.test.ts',
   'tests/release/windows-stable-surface.test.ts',
-  'tests/release/windows-wsl2-validation-fixtures.test.ts',
 ];
 
 export function desktopPlatformFollowerDrifted(matrix: PlatformContract, matchesList: MatchList): boolean {
@@ -77,8 +72,6 @@ export function sameTagFullFollowerDrifted(follower: PlatformContract, matchesLi
     || follower?.source_policy !== 'full_artifact_self_identity_plus_exact_mutable_standard_asset_set_cas'
     || follower?.standard_release_prerequisite_required !== true
     || follower?.cross_component_exact_version_sha_or_cohort_binding_allowed !== false
-    || follower?.compatibility_contract_ref !==
-      'contracts/app-install-exposure-policy.json#component_interoperability.compatibility_admission'
     || follower?.carrier !== 'same_standard_release_assets'
     || follower?.tag_derivation !== 'none_use_exact_standard_tag'
     || follower?.new_release_or_tag_allowed !== false
