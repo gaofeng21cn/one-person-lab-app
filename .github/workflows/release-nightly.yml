@@ -326,10 +326,14 @@ jobs:
           echo "manifest_url=https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/opl-app-component-manifest.json" >> "$GITHUB_OUTPUT"
 
       - name: Update Homebrew Nightly Cask
-        if: needs.build-macos.result == 'success' && secrets.OPL_HOMEBREW_TAP_DEPLOY_KEY != ''
+        if: needs.build-macos.result == 'success'
         env:
           OPL_HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.OPL_HOMEBREW_TAP_DEPLOY_KEY }}
         run: |
+          if [ -z "${OPL_HOMEBREW_TAP_DEPLOY_KEY:-}" ]; then
+            echo "Skipping Homebrew Nightly Cask push: OPL_HOMEBREW_TAP_DEPLOY_KEY is not configured."
+            exit 0
+          fi
           node scripts/push-homebrew-cask.mjs \
             --channel nightly \
             --package-kind app_standard \

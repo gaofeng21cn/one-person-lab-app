@@ -33,6 +33,10 @@ function checkLocalRefsInYaml(
   const inspectSteps = (steps: unknown[], ctx: string) => {
     for (const step of steps) {
       if (!step || typeof step !== 'object') continue;
+      const stepIf = (step as Record<string, any>).if;
+      if (typeof stepIf === 'string' && /\bsecrets\./.test(stepIf)) {
+        issues.push({ file: relFile, message: `${ctx} step if expression cannot reference secrets context` });
+      }
       const uses = (step as Record<string, any>).uses;
       if (typeof uses === 'string' && uses.startsWith('./')) {
         const refPath = path.join(repoRoot, uses.slice(2));
@@ -67,6 +71,9 @@ function checkLocalRefsInYaml(
 
   if (doc?.jobs && typeof doc.jobs === 'object') {
     for (const [jobId, job] of Object.entries<any>(doc.jobs)) {
+      if (typeof job?.if === 'string' && /\bsecrets\./.test(job.if)) {
+        issues.push({ file: relFile, message: `job ${jobId} if expression cannot reference secrets context` });
+      }
       if (typeof job?.uses === 'string' && job.uses.startsWith('./')) {
         const wfPath = path.join(repoRoot, job.uses.slice(2));
         if (!fs.existsSync(wfPath)) {
