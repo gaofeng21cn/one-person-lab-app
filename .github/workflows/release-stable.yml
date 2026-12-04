@@ -82,6 +82,8 @@ jobs:
       builder_config: ${{ steps.profile.outputs.builder_config }}
       full_runtime_resource_dir: ${{ steps.profile.outputs.full_runtime_resource_dir }}
       composition_fingerprint: ${{ steps.dsh.outputs.fingerprint }}
+      shell_fingerprint: ${{ steps.fingerprints.outputs.shell_fingerprint }}
+      bootstrap_fingerprint: ${{ steps.fingerprints.outputs.bootstrap_fingerprint }}
     steps:
       - name: Checkout App repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,6 +162,26 @@ jobs:
             --app-sha '${{ steps.meta.outputs.app_ref }}' \
             --shell-sha '${{ steps.meta.outputs.shell_ref }}')"
           echo "fingerprint=$fp" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout shallow Studio source for shell fingerprint
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.profile.outputs.shell_repository }}
+          ref: ${{ steps.meta.outputs.shell_ref }}
+          path: ${{ steps.profile.outputs.shell_root }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Compute shell and first-install bootstrap fingerprints
+        id: fingerprints
+        run: |
+          set -euo pipefail
+          shell_fp="$(node '${{ steps.profile.outputs.shell_root }}/scripts/desktop/shell-fingerprint.mjs')"
+          node --experimental-strip-types scripts/evaluate-nightly-carrier-gate.ts \
+            --app-root . \
+            --shell-fingerprint "$shell_fp" \
+            --force-build true \
+            --github-output "$GITHUB_OUTPUT"
 
   prepare-wsl-host:
     name: Prepare Windows WSL guest payload
@@ -359,6 +381,7 @@ jobs:
           OPL_APP_REPO_ROOT: ${{ github.workspace }}
           OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          OPL_SHELL_FINGERPRINT: ${{ needs.prepare.outputs.shell_fingerprint }}
           OPL_REQUIRE_MACOS_GATEKEEPER: 'true'
           OPL_MACOS_DEFER_NOTARIZATION: 'true'
           OPL_DSH_REGISTRY_PLUGINS: ${{ needs.prepare.outputs.composition_fingerprint != '' && '1' || '' }}
@@ -415,7 +438,8 @@ jobs:
                 --mac zip --arm64 --prepackaged "out/mac-arm64/One Person Lab.app" \
                 --publish=never --config.mac.notarize=false \
                 --config.extraMetadata.version="$OPL_UPDATER_VERSION" \
-                --config.extraMetadata.oplReleaseVersion="$OPL_RELEASE_VERSION"
+                --config.extraMetadata.oplReleaseVersion="$OPL_RELEASE_VERSION" \
+                --config.extraMetadata.oplShellFingerprint="$OPL_SHELL_FINGERPRINT"
             )
             cp "$bak"/latest*.yml "${shell_root}/out/"
             rm -rf "$bak"
@@ -601,6 +625,7 @@ jobs:
           OPL_APP_REPO_ROOT: ${{ github.workspace }}
           OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          OPL_SHELL_FINGERPRINT: ${{ needs.prepare.outputs.shell_fingerprint }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           CI: 'true'
           NODE_OPTIONS: '--max-old-space-size=8192'
@@ -668,6 +693,7 @@ jobs:
           OPL_APP_REPO_ROOT: ${{ github.workspace }}
           OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          OPL_SHELL_FINGERPRINT: ${{ needs.prepare.outputs.shell_fingerprint }}
           CI: 'true'
           NODE_OPTIONS: '--max-old-space-size=8192'
         run: |
@@ -817,6 +843,8 @@ jobs:
               --source-commit '${{ needs.prepare.outputs.app_ref }}' \
               --shell-commit '${{ needs.prepare.outputs.shell_ref }}' \
               --framework-commit '${{ needs.prepare.outputs.framework_ref }}' \
+              --shell-fingerprint '${{ needs.prepare.outputs.shell_fingerprint }}' \
+              --bootstrap-fingerprint '${{ needs.prepare.outputs.bootstrap_fingerprint }}' \
               --release-json release-view.json \
               --output release-upload/opl-app-component-manifest.json
             cm_sha="$(shasum -a 256 release-upload/opl-app-component-manifest.json | awk '{print "sha256:"$1}')"
@@ -1073,6 +1101,7 @@ jobs:
         env:
           OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          OPL_SHELL_FINGERPRINT: ${{ needs.prepare.outputs.shell_fingerprint }}
           OPL_REQUIRE_MACOS_GATEKEEPER: 'true'
           CSC_NAME: ${{ secrets.IDENTITY }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
