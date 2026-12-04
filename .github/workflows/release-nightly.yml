@@ -390,8 +390,7 @@ jobs:
             --updater-version '${{ needs.prepare.outputs.updater_version }}' \
             --download-url '${{ steps.gh_release.outputs.dmg_url }}' \
             --checksum-sha256 '${{ steps.gh_release.outputs.dmg_sha }}' \
-            --manifest-url '${{ steps.gh_release.outputs.manifest_url }}' \
-            --component-manifest nightly-assets/opl-app-component-manifest.json
+            --manifest-url '${{ steps.gh_release.outputs.manifest_url }}'
 
       - name: Checkout opl-release receipt emitter
         if: ${{ !cancelled() }}
