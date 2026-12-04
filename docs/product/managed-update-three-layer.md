@@ -73,6 +73,12 @@ explicitly excluding independently published `@gaofeng21cn/opl-*` DSH plugins:
      GitHub Release tag (`v<displayVersion>`) via `previousBlockmapBaseUrlOverride` and URL
      normalization so cross-tag GitHub Release `.blockmap` lookups succeed even when local
      `current.blockmap` is absent.
+4. **Slimmed unpacked carrier boundary**: Because Desktop Host runs in standalone Node
+   outside Electron (`app.asar.unpacked`), `electron-builder*.yml` retains the full Node
+   Host runtime closure while stripping `.d.mts`/`.d.cts` declarations, `.pdb`/`.lib` debug
+   artifacts, cross-OS `prebuilds`, C/C++ addon sources, demos, and duplicate unbundled
+   browser-only UI/diagram dists (~170.6 MiB / ~11,500 fewer files in unpacked `node_modules`
+   on macOS arm64), accelerating signing, notarization, and differential `.blockmap` scans.
 
 ### DSH Plugin Updates Within The App Layer
 
