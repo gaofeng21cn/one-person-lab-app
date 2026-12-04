@@ -15,8 +15,10 @@ test('public entry points expose privacy and code-signing policies', () => {
 });
 
 test('official workflow cannot silently enable Sentry collection', () => {
-  const workflow = read('.github/workflows/_build-reusable.yml');
-  for (const secret of ['SENTRY_DSN', 'SENTRY_AUTH_TOKEN', 'SENTRY_ORG', 'SENTRY_PROJECT']) {
-    assert.doesNotMatch(workflow, new RegExp(`secrets\\.${secret}`));
+  for (const wf of ['.github/workflows/release-stable.yml', '.github/workflows/release-nightly.yml']) {
+    const workflow = read(wf);
+    for (const secret of ['SENTRY_DSN', 'SENTRY_AUTH_TOKEN', 'SENTRY_ORG', 'SENTRY_PROJECT']) {
+      assert.doesNotMatch(workflow, new RegExp(`secrets\\.${secret}`));
+    }
   }
 });

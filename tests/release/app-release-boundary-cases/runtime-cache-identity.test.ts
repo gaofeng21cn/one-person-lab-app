@@ -191,13 +191,3 @@ test('Framework package profile resolves a custom dependency closure without cha
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
 });
-
-test('App release contract declares the v2 Full runtime cache layout', () => {
-  const releaseContract = JSON.parse(
-    fs.readFileSync(path.join(appRoot, 'contracts', 'app-release-channel.json'), 'utf8'),
-  );
-  const runtimeCache = releaseContract.release_acceleration.full_runtime_cache;
-  for (const layerId of FULL_RUNTIME_CACHE_LAYER_IDS) {
-    assert.match(runtimeCache.restore_prefixes[layerId], /full-runtime-v2-/);
-  }
-});

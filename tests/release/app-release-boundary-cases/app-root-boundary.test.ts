@@ -99,13 +99,13 @@ test('active-shell wrapper binds Shell contract reads to the current App worktre
 
 test('App verification owns one parallel release plan and one full shell execution', () => {
   const packageJson = JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8'));
-  const releaseCommand = packageJson.scripts['test:release-boundary'];
-  assert.match(releaseCommand, /npm run validate:release-boundary/);
+  const releaseCommand = packageJson.scripts['test:release'];
+  assert.match(releaseCommand, /npm run validate:workflows/);
   assert.match(releaseCommand, /--test-concurrency=4/);
   assert.match(releaseCommand, /--test-timeout=120000/);
   assert.match(releaseCommand, /--test-force-exit/);
   assert.match(releaseCommand, /app-release-boundary-cases\/\*\.test\.ts/);
-  assert.equal((releaseCommand.match(/validate:release-boundary/g) ?? []).length, 1);
+  assert.equal((releaseCommand.match(/validate:workflows/g) ?? []).length, 1);
 
   const verify = fs.readFileSync(path.join(appRoot, 'scripts', 'verify.sh'), 'utf8');
   const fullBody = verify.match(/full\)\n([\s\S]*?)\n\s*;;/)?.[1] ?? '';

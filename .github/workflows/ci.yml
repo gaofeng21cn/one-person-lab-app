@@ -1,0 +1,78 @@
+name: OPL App CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opl-app-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  validate:
+    name: Source, types, and workflow validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install App dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Run source, type, model policy, and workflow checks
+        run: |
+          npm test
+          npm run typecheck:release
+          node --experimental-strip-types scripts/validate-workflows.ts
+
+  release-tests:
+    name: Release and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install App dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Checkout sparse OPL Studio contracts
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse \
+            "https://github.com/$OPL_FAMILY_OWNER/opl-studio.git" "$RUNNER_TEMP/opl-studio"
+          git -C "$RUNNER_TEMP/opl-studio" sparse-checkout set --cone contracts desktop scripts/desktop
+
+      - name: Run App release test suite
+        env:
+          OPL_APP_SHELL_ROOT: ${{ runner.temp }}/opl-studio
+        run: npm run test:release:ci

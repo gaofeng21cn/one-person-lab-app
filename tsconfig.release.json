@@ -1,9 +1,17 @@
 {
   "extends": "./tsconfig.json",
   "files": [
-    "scripts/framework-release-adapter.ts",
-    "scripts/release-bundle-cli.ts",
-    "scripts/stable-release-dispatch.ts",
-    "scripts/recover-qualified-standard-checkpoint.ts"
+    "scripts/validate-workflows.ts",
+    "scripts/release-version.ts",
+    "scripts/resolve-nightly-version.ts",
+    "scripts/write-opl-app-component-manifest.ts",
+    "scripts/generate-release-notes.ts",
+    "scripts/generate-frozen-universal-installer.ts",
+    "scripts/update-electron-updater-metadata.ts",
+    "scripts/validate-webui-runtime-image.ts",
+    "scripts/validate-windows-updater-assets.ts",
+    "scripts/verify-apple-release-credentials.ts",
+    "scripts/resolve-build-dependencies.ts",
+    "scripts/resolve-release-platform-matrix.ts"
   ]
 }

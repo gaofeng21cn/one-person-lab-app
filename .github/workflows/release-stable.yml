@@ -1,1173 +1,1409 @@
-name: OPL Stable Release Bundle
-run-name: "${{ inputs.operation == 'standard' && format('OPL Stable standard operation:{0} authority:{1} run:{2}', inputs.operation_id, inputs.authority_id, github.run_id) || (inputs.operation == 'append_full' || inputs.operation == 'resume_standard') && format('OPL Stable {0} source:{1} run:{2}', inputs.operation, inputs.source_run_id, github.run_id) || format('OPL Stable {0} {1}', inputs.operation, github.run_id) }}"
+name: OPL Stable Release
+run-name: OPL Stable Release ${{ inputs.version || 'auto' }} [targets:${{ inputs.targets || 'all' }}]
 
 on:
   workflow_dispatch:
     inputs:
-      entry:
-        description: Canonical Framework-backed Stable release lane
+      version:
+        description: Stable display version (for example 26.12.4); empty auto-allocates next daily revision
         required: false
-        default: framework_release
-        type: choice
-        options:
-          - framework_release
-      operation:
-        description: New product release or same-tag App asset completion
+        type: string
+      targets:
+        description: Release targets to build and publish
         required: true
-        default: standard
+        default: all
         type: choice
         options:
+          - all
           - standard
-          - resume_standard
-          - append_full
-      release_intent:
-        description: New tag allocation is accepted only for an explicit product release
+          - full
+          - windows
+          - linux
+          - homebrew
+          - webui
+      studio_ref:
+        description: OPL Studio ref to build (defaults to main)
         required: false
-        default: ''
-        type: string
-      product_change_summary:
-        description: User-visible product change that justifies a new version; empty for repair or add-on work
-        required: false
-        default: ''
-        type: string
-      authority_id:
-        description: Pre-issued canonical Stable authority identity for this one operation
-        required: false
-        default: ''
-        type: string
-      operation_id:
-        description: Deterministic frozen-cohort operation identity bound by the pre-issued authority
-        required: false
-        default: ''
-        type: string
-      authority_carrier:
-        description: Canonical base64url pre-issued Stable authority JSON carrier
-        required: false
-        default: ''
-        type: string
-      authority_digest:
-        description: SHA-256 digest declared by the pre-issued authority carrier
-        required: false
-        default: ''
-        type: string
-      desktop_additional_platforms:
-        description: Canonical JSON array of audited optional Stable platform IDs bound by the authority
-        required: false
-        default: '["linux-x64","windows-x64"]'
-        type: string
-      app_ref:
-        description: Exact Full content App SHA for append_full; Standard admission owns its own cohort
-        required: false
-        default: ''
-        type: string
-      shell_ref:
-        description: Exact Full content Shell SHA for append_full; Standard admission owns its own cohort
-        required: false
-        default: ''
-        type: string
-      smoke_harness_ref:
-        description: Exact Shell verification SHA for signed Standard recovery, or SHA / strict App-Shell verification JSON for unchanged Full checkpoint bytes
-        required: false
-        default: ''
+        default: main
         type: string
       framework_ref:
-        description: Exact Framework SHA, or strict source_ref/executor_ref JSON for unchanged Full recovery
+        description: OPL Framework ref to pin (defaults to main)
         required: false
-        default: ''
+        default: main
         type: string
-      source_run_id:
-        description: Exact run containing the Framework portable checkpoint
+      composition_run_id:
+        description: Optional DSH plugin composition run ID from opl-studio
         required: false
-        default: ''
         type: string
-      source_artifact:
-        description: Exact Framework portable checkpoint artifact name
+      run_vm_smoke:
+        description: Run self-hosted Tart clean-VM smoke before publishing
         required: false
-        default: ''
-        type: string
-      prior_full_artifact_run_id:
-        description: Exact signed Full run ID, or strict finalizer_input_run_id JSON for an unsubmitted handoff
+        default: true
+        type: boolean
+      mark_latest:
+        description: Mark published GitHub Release as Latest
         required: false
-        default: ''
-        type: string
-      prior_standard_artifact_run_id:
-        description: Exact failed Standard run containing reusable signed and notarized bytes for the frozen cohort
+        default: true
+        type: boolean
+      release_notes_summary:
+        description: Optional custom summary prepended to generated release notes
         required: false
-        default: ''
         type: string
+
 permissions:
   contents: read
   actions: read
 
+concurrency:
+  group: opl-stable-release
+  cancel-in-progress: false
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  OPL_APP_STANDARD_PACKAGE_COMPATIBILITY_ABI: opl_packages.v1
-  OPL_APP_STANDARD_PACKAGE_COMPATIBILITY_VERSION_RANGE: '>=0.1.0 <1.0.0'
-  OPL_APP_STABLE_STAGE_RESULT_SCHEMA: opl_app_stable_stage_result.v1
-  OPL_APP_STABLE_STAGE_RESULT_AUTHORITY: attempt_observation_only_no_framework_state_projection
+  BUN_INSTALL_REGISTRY: https://registry.npmjs.org/
 
 jobs:
-  protected-operation-admission:
-    if: ${{ inputs.entry == 'framework_release' && inputs.operation == 'standard' }}
-    runs-on: ${{ fromJSON(github.ref == 'refs/heads/main' && vars.OPL_RELEASE_CONTROL_RUNNER_LABELS || '["ubuntu-latest"]') }}
-    timeout-minutes: 30
+  prepare:
+    name: Resolve version and frozen source refs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: release-stable
-    permissions:
-      contents: read
-      actions: read
     outputs:
-      app_ref: ${{ steps.control.outputs.app_ref }}
-      shell_ref: ${{ steps.control.outputs.shell_ref }}
-      framework_ref: ${{ steps.control.outputs.framework_ref }}
-      operation_id: ${{ steps.control.outputs.operation_id }}
-      control_digest: ${{ steps.control.outputs.control_digest }}
-      authority_id: ${{ steps.authority.outputs.authority_id }}
-      desktop_additional_platforms: ${{ steps.authority.outputs.desktop_additional_platforms }}
-      macos_release_runner: ${{ steps.macos-runner.outputs.macos_release_runner }}
+      version: ${{ steps.meta.outputs.version }}
+      updater_version: ${{ steps.meta.outputs.updater_version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      app_ref: ${{ steps.meta.outputs.app_ref }}
+      shell_ref: ${{ steps.meta.outputs.shell_ref }}
+      framework_ref: ${{ steps.meta.outputs.framework_ref }}
+      shell_repository: ${{ steps.profile.outputs.shell_repository }}
+      shell_root: ${{ steps.profile.outputs.shell_root }}
+      package_manager: ${{ steps.profile.outputs.package_manager }}
+      package_lock: ${{ steps.profile.outputs.package_lock }}
+      builder_config: ${{ steps.profile.outputs.builder_config }}
+      full_runtime_resource_dir: ${{ steps.profile.outputs.full_runtime_resource_dir }}
+      composition_fingerprint: ${{ steps.dsh.outputs.fingerprint }}
     steps:
-      - name: Reject bare or rerun Stable request before expensive work
-        env:
-          OPERATION: ${{ inputs.operation }}
-          REQUESTED_APP_REF: ${{ inputs.app_ref }}
-          AUTHORITY_ID: ${{ inputs.authority_id }}
-          OPERATION_ID: ${{ inputs.operation_id }}
-          AUTHORITY_CARRIER: ${{ inputs.authority_carrier }}
-          AUTHORITY_DIGEST: ${{ inputs.authority_digest }}
-          REQUESTED_VERSION: ''
-          RELEASE_INTENT: ${{ inputs.release_intent }}
-          PRODUCT_CHANGE_SUMMARY: ${{ inputs.product_change_summary }}
-          REQUESTED_SHELL_REF: ${{ inputs.shell_ref }}
-          REQUESTED_SMOKE_HARNESS_REF: ${{ inputs.smoke_harness_ref }}
-          REQUESTED_FRAMEWORK_REF: ${{ inputs.framework_ref }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-          SOURCE_ARTIFACT: ${{ inputs.source_artifact }}
-          PRIOR_FULL_ARTIFACT_RUN_ID: ${{ inputs.prior_full_artifact_run_id }}
-          PRIOR_STANDARD_ARTIFACT_RUN_ID: ${{ inputs.prior_standard_artifact_run_id }}
-          INCLUDE_FULL: 'false'
-          REQUESTED_DESKTOP_ADDITIONAL_PLATFORMS: ${{ inputs.desktop_additional_platforms }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_EVENT_NAME" = workflow_dispatch
-          test "$GITHUB_REF" = refs/heads/main
-          test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$OPERATION" = standard
-          test "$RELEASE_INTENT" = new_product
-          test -n "${PRODUCT_CHANGE_SUMMARY//[[:space:]]/}"
-          test -n "$AUTHORITY_ID"
-          test -n "$OPERATION_ID"
-          test -n "$AUTHORITY_CARRIER"
-          [[ "$AUTHORITY_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          if [ -n "$SOURCE_ARTIFACT" ]; then
-            test -n "$PRIOR_STANDARD_ARTIFACT_RUN_ID"
-            jq -e 'type == "object" and (keys == ["completed_webui_run_id"])
-              and (.completed_webui_run_id | type == "string" and test("^[1-9][0-9]*$"))' <<<"$SOURCE_ARTIFACT" >/dev/null
-            SOURCE_ARTIFACT=''
-          fi
-          test -z "$REQUESTED_VERSION$REQUESTED_APP_REF$REQUESTED_SHELL_REF$REQUESTED_FRAMEWORK_REF$SOURCE_RUN_ID$SOURCE_ARTIFACT$PRIOR_FULL_ARTIFACT_RUN_ID"
-          if [ -n "$REQUESTED_SMOKE_HARNESS_REF" ]; then
-            test -n "$PRIOR_STANDARD_ARTIFACT_RUN_ID"
-            [[ "$REQUESTED_SMOKE_HARNESS_REF" =~ ^[0-9a-f]{40}$ ]]
-          fi
-          if [ -n "$PRIOR_STANDARD_ARTIFACT_RUN_ID" ]; then
-            [[ "$PRIOR_STANDARD_ARTIFACT_RUN_ID" =~ ^[1-9][0-9]*$ ]]
-            test "$PRIOR_STANDARD_ARTIFACT_RUN_ID" != "$GITHUB_RUN_ID"
-          fi
-          test "$INCLUDE_FULL" = false
-          jq -e 'type == "array"' <<<"$REQUESTED_DESKTOP_ADDITIONAL_PLATFORMS" >/dev/null
-
-      - name: Checkout current Stable workflow executor
+      - name: Checkout App repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
-          path: app-executor
           fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
+          cache: npm
 
-      - name: Require the current Latest App release to be complete
+      - name: Resolve active Shell build profile
+        id: profile
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+        run: node --experimental-strip-types scripts/active-shell-build-profile.ts --github-output "$GITHUB_OUTPUT"
+
+      - name: Resolve version and exact SHAs
+        id: meta
+        env:
+          OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          SHELL_REPOSITORY: ${{ steps.profile.outputs.shell_repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          resolve_sha() {
+            local repo="$1" ref="${2:-main}"
+            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then echo "$ref"; return; fi
+            git ls-remote "https://github.com/${repo}.git" "refs/heads/${ref}" "refs/tags/${ref}" | awk 'NR==1 { print $1 }'
+          }
+          app_ref="$(git rev-parse HEAD)"
+          shell_ref="$(resolve_sha "$SHELL_REPOSITORY" '${{ inputs.studio_ref || 'main' }}')"
+          framework_ref="$(resolve_sha "${OWNER}/one-person-lab" '${{ inputs.framework_ref || 'main' }}')"
+          for sha in "$app_ref" "$shell_ref" "$framework_ref"; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Failed to resolve 40-char SHA: $sha"; exit 1; }
+          done
+
+          version='${{ inputs.version }}'
+          if [ -z "$version" ]; then
+            base="$(TZ=Asia/Shanghai date '+%y.%-m.%-d')"
+            existing_tags="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --json tagName --jq '.[].tagName' || true)"
+            version="$base"
+            if printf '%s\n' "$existing_tags" | grep -Fx "v${base}" >/dev/null; then
+              rev=1
+              while printf '%s\n' "$existing_tags" | grep -Fx "v${base}-r${rev}" >/dev/null; do rev=$((rev + 1)); done
+              version="${base}-r${rev}"
+            fi
+          fi
+          identity_json="$(node --experimental-strip-types scripts/release-version.ts --channel stable --version "$version" --json)"
+          updater_version="$(jq -er .updater_version <<<"$identity_json")"
+          tag="$(jq -er .tag <<<"$identity_json")"
+          {
+            echo "version=$version"
+            echo "updater_version=$updater_version"
+            echo "tag=$tag"
+            echo "app_ref=$app_ref"
+            echo "shell_ref=$shell_ref"
+            echo "framework_ref=$framework_ref"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Resolve optional DSH plugin composition
+        id: dsh
         env:
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
-        shell: bash
+          RUN_ID: ${{ inputs.composition_run_id || '' }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > latest-release.json
-          node --experimental-strip-types --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          import { assertLatestStandardReleaseComplete } from './app-executor/scripts/stable-release-dispatch.ts';
-          assertLatestStandardReleaseComplete(JSON.parse(fs.readFileSync('latest-release.json', 'utf8')));
-          NODE
+          if [ -z "$RUN_ID" ]; then
+            echo "fingerprint=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          fp="$(node scripts/stable-dsh-composition.mjs resolve \
+            --run-id "$RUN_ID" \
+            --app-sha '${{ steps.meta.outputs.app_ref }}' \
+            --shell-sha '${{ steps.meta.outputs.shell_ref }}')"
+          echo "fingerprint=$fp" >> "$GITHUB_OUTPUT"
 
-      - name: Decode and verify pre-issued Stable authority before dependency installation
-        id: authority
-        env:
-          AUTHORITY_ID: ${{ inputs.authority_id }}
-          OPERATION_ID: ${{ inputs.operation_id }}
-          AUTHORITY_CARRIER: ${{ inputs.authority_carrier }}
-          AUTHORITY_DIGEST: ${{ inputs.authority_digest }}
-          REQUESTED_DESKTOP_ADDITIONAL_PLATFORMS: ${{ inputs.desktop_additional_platforms }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          node --experimental-strip-types app-executor/scripts/stable-operation-control.ts decode-carrier \
-            --input "$AUTHORITY_CARRIER" --authority-id "$AUTHORITY_ID" \
-            --authority-digest "$AUTHORITY_DIGEST" \
-            --output stable-operation-authority.json
-          node --experimental-strip-types app-executor/scripts/stable-operation-control.ts materialize-evidence \
-            --authority stable-operation-authority.json \
-            --source-gate-output source-gate.json \
-            --pre-nonce-guard-output pre-issued-pre-nonce-guard.json
-          app_sha="$(jq -er .cohort.app_sha stable-operation-authority.json)"
-          shell_sha="$(jq -er .cohort.shell_sha stable-operation-authority.json)"
-          framework_sha="$(jq -er .cohort.framework_sha stable-operation-authority.json)"
-          operation_id="$(jq -er .operation_id stable-operation-authority.json)"
-          objective_fingerprint="$(jq -er .objective_fingerprint stable-operation-authority.json)"
-          desktop_additional_platforms="$(jq -cer .desktop_additional_platforms stable-operation-authority.json)"
-          requested_desktop_additional_platforms="$(jq -cer . <<<"$REQUESTED_DESKTOP_ADDITIONAL_PLATFORMS")"
-          test "$desktop_additional_platforms" = "$requested_desktop_additional_platforms"
-          test "$operation_id" = "$OPERATION_ID"
-          for value in "$shell_sha" "$framework_sha"; do
-            [[ "$value" =~ ^[0-9a-f]{40}$ ]]
-          done
-          node --experimental-strip-types app-executor/scripts/stable-operation-control.ts verify-executor \
-            --authority stable-operation-authority.json \
-            --app-root app-executor --expected-actor "$GITHUB_ACTOR" \
-            --expected-executor-sha "$GITHUB_SHA"
-
-          node --experimental-strip-types app-executor/scripts/stable-operation-control.ts verify-authority \
-            --authority stable-operation-authority.json \
-            --authority-id "$AUTHORITY_ID" --authority-digest "$AUTHORITY_DIGEST" \
-            --operation-id "$OPERATION_ID"
-          {
-            echo "authority_id=$AUTHORITY_ID"
-            echo "operation_id=$operation_id"
-            echo "objective_fingerprint=$objective_fingerprint"
-            echo "app_ref=$app_sha"
-            echo "shell_ref=$shell_sha"
-            echo "framework_ref=$framework_sha"
-            echo "desktop_additional_platforms=$desktop_additional_platforms"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Checkout frozen App authority cohort
+  prepare-wsl-host:
+    name: Prepare Windows WSL guest payload
+    needs: [prepare]
+    if: ${{ inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'windows' }}
+    runs-on: ${{ fromJSON(vars.OPL_RELEASE_LINUX_X64_RUNNER_LABELS || '["ubuntu-latest"]') }}
+    timeout-minutes: 25
+    steps:
+      - name: Checkout App repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.authority.outputs.app_ref }}
-          path: app-source
-          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.app_ref }}
+          path: app-authority
 
-      - name: Resolve frozen active Shell build profile
-        id: shell_profile
-        shell: bash
-        env:
-          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-        run: node --experimental-strip-types app-source/scripts/active-shell-build-profile.ts --app-root app-source --github-output "$GITHUB_OUTPUT"
-
-      - name: Checkout frozen Shell authority cohort
+      - name: Checkout active Shell repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ${{ steps.shell_profile.outputs.shell_repository }}
-          ref: ${{ steps.authority.outputs.shell_ref }}
-          path: app-source/${{ steps.shell_profile.outputs.shell_root }}
-          fetch-depth: 0
+          repository: ${{ needs.prepare.outputs.shell_repository }}
+          ref: ${{ needs.prepare.outputs.shell_ref }}
+          path: studio
 
-      - name: Checkout frozen Framework authority cohort
+      - name: Checkout Framework repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
-          ref: ${{ steps.authority.outputs.framework_ref }}
-          path: framework-source
-          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.framework_ref }}
+          path: windows-bootstrap-framework
+          persist-credentials: false
 
-      - name: Bind one pre-issued Stable authority to this run
-        id: control
-        env:
-          GH_TOKEN: ${{ github.token }}
-          AUTHORITY_DIGEST: ${{ inputs.authority_digest }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          app_sha="$(git -C app-source rev-parse HEAD)"
-          shell_sha="$(git -C app-source/${{ steps.shell_profile.outputs.shell_root }} rev-parse HEAD)"
-          framework_sha="$(git -C framework-source rev-parse HEAD)"
-          for value in "$app_sha" "$shell_sha" "$framework_sha"; do
-            [[ "$value" =~ ^[0-9a-f]{40}$ ]]
-          done
-          test "$app_sha" = '${{ steps.authority.outputs.app_ref }}'
-          test "$shell_sha" = '${{ steps.authority.outputs.shell_ref }}'
-          test "$framework_sha" = '${{ steps.authority.outputs.framework_ref }}'
-          node --experimental-strip-types app-executor/scripts/release-dispatch-guard.ts verify-evidence \
-            --workflow .github/workflows/release-stable.yml \
-            --expected-app-sha "$app_sha" \
-            --expected-shell-sha "$shell_sha" \
-            --expected-framework-sha "$framework_sha" \
-            --expected-objective-fingerprint '${{ steps.authority.outputs.objective_fingerprint }}' \
-            --expected-operation-id '${{ steps.authority.outputs.operation_id }}' \
-            --source-gate-report source-gate.json \
-            --pre-nonce-guard-report pre-issued-pre-nonce-guard.json \
-            --output pre-dispatch-evidence-verification.json
-          node --experimental-strip-types app-executor/scripts/release-dispatch-guard.ts preflight \
-            --workflow .github/workflows/release-stable.yml \
-            --expected-app-sha "$app_sha" \
-            --expected-shell-sha "$shell_sha" \
-            --expected-framework-sha "$framework_sha" \
-            --current-run-id "$GITHUB_RUN_ID" \
-            --authority-id '${{ steps.authority.outputs.authority_id }}' \
-            --operation-id '${{ steps.authority.outputs.operation_id }}' \
-            --source-gate-report source-gate.json \
-            --output run-authority-reconcile.json
-          node --experimental-strip-types --input-type=module <<'NODE'
-          import { writeFileSync } from 'node:fs';
-          import { stableOperationCriticalBlobs } from './app-executor/scripts/stable-operation-control/critical-blobs.ts';
-          const blobs = stableOperationCriticalBlobs('app-executor');
-          writeFileSync('critical-blobs.json', `${JSON.stringify(blobs, null, 2)}\n`);
-          NODE
-          source_gate_digest="sha256:$(sha256sum source-gate.json | awk '{print $1}')"
-          pre_nonce_guard_digest="sha256:$(sha256sum pre-issued-pre-nonce-guard.json | awk '{print $1}')"
-          run_authority_reconcile_digest="sha256:$(sha256sum run-authority-reconcile.json | awk '{print $1}')"
-          node --experimental-strip-types app-executor/scripts/stable-operation-control.ts bind \
-            --authority stable-operation-authority.json \
-            --authority-digest "$AUTHORITY_DIGEST" \
-            --actor "$GITHUB_ACTOR" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
-            --source-gate-digest "$source_gate_digest" \
-            --pre-nonce-guard-digest "$pre_nonce_guard_digest" \
-            --run-authority-reconcile-digest "$run_authority_reconcile_digest" \
-            --output stable-operation-control.json
-          node --experimental-strip-types app-executor/scripts/stable-operation-control.ts verify \
-            --control stable-operation-control.json --app-root app-executor \
-            --source-gate source-gate.json --pre-nonce-guard pre-issued-pre-nonce-guard.json \
-            --run-authority-reconcile run-authority-reconcile.json \
-            --expected-run-id "$GITHUB_RUN_ID" --expected-actor "$GITHUB_ACTOR" \
-            --expected-app-sha "$app_sha" --expected-shell-sha "$shell_sha" --expected-framework-sha "$framework_sha"
-          {
-            echo "app_ref=$app_sha"
-            echo "shell_ref=$shell_sha"
-            echo "framework_ref=$framework_sha"
-            echo "operation_id=$(jq -er .operation_id stable-operation-control.json)"
-            echo "control_digest=$(jq -er .authority_digest stable-operation-control.json)"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Mint read-only Ops GitHub App token
-        id: ops_app_token
-        if: ${{ vars.OPL_OPS_READONLY_APP_ID != '' }}
-        continue-on-error: true
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.OPL_OPS_READONLY_APP_ID }}
-          private-key: ${{ secrets.OPL_OPS_READONLY_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-
-      - name: Select available macOS release capacity
-        id: macos-runner
-        env:
-          GH_TOKEN: ${{ steps.ops_app_token.outputs.token || secrets.OPL_RUNNER_INVENTORY_TOKEN }}
-          OPL_MACOS_RELEASE_RUNNER: ${{ vars.OPL_MACOS_RELEASE_RUNNER }}
-        run: node --experimental-strip-types app-executor/scripts/macos-release-runner.ts
-
-      - name: Upload immutable operation control evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: opl-stable-operation-control-${{ github.run_id }}
-          path: |
-            stable-operation-control.json
-            stable-operation-authority.json
-            source-gate.json
-            pre-issued-pre-nonce-guard.json
-            pre-dispatch-evidence-verification.json
-            run-authority-reconcile.json
-            critical-blobs.json
-          if-no-files-found: error
-          retention-days: 30
-
-  admission:
-    needs: [protected-operation-admission]
-    if: ${{ always() && inputs.entry == 'framework_release' }}
-    runs-on: ${{ fromJSON(github.ref == 'refs/heads/main' && vars.OPL_RELEASE_CONTROL_RUNNER_LABELS || '["ubuntu-latest"]') }}
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      operation: ${{ steps.admission.outputs.operation }}
-      version: ${{ steps.admission.outputs.version }}
-      include_full: ${{ steps.admission.outputs.include_full }}
-      app_ref: ${{ steps.admission.outputs.app_ref }}
-      shell_ref: ${{ steps.admission.outputs.shell_ref }}
-      smoke_harness_ref: ${{ steps.admission.outputs.smoke_harness_ref }}
-      verification_app_ref: ${{ steps.admission.outputs.verification_app_ref }}
-      framework_ref: ${{ steps.admission.outputs.framework_ref }}
-      framework_executor_ref: ${{ steps.admission.outputs.framework_executor_ref }}
-      source_run_id: ${{ steps.admission.outputs.source_run_id }}
-      source_artifact: ${{ steps.admission.outputs.source_artifact }}
-      completed_webui_run_id: ${{ steps.admission.outputs.completed_webui_run_id }}
-      prior_full_finalizer_run_id: ${{ steps.admission.outputs.prior_full_finalizer_run_id }}
-      prior_full_artifact_run_id: ${{ steps.admission.outputs.prior_full_artifact_run_id }}
-      prior_standard_artifact_run_id: ${{ steps.admission.outputs.prior_standard_artifact_run_id }}
-      operation_started_at: ${{ steps.admission.outputs.operation_started_at }}
-      operation_deadline_at: ${{ steps.admission.outputs.operation_deadline_at }}
-      package_compatibility_abi: ${{ steps.admission.outputs.package_compatibility_abi }}
-      package_compatibility_version_range: ${{ steps.admission.outputs.package_compatibility_version_range }}
-    steps:
-      - name: Checkout canonical App executor
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          path: app-executor
-          fetch-depth: 0
-
-      - name: Admit one bounded Bundle operation
-        id: admission
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OPERATION: ${{ inputs.operation }}
-          REQUESTED_VERSION: ''
-          RELEASE_INTENT: ${{ inputs.release_intent }}
-          PRODUCT_CHANGE_SUMMARY: ${{ inputs.product_change_summary }}
-          REQUESTED_APP_REF: ${{ inputs.app_ref }}
-          INCLUDE_FULL: 'false'
-          REQUESTED_SHELL_REF: ${{ inputs.shell_ref }}
-          REQUESTED_SMOKE_HARNESS_REF: ${{ inputs.smoke_harness_ref }}
-          REQUESTED_FRAMEWORK_REF: ${{ inputs.framework_ref }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-          SOURCE_ARTIFACT: ${{ inputs.source_artifact }}
-          PRIOR_FULL_ARTIFACT_RUN_ID: ${{ inputs.prior_full_artifact_run_id }}
-          PRIOR_STANDARD_ARTIFACT_RUN_ID: ${{ inputs.prior_standard_artifact_run_id }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          PRIOR_FULL_FINALIZER_RUN_ID=''
-          if [[ "$PRIOR_FULL_ARTIFACT_RUN_ID" == \{* ]]; then
-            jq -e 'type == "object" and keys == ["finalizer_input_run_id"] and (.finalizer_input_run_id | type == "string" and test("^[1-9][0-9]*$"))' <<<"$PRIOR_FULL_ARTIFACT_RUN_ID" >/dev/null
-            PRIOR_FULL_FINALIZER_RUN_ID="$(jq -er .finalizer_input_run_id <<<"$PRIOR_FULL_ARTIFACT_RUN_ID")"
-            PRIOR_FULL_ARTIFACT_RUN_ID=''
-          fi
-          if [ -n "$PRIOR_FULL_FINALIZER_RUN_ID" ]; then
-            test "$OPERATION" = append_full
-            test -z "$PRIOR_FULL_ARTIFACT_RUN_ID"
-            [[ "$PRIOR_FULL_FINALIZER_RUN_ID" =~ ^[1-9][0-9]*$ ]]
-            test "$PRIOR_FULL_FINALIZER_RUN_ID" != "$SOURCE_RUN_ID"
-          fi
-          test "$GITHUB_RUN_ATTEMPT" = 1 || {
-            echo "::error::Stable operations are one-shot; use resume_standard with the portable checkpoint."
-            exit 1
-          }
-          executor_sha="$(git -C app-executor rev-parse HEAD)"
-          APP_REF="$executor_sha"
-          VERSION="$REQUESTED_VERSION"
-          SHELL_REF="$REQUESTED_SHELL_REF"
-          SMOKE_HARNESS_REF=''
-          VERIFICATION_APP_REF=''
-          if [ -n "$REQUESTED_SMOKE_HARNESS_REF" ]; then
-            if [[ "$REQUESTED_SMOKE_HARNESS_REF" =~ ^[0-9a-f]{40}$ ]]; then
-              SMOKE_HARNESS_REF="$REQUESTED_SMOKE_HARNESS_REF"
-            else
-              jq -e '
-                type == "object"
-                and (keys | sort) == ["app_ref", "shell_ref"]
-                and ((.app_ref == null) or (.app_ref | type == "string" and test("^[0-9a-f]{40}$")))
-                and ((.shell_ref == null) or (.shell_ref | type == "string" and test("^[0-9a-f]{40}$")))
-                and ((.app_ref != null) or (.shell_ref != null))
-              ' <<<"$REQUESTED_SMOKE_HARNESS_REF" >/dev/null || {
-                echo "::error::smoke_harness_ref must be an exact Shell SHA or strict App/Shell verification-ref JSON."
-                exit 1
-              }
-              VERIFICATION_APP_REF="$(jq -r '.app_ref // ""' <<<"$REQUESTED_SMOKE_HARNESS_REF")"
-              SMOKE_HARNESS_REF="$(jq -r '.shell_ref // ""' <<<"$REQUESTED_SMOKE_HARNESS_REF")"
-            fi
-          fi
-          FRAMEWORK_SOURCE_REF=''
-          FRAMEWORK_EXECUTOR_REF=''
-          case "$OPERATION" in
-            standard)
-              test "$RELEASE_INTENT" = new_product
-              test -n "${PRODUCT_CHANGE_SUMMARY//[[:space:]]/}" || {
-                echo "::error::A new product release requires a user-visible product change summary."
-                exit 1
-              }
-              completed_webui_run_id=''
-              if [ -n "$SOURCE_ARTIFACT" ]; then
-                test -n "$PRIOR_STANDARD_ARTIFACT_RUN_ID"
-                jq -e 'type == "object" and (keys == ["completed_webui_run_id"])
-                  and (.completed_webui_run_id | type == "string" and test("^[1-9][0-9]*$"))' <<<"$SOURCE_ARTIFACT" >/dev/null
-                completed_webui_run_id="$(jq -er .completed_webui_run_id <<<"$SOURCE_ARTIFACT")"
-                SOURCE_ARTIFACT=''
-              fi
-              test -z "$REQUESTED_VERSION$REQUESTED_APP_REF$REQUESTED_SHELL_REF$REQUESTED_FRAMEWORK_REF$SOURCE_RUN_ID$SOURCE_ARTIFACT$PRIOR_FULL_ARTIFACT_RUN_ID" || {
-                echo "::error::A new Standard Bundle accepts no external source artifact."
-                exit 1
-              }
-              if [ -n "$REQUESTED_SMOKE_HARNESS_REF" ]; then
-                test -n "$PRIOR_STANDARD_ARTIFACT_RUN_ID"
-                [[ "$REQUESTED_SMOKE_HARNESS_REF" =~ ^[0-9a-f]{40}$ ]]
-              fi
-              if [ -n "$PRIOR_STANDARD_ARTIFACT_RUN_ID" ]; then
-                [[ "$PRIOR_STANDARD_ARTIFACT_RUN_ID" =~ ^[1-9][0-9]*$ ]] || {
-                  echo "::error::Standard artifact reuse requires an exact failed producer run id."
-                  exit 1
-                }
-                test "$PRIOR_STANDARD_ARTIFACT_RUN_ID" != "$GITHUB_RUN_ID"
-              fi
-              test "$INCLUDE_FULL" = false || {
-                echo "::error::A new App Standard Bundle cannot bind a future Full Package payload."
-                exit 1
-              }
-              APP_REF='${{ needs.protected-operation-admission.outputs.app_ref }}'
-              [[ "$APP_REF" =~ ^[0-9a-f]{40}$ ]]
-              SHELL_REF='${{ needs.protected-operation-admission.outputs.shell_ref }}'
-              FRAMEWORK_SOURCE_REF='${{ needs.protected-operation-admission.outputs.framework_ref }}'
-              FRAMEWORK_EXECUTOR_REF="$FRAMEWORK_SOURCE_REF"
-              ;;
-            resume_standard|append_full)
-              completed_webui_run_id=''
-              if [[ "$SOURCE_ARTIFACT" == \{* ]]; then
-                test "$OPERATION" = resume_standard
-                jq -e 'type == "object" and (keys | sort) == ["checkpoint", "completed_webui_run_id"]
-                  and (.checkpoint | type == "string" and test("^[A-Za-z0-9._-]+$"))
-                  and (.completed_webui_run_id | type == "string" and test("^[1-9][0-9]*$"))' <<<"$SOURCE_ARTIFACT" >/dev/null
-                completed_webui_run_id="$(jq -er .completed_webui_run_id <<<"$SOURCE_ARTIFACT")"
-                SOURCE_ARTIFACT="$(jq -er .checkpoint <<<"$SOURCE_ARTIFACT")"
-              fi
-              test -z "$RELEASE_INTENT$PRODUCT_CHANGE_SUMMARY" || {
-                echo "::error::Publication repair and Full append preserve the existing tag and accept no product-release intent."
-                exit 1
-              }
-              test -z "$PRIOR_STANDARD_ARTIFACT_RUN_ID" || {
-                echo "::error::Only a fresh Standard operation may reuse signed Standard bytes."
-                exit 1
-              }
-              [[ "$SOURCE_RUN_ID" =~ ^[1-9][0-9]*$ ]] || {
-                echo "::error::$OPERATION requires an exact source run id."
-                exit 1
-              }
-              [[ "$SOURCE_ARTIFACT" =~ ^[A-Za-z0-9._-]+$ ]] || {
-                echo "::error::$OPERATION requires one exact Framework checkpoint artifact name."
-                exit 1
-              }
-              FRAMEWORK_EXECUTOR_REF="$REQUESTED_FRAMEWORK_REF"
-              if [ "$OPERATION" = append_full ] && ! [[ "$REQUESTED_FRAMEWORK_REF" =~ ^[0-9a-f]{40}$ ]]; then
-                jq -e '
-                  type == "object"
-                  and (keys | sort) == ["executor_ref", "source_ref"]
-                  and (.source_ref | type == "string" and test("^[0-9a-f]{40}$"))
-                  and (.executor_ref | type == "string" and test("^[0-9a-f]{40}$"))
-                ' <<<"$REQUESTED_FRAMEWORK_REF" >/dev/null
-                FRAMEWORK_EXECUTOR_REF="$(jq -er .executor_ref <<<"$REQUESTED_FRAMEWORK_REF")"
-                REQUESTED_FRAMEWORK_REF="$(jq -er .source_ref <<<"$REQUESTED_FRAMEWORK_REF")"
-              fi
-              [[ "$FRAMEWORK_EXECUTOR_REF" =~ ^[0-9a-f]{40}$ ]] || {
-                echo "::error::$OPERATION requires an exact Framework executor SHA."
-                exit 1
-              }
-              if [ "$OPERATION" = append_full ]; then
-                APP_REF="$REQUESTED_APP_REF"
-                [[ "$APP_REF" =~ ^[0-9a-f]{40}$ ]] || {
-                  echo "::error::append_full requires an exact fresh Full content App SHA."
-                  exit 1
-                }
-                [[ "$SHELL_REF" =~ ^[0-9a-f]{40}$ ]] || {
-                  echo "::error::append_full requires an exact fresh Full content Shell SHA."
-                  exit 1
-                }
-                FRAMEWORK_SOURCE_REF="$REQUESTED_FRAMEWORK_REF"
-                [[ "$FRAMEWORK_SOURCE_REF" =~ ^[0-9a-f]{40}$ ]]
-              fi
-              if [ "$OPERATION" = resume_standard ]; then
-                test -z "$PRIOR_FULL_ARTIFACT_RUN_ID$SMOKE_HARNESS_REF$VERIFICATION_APP_REF" || {
-                  echo "::error::Only append_full may reuse an exact prior Full artifact run."
-                  exit 1
-                }
-              elif [ -n "$PRIOR_FULL_ARTIFACT_RUN_ID$PRIOR_FULL_FINALIZER_RUN_ID" ]; then
-                [[ "${PRIOR_FULL_ARTIFACT_RUN_ID:-$PRIOR_FULL_FINALIZER_RUN_ID}" =~ ^[1-9][0-9]*$ ]] || {
-                  echo "::error::append_full recovery requires an exact prior run id."
-                  exit 1
-                }
-                test "$PRIOR_FULL_ARTIFACT_RUN_ID" != "$GITHUB_RUN_ID"
-                if [ -n "$SMOKE_HARNESS_REF" ]; then
-                  [[ "$SMOKE_HARNESS_REF" =~ ^[0-9a-f]{40}$ ]] || {
-                    echo "::error::append_full recovery smoke_harness_ref must be an exact lowercase Shell SHA."
-                    exit 1
-                  }
-                fi
-                if [ -n "$VERIFICATION_APP_REF" ]; then
-                  [[ "$VERIFICATION_APP_REF" =~ ^[0-9a-f]{40}$ ]] || {
-                    echo "::error::append_full recovery verification_app_ref must be an exact lowercase App SHA."
-                    exit 1
-                  }
-                fi
-              elif [ -n "$SMOKE_HARNESS_REF$VERIFICATION_APP_REF" ]; then
-                if [ -n "$SMOKE_HARNESS_REF" ]; then
-                  [[ "$SMOKE_HARNESS_REF" =~ ^[0-9a-f]{40}$ ]] || {
-                    echo "::error::append_full recovery smoke_harness_ref must be an exact lowercase Shell SHA."
-                    exit 1
-                  }
-                fi
-                if [ -n "$VERIFICATION_APP_REF" ]; then
-                  [[ "$VERIFICATION_APP_REF" =~ ^[0-9a-f]{40}$ ]] || {
-                    echo "::error::append_full recovery verification_app_ref must be an exact lowercase App SHA."
-                    exit 1
-                  }
-                fi
-                case "$SOURCE_ARTIFACT" in
-                  "opl-release-full-checkpoint-$SOURCE_RUN_ID"|"opl-release-append-full-operation-checkpoint-v2-$SOURCE_RUN_ID") ;;
-                  *)
-                    echo "::error::verification harness refs require an exact reusable Full checkpoint."
-                    exit 1
-                    ;;
-                esac
-              fi
-              ;;
-            *) exit 1 ;;
-          esac
-          operation_started_at=''
-          operation_deadline_at=''
-          if [ "$OPERATION" = standard ] || [ "$OPERATION" = resume_standard ] || [ "$OPERATION" = append_full ]; then
-            operation_created_at="$(timeout --foreground --signal=TERM --kill-after=5s 30s gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)"
-            node --experimental-strip-types app-executor/scripts/release-operation-deadline.ts resolve \
-              --operation "$OPERATION" --started-at "$operation_created_at" \
-              --output release-operation-admission.json > /dev/null
-            operation_started_at="$(jq -er .started_at release-operation-admission.json)"
-            operation_deadline_at="$(jq -er .deadline_at release-operation-admission.json)"
-          fi
-          {
-            echo "operation=$OPERATION"
-            echo "version=$VERSION"
-            echo "include_full=$INCLUDE_FULL"
-            echo "app_ref=$APP_REF"
-            echo "shell_ref=$SHELL_REF"
-            echo "smoke_harness_ref=$SMOKE_HARNESS_REF"
-            echo "verification_app_ref=$VERIFICATION_APP_REF"
-            echo "framework_ref=$FRAMEWORK_SOURCE_REF"
-            echo "framework_executor_ref=$FRAMEWORK_EXECUTOR_REF"
-            echo "source_run_id=$SOURCE_RUN_ID"
-            echo "source_artifact=$SOURCE_ARTIFACT"
-            echo "completed_webui_run_id=${completed_webui_run_id:-}"
-            echo "prior_full_finalizer_run_id=$PRIOR_FULL_FINALIZER_RUN_ID"
-            echo "prior_full_artifact_run_id=$PRIOR_FULL_ARTIFACT_RUN_ID"
-            echo "prior_standard_artifact_run_id=$PRIOR_STANDARD_ARTIFACT_RUN_ID"
-            echo "operation_started_at=$operation_started_at"
-            echo "operation_deadline_at=$operation_deadline_at"
-            echo "package_compatibility_abi=$OPL_APP_STANDARD_PACKAGE_COMPATIBILITY_ABI"
-            echo "package_compatibility_version_range=$OPL_APP_STANDARD_PACKAGE_COMPATIBILITY_VERSION_RANGE"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Upload immutable operation admission
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: opl-release-operation-admission-${{ github.run_id }}
-          path: |
-            release-operation-admission.json
-          if-no-files-found: error
-          retention-days: 30
-
-  stable-admission-manifest:
-    if: ${{ needs.admission.outputs.operation == 'standard' }}
-    needs: [admission, protected-operation-admission]
-    runs-on: ${{ needs.protected-operation-admission.outputs.macos_release_runner }}
-    timeout-minutes: 8
-    environment: release-stable
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      version: ${{ steps.manifest.outputs.version }}
-      updater_version: ${{ steps.manifest.outputs.updater_version }}
-      app_ref: ${{ needs.admission.outputs.app_ref }}
-      shell_ref: ${{ needs.admission.outputs.shell_ref }}
-      framework_ref: ${{ needs.admission.outputs.framework_ref }}
-      manifest_digest: ${{ steps.manifest.outputs.manifest_digest }}
-    steps:
-      - name: Checkout exact Stable executor
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          path: app-executor
-
-      - name: Setup Node.js
+      - name: Setup Node.js and Bun
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
 
-      - name: Checkout frozen App product cohort
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.0'
+          no-cache: ${{ runner.environment == 'self-hosted' }}
+
+      - name: Install App and Framework dependencies and resolve Linux bootstrap
+        run: |
+          set -euo pipefail
+          npm --prefix app-authority ci --ignore-scripts --no-audit --no-fund
+          npm --prefix windows-bootstrap-framework ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types app-authority/scripts/resolve-build-dependencies.ts \
+            --app-root app-authority --framework-root windows-bootstrap-framework \
+            --dependency node --dependency codex-cli --platform linux --arch x64 \
+            --output windows-bootstrap-resolution
+
+      - name: Install Studio dependencies or tested DSH composition
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          GH_TOKEN: ${{ github.token }}
+          FINGERPRINT: ${{ needs.prepare.outputs.composition_fingerprint }}
+          APP_SHA: ${{ needs.prepare.outputs.app_ref }}
+          SHELL_SHA: ${{ needs.prepare.outputs.shell_ref }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FINGERPRINT" ]; then
+            npm --prefix studio ci --ignore-scripts --no-audit --no-fund
+            exit 0
+          fi
+          dir="$(mktemp -d "$RUNNER_TEMP/opl-dsh-guest.XXXXXX")"
+          trap 'rm -rf "$dir"' EXIT
+          node app-authority/scripts/stable-dsh-composition.mjs download \
+            --fingerprint "$FINGERPRINT" --app-sha "$APP_SHA" --shell-sha "$SHELL_SHA" --directory "$dir"
+          unset GH_TOKEN
+          node studio/scripts/composition-build-input.mjs install --directory "$dir"
+
+      - name: Build Studio WSL guest payload
+        working-directory: studio
+        env:
+          OPL_SHELL_SOURCE_REF: ${{ needs.prepare.outputs.shell_ref }}
+          OPL_APP_REPO_ROOT: ${{ github.workspace }}/app-authority
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_WINDOWS_BOOTSTRAP_RESOLUTION: ${{ github.workspace }}/windows-bootstrap-resolution/dependency-resolution.json
+          OPL_DSH_REGISTRY_PLUGINS: ${{ needs.prepare.outputs.composition_fingerprint != '' && '1' || '' }}
+        run: node scripts/desktop/prepare-wsl-host-payload.mjs
+
+      - name: Upload Studio WSL guest payload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opl-studio-wsl-host-${{ github.run_id }}
+          path: studio/resources/opl-wsl-host
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+
+  build-macos-standard:
+    name: Build, sign, and notarize macOS Standard
+    needs: [prepare]
+    if: ${{ inputs.targets == 'all' || inputs.targets == 'standard' }}
+    runs-on: ${{ fromJSON(vars.OPL_RELEASE_MACOS_RUNNER_LABELS || '["macos-15"]') }}
+    environment: release-stable
+    timeout-minutes: 60
+    steps:
+      - name: Checkout App repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.admission.outputs.app_ref }}
-          path: app-source
-          fetch-depth: 1
+          ref: ${{ needs.prepare.outputs.app_ref }}
 
-      - name: Download frozen pre-submit authority evidence
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Setup active shell dependencies
+        uses: ./.github/actions/setup-active-shell-deps
         with:
-          name: opl-stable-operation-control-${{ github.run_id }}
-          path: operation-control-evidence
+          shell-ref: ${{ needs.prepare.outputs.shell_ref }}
+          fetch-depth: '1'
+          install-dependencies: ${{ needs.prepare.outputs.composition_fingerprint == '' && 'true' || 'false' }}
+          opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
 
-      - name: Verify protected Apple credentials in the Stable entry
+      - name: Install tested DSH composition in Studio
+        if: ${{ needs.prepare.outputs.composition_fingerprint != '' }}
+        working-directory: ${{ needs.prepare.outputs.shell_root }}
         env:
-          OPL_MACOS_RUNNER_LABEL: ${{ needs.protected-operation-admission.outputs.macos_release_runner }}
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          GH_TOKEN: ${{ github.token }}
+          FINGERPRINT: ${{ needs.prepare.outputs.composition_fingerprint }}
+          APP_SHA: ${{ needs.prepare.outputs.app_ref }}
+          SHELL_SHA: ${{ needs.prepare.outputs.shell_ref }}
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d "$RUNNER_TEMP/opl-dsh-composition.XXXXXX")"
+          trap 'rm -rf "$dir"' EXIT
+          node "$GITHUB_WORKSPACE/scripts/stable-dsh-composition.mjs" download \
+            --fingerprint "$FINGERPRINT" --app-sha "$APP_SHA" --shell-sha "$SHELL_SHA" --directory "$dir"
+          unset GH_TOKEN
+          node scripts/composition-build-input.mjs install --directory "$dir"
+
+      - name: Checkout Framework dependency resolver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
+          ref: ${{ needs.prepare.outputs.framework_ref }}
+          path: dependency-framework-source
+          persist-credentials: false
+
+      - name: Install App tooling and resolve Standard dependencies
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm --prefix dependency-framework-source ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types scripts/resolve-build-dependencies.ts \
+            --app-root . --framework-root dependency-framework-source \
+            --dependency codex-cli --platform darwin --arch arm64 --output standard-dependency-resolution
+          echo "OPL_RELEASE_DEPENDENCY_MANIFEST=$GITHUB_WORKSPACE/standard-dependency-resolution/qualification-input-manifest.json" >> "$GITHUB_ENV"
+          OPL_RELEASE_DEPENDENCY_MANIFEST="$GITHUB_WORKSPACE/standard-dependency-resolution/qualification-input-manifest.json" \
+            node --experimental-strip-types scripts/prepare-standard-release-payload.ts
+
+      - name: Restore desktop renderer cache
+        id: renderer-cache
+        continue-on-error: true
+        uses: ./.github/actions/desktop-renderer-cache
+        with:
+          mode: restore
+          shell-root: ${{ needs.prepare.outputs.shell_root }}
+          app-root: .
+
+      - name: Import Apple Developer ID credentials and setup temporary keychain
+        env:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
           TEAM_ID: ${{ secrets.TEAM_ID }}
           IDENTITY: ${{ secrets.IDENTITY }}
-        run: |
-          node --experimental-strip-types app-executor/scripts/verify-apple-release-credentials.ts \
-            --output "$RUNNER_TEMP/apple-release-credentials-preflight.json"
-
-      - name: Verify Gateway account before Standard freeze and build
-        uses: ./app-executor/.github/actions/release-gateway-preflight
-        with:
-          executor-root: app-executor
-          account-email: ${{ vars.OPL_GATEWAY_RELEASE_TEST_ACCOUNT_EMAIL }}
-          account-password: ${{ secrets.OPL_GATEWAY_RELEASE_TEST_ACCOUNT_PASSWORD }}
-
-      - name: Seal one same-run Stable admission manifest
-        id: manifest
-        env:
-          GH_TOKEN: ${{ github.token }}
-          APP_REF: ${{ needs.admission.outputs.app_ref }}
-          SHELL_REF: ${{ needs.admission.outputs.shell_ref }}
-          FRAMEWORK_REF: ${{ needs.admission.outputs.framework_ref }}
-          RELEASE_INTENT: ${{ inputs.release_intent }}
-          PRODUCT_CHANGE_SUMMARY: ${{ inputs.product_change_summary }}
-        shell: bash
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD || 'temp-keychain-password' }}
         run: |
           set -euo pipefail
-          controls=()
-          source_gates=()
-          pre_nonce_guards=()
-          run_reconciles=()
-          while IFS= read -r item; do controls+=("$item"); done < <(
-            find operation-control-evidence -type f -name stable-operation-control.json -print | LC_ALL=C sort
-          )
-          while IFS= read -r item; do source_gates+=("$item"); done < <(
-            find operation-control-evidence -type f -name source-gate.json -print | LC_ALL=C sort
-          )
-          while IFS= read -r item; do pre_nonce_guards+=("$item"); done < <(
-            find operation-control-evidence -type f -name pre-issued-pre-nonce-guard.json -print | LC_ALL=C sort
-          )
-          while IFS= read -r item; do run_reconciles+=("$item"); done < <(
-            find operation-control-evidence -type f -name run-authority-reconcile.json -print | LC_ALL=C sort
-          )
-          test "${#controls[@]}" -eq 1
-          test "${#source_gates[@]}" -eq 1
-          test "${#pre_nonce_guards[@]}" -eq 1
-          test "${#run_reconciles[@]}" -eq 1
-          control_path="${controls[0]}"
-          source_gate_path="${source_gates[0]}"
-          node --experimental-strip-types app-executor/scripts/stable-operation-control.ts verify \
-            --control "$control_path" --app-root app-executor \
-            --source-gate "$source_gate_path" \
-            --pre-nonce-guard "${pre_nonce_guards[0]}" \
-            --run-authority-reconcile "${run_reconciles[0]}" \
-            --expected-run-id "$GITHUB_RUN_ID" \
-            --expected-actor "$(jq -er .actor "$control_path")" \
-            --expected-app-sha "$APP_REF" --expected-shell-sha "$SHELL_REF" --expected-framework-sha "$FRAMEWORK_REF"
-          base_version="$(node <<'NODE'
-          const parts = new Intl.DateTimeFormat('en-US', {
-            timeZone: 'Asia/Shanghai',
-            year: '2-digit',
-            month: 'numeric',
-            day: 'numeric',
-          }).formatToParts(new Date());
-          const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-          process.stdout.write(`${values.year}.${values.month}.${values.day}`);
-          NODE
-          )"
-          echo "source_gate_path=$source_gate_path" >> "$GITHUB_OUTPUT"
-          node --experimental-strip-types app-executor/scripts/stable-release-admission-manifest.ts create \
-            --base-version "$base_version" \
-            --release-intent "$RELEASE_INTENT" \
-            --product-change-summary "$PRODUCT_CHANGE_SUMMARY" \
-            --app-ref "$APP_REF" --shell-ref "$SHELL_REF" --framework-ref "$FRAMEWORK_REF" \
-            --app-source-root app-source \
-            --admission-run-id "$GITHUB_RUN_ID" \
-            --source-gate "$source_gate_path" \
-            --credential-receipt "$RUNNER_TEMP/apple-release-credentials-preflight.json" \
-            --failure-output "$RUNNER_TEMP/stable-release-admission-failure.json" \
-            --output "$RUNNER_TEMP/stable-release-admission-manifest.json"
-          node - "$RUNNER_TEMP/stable-release-admission-manifest.json" "$GITHUB_OUTPUT" <<'NODE'
-          const fs = require('fs');
-          const [manifestPath, outputPath] = process.argv.slice(2);
-          const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-          fs.appendFileSync(outputPath, [
-            `version=${manifest.version.display}`,
-            `updater_version=${manifest.version.updater}`,
-            `manifest_digest=${manifest.manifest_digest}`,
-            '',
-          ].join('\n'));
-          NODE
+          umask 077
+          node --experimental-strip-types scripts/verify-apple-release-credentials.ts \
+            --output "$RUNNER_TEMP/apple-release-credentials-preflight.json"
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            node --experimental-strip-types scripts/macos-release-keychain.ts capture
+          fi
+          printf '%s' "$BUILD_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/opl-build-certificate.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$RUNNER_TEMP/opl-build.keychain-db"
+          security set-keychain-settings -lut 21600 "$RUNNER_TEMP/opl-build.keychain-db"
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            node --experimental-strip-types scripts/macos-release-keychain.ts activate
+          else
+            security default-keychain -d user -s "$RUNNER_TEMP/opl-build.keychain-db"
+            security list-keychains -d user -s "$RUNNER_TEMP/opl-build.keychain-db"
+          fi
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$RUNNER_TEMP/opl-build.keychain-db"
+          security import "$RUNNER_TEMP/opl-build-certificate.p12" -k "$RUNNER_TEMP/opl-build.keychain-db" \
+            -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" \
+            "$RUNNER_TEMP/opl-build.keychain-db"
+          rm -f "$RUNNER_TEMP/opl-build-certificate.p12"
 
-      - name: Upload same-run protected admission evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: opl-stable-admission-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/stable-release-admission-manifest.json
-            ${{ runner.temp }}/apple-release-credentials-preflight.json
-            ${{ steps.manifest.outputs.source_gate_path }}
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Validate typed Stable admission failure evidence
-        if: ${{ failure() && steps.manifest.outcome == 'failure' }}
+      - name: Build, notarize, staple, and verify macOS Standard bundle
         env:
-          APP_REF: ${{ needs.admission.outputs.app_ref }}
-          SHELL_REF: ${{ needs.admission.outputs.shell_ref }}
-          FRAMEWORK_REF: ${{ needs.admission.outputs.framework_ref }}
+          OPL_APP_REPO_ROOT: ${{ github.workspace }}
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          OPL_REQUIRE_MACOS_GATEKEEPER: 'true'
+          OPL_MACOS_DEFER_NOTARIZATION: 'true'
+          OPL_DSH_REGISTRY_PLUGINS: ${{ needs.prepare.outputs.composition_fingerprint != '' && '1' || '' }}
+          CSC_NAME: ${{ secrets.IDENTITY }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          APP_ID: ${{ secrets.APP_ID }}
+          appleId: ${{ secrets.APPLE_ID }}
+          appleIdPassword: ${{ secrets.APPLE_ID_PASSWORD }}
+          teamId: ${{ secrets.TEAM_ID }}
+          OPL_RUNTIME_CODESIGN_IDENTITY: ${{ secrets.IDENTITY }}
+          OPL_NOTARYTOOL_KEYCHAIN_PROFILE: opl-release-notary
+          OPL_NOTARYTOOL_KEYCHAIN: ${{ runner.temp }}/opl-build.keychain-db
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD || 'temp-keychain-password' }}
+          CI: 'true'
         run: |
-          jq -e \
-            --arg run_id "$GITHUB_RUN_ID" \
-            --arg app_ref "$APP_REF" \
-            --arg shell_ref "$SHELL_REF" \
-            --arg framework_ref "$FRAMEWORK_REF" \
-            '.schema == "opl_stable_release_admission_failure.v1"
-              and .status == "failed"
-              and .admission_run_id == $run_id
-              and .cohort.app_sha == $app_ref
-              and .cohort.shell_sha == $shell_ref
-              and .cohort.framework_sha == $framework_ref
-              and .public_mutation_performed == false
-              and .old_authority_or_run_reusable == false
-              and .retry_disposition == "repair_then_new_distinct_operation"' \
-            "$RUNNER_TEMP/stable-release-admission-failure.json"
+          set -euo pipefail
+          ulimit -S -n 65536
+          shell_root='${{ needs.prepare.outputs.shell_root }}'
+          preload="$RUNNER_TEMP/opl-macos-signing-fs.cjs"
+          node scripts/write-macos-build-fs-preload.cjs "$preload" "$PWD/$shell_root"
+          export NODE_OPTIONS="--max-old-space-size=8192 --require=\"$preload\""
 
-      - name: Upload typed Stable admission failure evidence
-        if: ${{ failure() && steps.manifest.outcome == 'failure' }}
+          (cd "$shell_root" && node scripts/desktop/build-release.mjs --platform darwin --arch arm64)
+
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$RUNNER_TEMP/opl-build.keychain-db"
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            node --experimental-strip-types scripts/macos-release-keychain.ts activate
+          else
+            security default-keychain -d user -s "$RUNNER_TEMP/opl-build.keychain-db"
+            security list-keychains -d user -s "$RUNNER_TEMP/opl-build.keychain-db"
+          fi
+          printf '%s\n' "$appleIdPassword" | xcrun notarytool store-credentials "$OPL_NOTARYTOOL_KEYCHAIN_PROFILE" \
+            --apple-id "$appleId" --team-id "$teamId" --keychain "$RUNNER_TEMP/opl-build.keychain-db" --no-validate
+          unset appleId appleIdPassword
+
+          dmg="${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-mac-arm64.dmg"
+          zip_path="${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-mac-arm64.zip"
+          app_path="${shell_root}/out/mac-arm64/One Person Lab.app"
+          node --experimental-strip-types scripts/notarize-macos-dmg.ts \
+            --dmg "$dmg" --output "${shell_root}/out/standard-apple-notarization-receipt.json"
+
+          if ! xcrun stapler validate "$app_path" >/dev/null 2>&1; then
+            xcrun stapler staple "$app_path"
+            xcrun stapler validate "$app_path"
+          fi
+          if [ -f "$zip_path" ]; then
+            bak="$(mktemp -d "$RUNNER_TEMP/opl-yml-bak.XXXXXX")"
+            cp "${shell_root}/out"/latest*.yml "$bak/"
+            rm -f "$zip_path" "${zip_path}.blockmap"
+            (
+              cd "$shell_root"
+              OPL_DESKTOP_RELEASE_IDENTITY=stable node node_modules/electron-builder/cli.js \
+                --config '${{ needs.prepare.outputs.builder_config }}' \
+                --mac zip --arm64 --prepackaged "out/mac-arm64/One Person Lab.app" \
+                --publish=never --config.mac.notarize=false \
+                --config.extraMetadata.version="$OPL_UPDATER_VERSION" \
+                --config.extraMetadata.oplReleaseVersion="$OPL_RELEASE_VERSION"
+            )
+            cp "$bak"/latest*.yml "${shell_root}/out/"
+            rm -rf "$bak"
+            node --experimental-strip-types scripts/update-electron-updater-metadata.ts --artifact "$zip_path" --metadata-dir "${shell_root}/out"
+          fi
+          node --experimental-strip-types scripts/update-electron-updater-metadata.ts --artifact "$dmg" --metadata-dir "${shell_root}/out"
+
+          node "${shell_root}/scripts/validate-desktop-package.mjs" --distribution --write-receipt --identity stable --version "$OPL_RELEASE_VERSION"
+          OPL_DESKTOP_RELEASE_IDENTITY=stable \
+            OPL_DESKTOP_NOTARIZATION_RECEIPT="$PWD/${shell_root}/out/standard-apple-notarization-receipt.json" \
+            node "${shell_root}/scripts/desktop/macos-distribution.mjs" --require-release-trust
+
+      - name: Restore macOS keychain on self-hosted runner
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        run: node --experimental-strip-types scripts/macos-release-keychain.ts restore || true
+
+      - name: Save desktop renderer cache
+        continue-on-error: true
+        uses: ./.github/actions/desktop-renderer-cache
+        with:
+          mode: save
+          shell-root: ${{ needs.prepare.outputs.shell_root }}
+          app-root: .
+          cache-hit: ${{ steps.renderer-cache.outputs.cache-hit }}
+
+      - name: Upload macOS Standard artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: opl-stable-admission-failure-${{ github.run_id }}
-          path: ${{ runner.temp }}/stable-release-admission-failure.json
-          if-no-files-found: error
-          retention-days: 30
+          name: standard-macos-arm64-${{ github.run_id }}
+          path: |
+            ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.dmg
+            ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.zip
+            ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.zip.blockmap
+            ${{ needs.prepare.outputs.shell_root }}/out/latest-mac.yml
+            ${{ needs.prepare.outputs.shell_root }}/out/latest-arm64-mac.yml
+            ${{ needs.prepare.outputs.shell_root }}/out/standard-apple-notarization-receipt.json
+            ${{ needs.prepare.outputs.shell_root }}/out/standard-gatekeeper-launch-policy.json
+            standard-dependency-resolution/qualification-input-manifest.json
+          if-no-files-found: warn
+          retention-days: 14
 
-  standard:
-    if: ${{ !cancelled() && inputs.operation == 'standard' && needs.admission.result == 'success' }}
-    needs: [admission, protected-operation-admission, stable-admission-manifest]
-    permissions:
-      contents: write
-      actions: read
-      packages: read
-      copilot-requests: write
-    uses: ./.github/workflows/_release-bundle.yml
-    with:
-      operation: standard
-      channel: stable
-      version: ${{ needs.stable-admission-manifest.outputs.version }}
-      include_full: ${{ fromJSON(needs.admission.outputs.include_full) }}
-      package_compatibility_abi: ${{ needs.admission.outputs.package_compatibility_abi }}
-      package_compatibility_version_range: ${{ needs.admission.outputs.package_compatibility_version_range }}
-      app_ref: ${{ needs.protected-operation-admission.outputs.app_ref }}
-      shell_ref: ${{ needs.protected-operation-admission.outputs.shell_ref }}
-      framework_ref: ${{ needs.protected-operation-admission.outputs.framework_ref }}
-      operation_started_at: ${{ needs.admission.outputs.operation_started_at }}
-      operation_deadline_at: ${{ needs.admission.outputs.operation_deadline_at }}
-      stable_operation_control_artifact: opl-stable-operation-control-${{ github.run_id }}
-      stable_operation_control_digest: ${{ needs.protected-operation-admission.outputs.control_digest }}
-      stable_admission_artifact: opl-stable-admission-${{ github.run_id }}
-      stable_admission_manifest_digest: ${{ needs.stable-admission-manifest.outputs.manifest_digest }}
-      stable_desktop_additional_platforms: ${{ needs.protected-operation-admission.outputs.desktop_additional_platforms }}
-      macos_release_runner: ${{ needs.protected-operation-admission.outputs.macos_release_runner }}
-      prior_standard_artifact_run_id: ${{ needs.admission.outputs.prior_standard_artifact_run_id }}
-      skip_webui_qualification: ${{ needs.admission.outputs.completed_webui_run_id != '' }}
-      smoke_harness_ref: ${{ needs.admission.outputs.smoke_harness_ref }}
-    secrets: inherit
-
-  stable-followups:
-    if: ${{ always() && !cancelled() && needs.admission.result == 'success' && ((inputs.operation == 'standard' && needs.standard.result == 'success') || (inputs.operation == 'resume_standard' && needs.resume-standard.result == 'success')) }}
-    needs: [admission, standard, resume-standard]
-    permissions:
-      contents: write
-      actions: write
-    uses: ./.github/workflows/release-stable-post-success-followups.yml
-    with:
-      source_run_id: ${{ github.run_id }}
-      source_operation: ${{ needs.admission.outputs.operation }}
-    secrets: inherit
-
-  reconcile-completed-webui:
-    if: ${{ always() && !cancelled() && needs.admission.outputs.completed_webui_run_id != '' && ((inputs.operation == 'standard' && needs.standard.result == 'success') || (inputs.operation == 'resume_standard' && needs.resume-standard.result == 'success')) }}
-    needs: [admission, protected-operation-admission, stable-admission-manifest, standard, resume-standard]
-    runs-on: ${{ fromJSON(github.ref == 'refs/heads/main' && vars.OPL_RELEASE_CONTROL_RUNNER_LABELS || '["ubuntu-latest"]') }}
-    permissions:
-      contents: read
-      actions: read
+  vm-smoke-standard:
+    name: Clean-VM smoke (Standard DMG)
+    needs: [prepare, build-macos-standard]
+    if: ${{ inputs.run_vm_smoke && (inputs.targets == 'all' || inputs.targets == 'standard') }}
+    runs-on: [self-hosted, macOS, ARM64, opl-cert-mac-tart]
+    environment: release-stable
+    timeout-minutes: 75
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout App, Studio, and Framework
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+          ref: ${{ needs.prepare.outputs.app_ref }}
+
+      - name: Checkout active Shell
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.prepare.outputs.shell_repository }}
+          ref: ${{ needs.prepare.outputs.shell_ref }}
+          path: ${{ needs.prepare.outputs.shell_root }}
+
+      - name: Checkout Framework source for guest archive
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
+          ref: ${{ needs.prepare.outputs.framework_ref }}
+          path: one-person-lab
+          persist-credentials: false
+
+      - name: Setup Node.js and download Standard DMG
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-      - name: Reconcile the completed independent Docker release read-only
+
+      - name: Download Standard DMG artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: standard-macos-arm64-${{ github.run_id }}
+          path: vm-inputs
+
+      - name: Run Tart clean-VM smoke (Standard)
         env:
-          GH_TOKEN: ${{ github.token }}
-          COMPLETED_WEBUI_RUN_ID: ${{ needs.admission.outputs.completed_webui_run_id }}
-          VERSION: ${{ needs.stable-admission-manifest.outputs.version || needs.resume-standard.outputs.version }}
-        shell: bash
+          OPL_FIRST_RUN_TART_SOURCE: ${{ vars.OPL_FIRST_RUN_TART_SOURCE }}
+          OPL_FIRST_RUN_GUEST_USER: ${{ vars.OPL_FIRST_RUN_GUEST_USER || 'runner' }}
+          OPL_FIRST_RUN_GUEST_SSH_KEY: ${{ vars.OPL_FIRST_RUN_GUEST_SSH_KEY }}
+          GATEWAY_EMAIL: ${{ vars.OPL_GATEWAY_RELEASE_TEST_ACCOUNT_EMAIL }}
+          GATEWAY_PASSWORD: ${{ secrets.OPL_GATEWAY_RELEASE_TEST_ACCOUNT_PASSWORD }}
+          EXPECTED_TEAM_ID: ${{ secrets.TEAM_ID }}
         run: |
           set -euo pipefail
-          [[ "$COMPLETED_WEBUI_RUN_ID" =~ ^[1-9][0-9]*$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$COMPLETED_WEBUI_RUN_ID" > completed-webui-run.json
-          gh run download "$COMPLETED_WEBUI_RUN_ID" -R "$GITHUB_REPOSITORY" \
-            --name "opl-webui-stable-promotion-$COMPLETED_WEBUI_RUN_ID" --dir completed-webui
-          node --experimental-strip-types scripts/reconcile-completed-webui.ts \
-            --run completed-webui-run.json --receipt completed-webui/terminal/webui-stable-promotion-receipt.json \
-            --run-id "$COMPLETED_WEBUI_RUN_ID" --version "$VERSION" \
-            --output completed-webui-reconciliation.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: opl-completed-webui-reconciliation-${{ github.run_id }}
-          path: completed-webui-reconciliation.json
-          if-no-files-found: error
+          mkdir -p "$RUNNER_TEMP/vm-creds" artifacts/opl-first-run-vm
+          printf '%s' "$GATEWAY_EMAIL" > "$RUNNER_TEMP/vm-creds/email.txt"
+          printf '%s' "$GATEWAY_PASSWORD" > "$RUNNER_TEMP/vm-creds/password.txt"
+          chmod 600 "$RUNNER_TEMP/vm-creds/"*
+          node --use-system-ca --experimental-strip-types scripts/verify-release-gateway-test-account.ts \
+            --email-file "$RUNNER_TEMP/vm-creds/email.txt" \
+            --password-file "$RUNNER_TEMP/vm-creds/password.txt" \
+            --output artifacts/opl-first-run-vm/gateway-account.json
 
-  webui-source-authority:
-    if: ${{ always() && !cancelled() && needs.admission.outputs.completed_webui_run_id == '' && needs.admission.result == 'success' && ((inputs.operation == 'standard' && needs.standard.result == 'success') || (inputs.operation == 'resume_standard' && needs.resume-standard.result == 'success')) }}
-    needs: [admission, stable-admission-manifest, standard, resume-standard]
-    runs-on: ${{ fromJSON(github.ref == 'refs/heads/main' && vars.OPL_RELEASE_CONTROL_RUNNER_LABELS || '["ubuntu-latest"]') }}
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      source_run_id: ${{ steps.authority.outputs.source_run_id }}
-      source_authority_artifact_name: ${{ steps.authority.outputs.source_authority_artifact_name }}
-      source_authority_digest: ${{ steps.authority.outputs.source_authority_digest }}
-      release_bundle_digest: ${{ steps.authority.outputs.release_bundle_digest }}
-      version: ${{ steps.authority.outputs.version }}
-      app_ref: ${{ steps.authority.outputs.app_ref }}
-      shell_ref: ${{ steps.authority.outputs.shell_ref }}
-      framework_ref: ${{ steps.authority.outputs.framework_ref }}
-      source_cutoff_observed_at: ${{ steps.authority.outputs.source_cutoff_observed_at }}
-      qualification_status: ${{ steps.authority.outputs.qualification_status }}
-    steps:
-      - name: Checkout canonical Stable WebUI authority
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
+          OPL_CODEX_PREWARM_MANIFEST=vm-inputs/qualification-input-manifest.json \
+            node scripts/prefetch-codex-package-install-assets.mjs
+          codex_tarball="artifacts/opl-first-run-vm/codex-package-tarballs/openai-codex-darwin-arm64.tgz"
+          codex_version="$(jq -er .runtime_payloads.codex_cli.platform.version vm-inputs/qualification-input-manifest.json)"
 
-      - name: Download exact published Standard checkpoint
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ inputs.operation == 'standard' && needs.standard.outputs.source_artifact || needs.admission.outputs.source_artifact }}
-          run-id: ${{ inputs.operation == 'standard' && needs.standard.outputs.source_run_id || needs.admission.outputs.source_run_id }}
-          github-token: ${{ github.token }}
-          path: standard-checkpoint
+          fw_archive="$RUNNER_TEMP/opl-framework.tar.gz"
+          git -C one-person-lab archive --format=tar.gz --prefix=one-person-lab/ HEAD -o "$fw_archive"
 
-      - name: Download freeze-bound WebUI source authority
-        if: ${{ inputs.operation == 'standard' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: opl-webui-source-authority-${{ github.run_id }}
-          run-id: ${{ github.run_id }}
-          github-token: ${{ github.token }}
-          path: freeze-webui-authority
+          dmg="vm-inputs/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.dmg"
+          dmg_sha="$(shasum -a 256 "$dmg" | awk '{print $1}')"
+          ssh_args=()
+          if [ -n "${OPL_FIRST_RUN_GUEST_SSH_KEY:-}" ]; then ssh_args=(--ssh-key "$OPL_FIRST_RUN_GUEST_SSH_KEY"); fi
 
-      - name: Download same-run Stable admission
-        if: ${{ inputs.operation == 'standard' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: opl-stable-admission-${{ github.run_id }}
-          run-id: ${{ github.run_id }}
-          github-token: ${{ github.token }}
-          path: stable-admission
+          node --use-system-ca '${{ needs.prepare.outputs.shell_root }}/scripts/desktop/stable-clean-vm.mjs' \
+            --source-vm "$OPL_FIRST_RUN_TART_SOURCE" \
+            --vm-name "opl-studio-stable-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --guest-user "$OPL_FIRST_RUN_GUEST_USER" \
+            --artifacts artifacts/opl-first-run-vm \
+            --timeout-ms 3600000 \
+            --runtime-profile standard \
+            --product-profile contracts/app-product-profile.json \
+            --dmg "$dmg" \
+            --expected-sha256 "$dmg_sha" \
+            --expected-version '${{ needs.prepare.outputs.updater_version }}' \
+            --expected-team-id "$EXPECTED_TEAM_ID" \
+            --codex-platform-package-tarball "$codex_tarball" \
+            --codex-version "$codex_version" \
+            --gateway-account-email-file "$RUNNER_TEMP/vm-creds/email.txt" \
+            --gateway-account-password-file "$RUNNER_TEMP/vm-creds/password.txt" \
+            --require-gatekeeper \
+            --framework-source-archive "$fw_archive" \
+            --framework-ref '${{ needs.prepare.outputs.framework_ref }}' \
+            "${ssh_args[@]}"
 
-      - name: Checkout frozen App WebUI source policy
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.admission.outputs.app_ref }}
-          path: webui-app-source
-
-      - name: Bind Docker WebUI to the exact Stable cohort
-        id: authority
-        env:
-          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          OPERATION: ${{ inputs.operation }}
-          RESUME_SOURCE_CUTOFF_OBSERVED_AT: ${{ needs.admission.outputs.operation_started_at }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t bundles < <(find standard-checkpoint -type f -name bundle.json -print | LC_ALL=C sort)
-          test "${#bundles[@]}" -eq 1
-          bundle="${bundles[0]}"
-          jq -e '
-            .release.channel == "stable"
-            and .release.prerelease == false
-            and (.bundle_digest | test("^sha256:[0-9a-f]{64}$"))
-            and (.sources.app.source_commit | test("^[0-9a-f]{40}$"))
-            and (.sources.shell.source_commit | test("^[0-9a-f]{40}$"))
-            and (.sources.framework.source_commit | test("^[0-9a-f]{40}$"))
-          ' "$bundle" >/dev/null
-          version="$(jq -er .release.version "$bundle")"
-          app_ref="$(jq -er .sources.app.source_commit "$bundle")"
-          shell_ref="$(jq -er .sources.shell.source_commit "$bundle")"
-          framework_ref="$(jq -er .sources.framework.source_commit "$bundle")"
-          release_bundle_digest="$(jq -er .bundle_digest "$bundle")"
-          test "$(git -C webui-app-source rev-parse HEAD)" = "$app_ref"
-          node --experimental-strip-types scripts/webui-source-authority.ts resolve-shell \
-            --app-root webui-app-source --desktop-shell-sha "$shell_ref" > webui-shell-source.json
-          webui_shell_ref="$(jq -er .source_commit webui-shell-source.json)"
-
-          if [ "$OPERATION" = standard ]; then
-            mapfile -t admissions < <(find stable-admission -type f -name stable-release-admission-manifest.json -print | LC_ALL=C sort)
-            test "${#admissions[@]}" -eq 1
-            source_cutoff_observed_at='${{ needs.standard.outputs.webui_source_cutoff_observed_at }}'
-            test -n "$source_cutoff_observed_at"
-            test "$version" = '${{ needs.stable-admission-manifest.outputs.version }}'
-            test "$app_ref" = '${{ needs.stable-admission-manifest.outputs.app_ref }}'
-            test "$shell_ref" = '${{ needs.stable-admission-manifest.outputs.shell_ref }}'
-            test "$framework_ref" = '${{ needs.stable-admission-manifest.outputs.framework_ref }}'
-            mapfile -t authorities < <(find freeze-webui-authority -type f -name source-authority.json -print | LC_ALL=C sort)
-            test "${#authorities[@]}" -eq 1
-            cp "${authorities[0]}" source-authority.json
-            jq -e --arg version "$version" --arg app "$app_ref" --arg shell "$webui_shell_ref" \
-              --arg framework "$framework_ref" --arg bundle "$release_bundle_digest" --arg run "$GITHUB_RUN_ID" '
-                .release.version == $version
-                and .sources.app.source_commit == $app
-                and .sources.shell.source_commit == $shell
-                and .sources.framework.source_commit == $framework
-                and .release.bundle_digest == $bundle
-                and .authorization.run_id == $run
-              ' source-authority.json >/dev/null
-            node --experimental-strip-types scripts/webui-source-authority.ts validate \
-              --input source-authority.json \
-              > source-authority-verification.json
-          else
-            test "$OPERATION" = resume_standard
-            source_cutoff_observed_at="$RESUME_SOURCE_CUTOFF_OBSERVED_AT"
-            test -n "$source_cutoff_observed_at"
-            node --experimental-strip-types scripts/webui-source-authority.ts create \
-              --origin stable_standard \
-              --version "$version" \
-              --app-sha "$app_ref" \
-              --shell-sha "$webui_shell_ref" \
-              --framework-sha "$framework_ref" \
-              --bundle-digest "$release_bundle_digest" \
-              --run-id "$GITHUB_RUN_ID" \
-              --executor-sha "$GITHUB_SHA" \
-              --output source-authority.json \
-              > source-authority-create.json
-            node --experimental-strip-types scripts/webui-source-authority.ts validate \
-              --input source-authority.json \
-              > source-authority-verification.json
-          fi
-          source_authority_artifact_name="opl-webui-source-authority-${GITHUB_RUN_ID}"
-          if [ "$OPERATION" = standard ]; then
-            qualification_status='${{ needs.standard.outputs.webui_qualification_status }}'
-          else
-            qualification_status=execute
-          fi
-          {
-            echo "source_run_id=$GITHUB_RUN_ID"
-            echo "source_authority_artifact_name=$source_authority_artifact_name"
-            echo "source_authority_digest=$(jq -er .source_authority_digest source-authority.json)"
-            echo "release_bundle_digest=$release_bundle_digest"
-            echo "version=$version"
-            echo "app_ref=$app_ref"
-            echo "shell_ref=$webui_shell_ref"
-            echo "framework_ref=$framework_ref"
-            echo "source_cutoff_observed_at=$source_cutoff_observed_at"
-            echo "qualification_status=$qualification_status"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Upload Stable-bound WebUI source authority
-        if: ${{ inputs.operation == 'resume_standard' }}
+      - name: Upload Standard clean-VM smoke logs
+        if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.authority.outputs.source_authority_artifact_name }}
+          name: opl-standard-vm-smoke-${{ github.run_id }}
+          path: artifacts/opl-first-run-vm
+          if-no-files-found: warn
+          retention-days: 14
+
+  build-windows:
+    name: Build Windows x64 NSIS installer
+    needs: [prepare, prepare-wsl-host]
+    if: ${{ inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'windows' }}
+    runs-on: ${{ fromJSON(vars.OPL_RELEASE_WINDOWS_X64_RUNNER_LABELS || '["windows-latest"]') }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
+
+      - name: Setup active shell dependencies
+        uses: ./.github/actions/setup-active-shell-deps
+        with:
+          shell-ref: ${{ needs.prepare.outputs.shell_ref }}
+          fetch-depth: '1'
+          opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+
+      - name: Download prepared WSL guest host payload
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: opl-studio-wsl-host-${{ github.run_id }}
+          path: ${{ needs.prepare.outputs.shell_root }}/resources/opl-wsl-host
+
+      - name: Install App tooling and prepare Standard Windows payload
+        shell: bash
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types scripts/prepare-standard-release-payload.ts
+
+      - name: Build Windows NSIS installer and updater metadata
+        working-directory: ${{ needs.prepare.outputs.shell_root }}
+        shell: pwsh
+        env:
+          OPL_APP_REPO_ROOT: ${{ github.workspace }}
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CI: 'true'
+          NODE_OPTIONS: '--max-old-space-size=8192'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node scripts/desktop/build-release.mjs --platform win32 --arch x64 --config.nsis.differentialPackage=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate Windows updater assets
+        shell: bash
+        env:
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+        run: |
+          node --experimental-strip-types scripts/validate-windows-updater-assets.ts \
+            --artifact-dir '${{ needs.prepare.outputs.shell_root }}/out' \
+            --release-version "$OPL_RELEASE_VERSION" \
+            --updater-version "$OPL_UPDATER_VERSION" \
+            --output '${{ needs.prepare.outputs.shell_root }}/out/opl-windows-updater-assets.json'
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: standard-windows-x64-${{ github.run_id }}
           path: |
-            source-authority.json
-            source-authority-create.json
-            source-authority-verification.json
+            ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-win-x64.exe
+            ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-win-x64.exe.blockmap
+            ${{ needs.prepare.outputs.shell_root }}/out/latest.yml
+            ${{ needs.prepare.outputs.shell_root }}/out/opl-windows-updater-assets.json
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 14
 
-  webui-carrier:
-    if: ${{ !cancelled() && needs.webui-source-authority.result == 'success' && (inputs.operation == 'resume_standard' || needs.webui-source-authority.outputs.qualification_status == 'passed') }}
-    needs: [webui-source-authority]
-    permissions:
-      actions: read
-      contents: read
-      packages: write
-    uses: ./.github/workflows/_release-webui-carrier.yml
-    with:
-      mode: ${{ inputs.operation == 'resume_standard' && 'execute' || 'publish-prequalified' }}
-      authority_mode: independent_stable
-      app_ref: ${{ needs.webui-source-authority.outputs.app_ref }}
-      shell_ref: ${{ needs.webui-source-authority.outputs.shell_ref }}
-      framework_ref: ${{ needs.webui-source-authority.outputs.framework_ref }}
-      opl_version: ${{ needs.webui-source-authority.outputs.version }}
-      release_bundle_digest: ${{ needs.webui-source-authority.outputs.release_bundle_digest }}
-      release_cohort_ref: ${{ needs.webui-source-authority.outputs.release_bundle_digest }}
-      source_artifact_run_id: ${{ needs.webui-source-authority.outputs.source_run_id }}
-      source_authority_artifact_name: ${{ needs.webui-source-authority.outputs.source_authority_artifact_name }}
-      source_cutoff_observed_at: ${{ needs.webui-source-authority.outputs.source_cutoff_observed_at }}
-      qualified_artifact_run_id: ${{ github.run_id }}
-      qualified_run_attempt: '1'
-    secrets: inherit
+  build-linux:
+    name: Build Linux x64 DEB package
+    needs: [prepare]
+    if: ${{ inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'linux' }}
+    runs-on: ${{ fromJSON(vars.OPL_RELEASE_LINUX_X64_RUNNER_LABELS || '["ubuntu-latest"]') }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
 
-  webui-promotion:
-    if: ${{ !cancelled() && needs.webui-carrier.result == 'success' }}
-    needs: [webui-source-authority, webui-carrier]
-    permissions:
-      actions: read
-      contents: read
-      packages: write
-    uses: ./.github/workflows/release-webui-stable.yml
-    with:
-      authority_mode: independent_stable
-      publication_record_ref: ${{ needs.webui-carrier.outputs.publication_record_ref }}
-      operator_confirmation: ${{ format('move-docker-stable-and-latest:{0}', needs.webui-source-authority.outputs.version) }}
-    secrets: inherit
+      - name: Setup active shell dependencies
+        uses: ./.github/actions/setup-active-shell-deps
+        with:
+          shell-ref: ${{ needs.prepare.outputs.shell_ref }}
+          fetch-depth: '1'
+          opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
 
-  resume-standard:
-    if: ${{ !cancelled() && inputs.operation == 'resume_standard' && needs.admission.result == 'success' }}
-    needs: [admission]
-    permissions:
-      contents: write
-      actions: read
-    concurrency:
-      group: opl-release-bundle-global
-      cancel-in-progress: false
-    uses: ./.github/workflows/_release-standard-publish.yml
-    with:
-      operation: resume_standard
-      source_run_id: ${{ needs.admission.outputs.source_run_id }}
-      source_artifact: ${{ needs.admission.outputs.source_artifact }}
-      framework_executor_ref: ${{ needs.admission.outputs.framework_executor_ref }}
-      operation_started_at: ${{ needs.admission.outputs.operation_started_at }}
-      operation_deadline_at: ${{ needs.admission.outputs.operation_deadline_at }}
-    secrets: inherit
+      - name: Install App tooling and prepare Standard Linux payload
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types scripts/prepare-standard-release-payload.ts
 
-  append-full:
-    if: ${{ !cancelled() && inputs.operation == 'append_full' && needs.admission.result == 'success' }}
-    needs: [admission]
-    permissions:
-      contents: write
-      actions: read
-    uses: ./.github/workflows/_release-full-addon.yml
+      - name: Build and verify Linux x64 DEB
+        working-directory: ${{ needs.prepare.outputs.shell_root }}
+        env:
+          OPL_APP_REPO_ROOT: ${{ github.workspace }}
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          CI: 'true'
+          NODE_OPTIONS: '--max-old-space-size=8192'
+        run: |
+          set -euo pipefail
+          node scripts/desktop/build-release.mjs --platform linux --arch x64
+          node scripts/validate-desktop-package.mjs --distribution --identity stable --version "$OPL_RELEASE_VERSION"
+
+      - name: Upload Linux DEB artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: standard-linux-x64-${{ github.run_id }}
+          path: |
+            ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-linux-x64.deb
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-standard:
+    name: Publish Standard, Windows, and Linux assets to GitHub Release
+    needs: [prepare, build-macos-standard, vm-smoke-standard, build-windows, build-linux]
+    if: >-
+      ${{ !cancelled()
+        && needs.prepare.result == 'success'
+        && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'windows' || inputs.targets == 'linux')
+        && (needs['build-macos-standard'].result == 'success' || needs['build-macos-standard'].result == 'skipped')
+        && (needs['vm-smoke-standard'].result == 'success' || needs['vm-smoke-standard'].result == 'skipped')
+        && (needs['build-windows'].result == 'success' || needs['build-windows'].result == 'skipped')
+        && (needs['build-linux'].result == 'success' || needs['build-linux'].result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release-stable
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
+          fetch-depth: 0
+
+      - name: Checkout Studio source for release notes
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.prepare.outputs.shell_repository }}
+          ref: ${{ needs.prepare.outputs.shell_ref }}
+          path: ${{ needs.prepare.outputs.shell_root }}
+          fetch-depth: 0
+
+      - name: Setup Node.js and install App tooling
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install App tooling
+        run: npm ci --ignore-scripts
+
+      - name: Download built platform artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: standard-*-${{ github.run_id }}
+          path: raw-artifacts
+          merge-multiple: true
+
+      - name: Prepare normalized release assets, installer, and notes
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          OPL_RELEASE_NOTES_CODEX_API_KEY: ${{ secrets.OPL_RELEASE_NOTES_CODEX_API_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-upload
+          version='${{ needs.prepare.outputs.version }}'
+          tag='${{ needs.prepare.outputs.tag }}'
+
+          if [ -f "raw-artifacts/One-Person-Lab-${version}-mac-arm64.dmg" ]; then
+            node --experimental-strip-types scripts/prepare-release-assets.ts \
+              raw-artifacts release-upload \
+              ${{ inputs.targets == 'standard' && '--skip-linux-desktop-payload' || '' }}
+          fi
+          for pat in \
+            "One-Person-Lab-${version}-win-x64.exe" \
+            "One-Person-Lab-${version}-win-x64.exe.blockmap" \
+            "latest.yml" \
+            "One-Person-Lab-${version}-linux-x64.deb"; do
+            if [ -f "raw-artifacts/${pat}" ]; then cp "raw-artifacts/${pat}" "release-upload/${pat}"; fi
+          done
+          cp scripts/install-docker-webui.sh release-upload/install-docker-webui.sh
+          cp scripts/install-docker-webui.ps1 release-upload/install-docker-webui.ps1
+
+          node --experimental-strip-types scripts/generate-frozen-universal-installer.ts \
+            --source install.sh \
+            --output release-upload/opl-install.sh \
+            --version "$version" \
+            --app-sha '${{ needs.prepare.outputs.app_ref }}' \
+            --shell-sha '${{ needs.prepare.outputs.shell_ref }}' \
+            --framework-sha '${{ needs.prepare.outputs.framework_ref }}' \
+            --repository "$GITHUB_REPOSITORY"
+          chmod +x release-upload/opl-install.sh
+          bash -n release-upload/opl-install.sh
+
+          node scripts/prepare-shared-release-note-writer.mjs || true
+          prev_tag="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          note_args=(
+            --version "$version"
+            --channel stable
+            --current-tag "$tag"
+            --shell-root '${{ needs.prepare.outputs.shell_root }}'
+            --current-app-ref '${{ needs.prepare.outputs.app_ref }}'
+            --current-shell-ref '${{ needs.prepare.outputs.shell_ref }}'
+            --output stable-notes.md
+          )
+          if [ -n "$prev_tag" ] && [ "$prev_tag" != "$tag" ]; then note_args+=(--previous-tag "$prev_tag"); fi
+          if ! node --experimental-strip-types scripts/generate-release-notes.ts "${note_args[@]}"; then
+            printf 'One Person Lab %s\n\n- App: %s\n- Studio: %s\n- Framework: %s\n' \
+              "$tag" '${{ needs.prepare.outputs.app_ref }}' \
+              '${{ needs.prepare.outputs.shell_ref }}' '${{ needs.prepare.outputs.framework_ref }}' > stable-notes.md
+          fi
+          summary='${{ inputs.release_notes_summary }}'
+          if [ -n "$summary" ]; then
+            printf '%s\n\n' "$summary" | cat - stable-notes.md > stable-notes.tmp && mv stable-notes.tmp stable-notes.md
+          fi
+
+      - name: Create or update GitHub Release and upload Standard manifests
+        env:
+          GH_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag='${{ needs.prepare.outputs.tag }}'
+          version='${{ needs.prepare.outputs.version }}'
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" release-upload/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            latest_flag='--latest=false'
+            if [ '${{ inputs.mark_latest }}' = 'true' ]; then latest_flag='--latest=true'; fi
+            gh release create "$tag" release-upload/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --target '${{ needs.prepare.outputs.app_ref }}' \
+              --title "One Person Lab ${tag}" \
+              --notes-file stable-notes.md \
+              "$latest_flag"
+          fi
+
+          if [ -f "release-upload/One-Person-Lab-${version}-mac-arm64.dmg" ]; then
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,url,isPrerelease,assets > release-view.json
+            node --experimental-strip-types scripts/write-opl-app-component-manifest.ts \
+              --version "$version" \
+              --updater-version '${{ needs.prepare.outputs.updater_version }}' \
+              --source-commit '${{ needs.prepare.outputs.app_ref }}' \
+              --shell-commit '${{ needs.prepare.outputs.shell_ref }}' \
+              --framework-commit '${{ needs.prepare.outputs.framework_ref }}' \
+              --release-json release-view.json \
+              --output release-upload/opl-app-component-manifest.json
+            cm_sha="$(shasum -a 256 release-upload/opl-app-component-manifest.json | awk '{print "sha256:"$1}')"
+            cm_size="$(wc -c < release-upload/opl-app-component-manifest.json | tr -d ' ')"
+            node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          const readIf = (p) => fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null;
+          const att = {
+            schema: 'opl_app_release_attestation.v1',
+            status: 'passed',
+            release: {
+              repository: process.env.GITHUB_REPOSITORY,
+              tag: '${{ needs.prepare.outputs.tag }}',
+              version: '${{ needs.prepare.outputs.version }}',
+            },
+            standard_trust: {
+              gatekeeper_launch_policy: readIf('raw-artifacts/standard-gatekeeper-launch-policy.json'),
+              apple_notarization_receipt: readIf('raw-artifacts/standard-apple-notarization-receipt.json'),
+            },
+            component_manifest: {
+              name: 'opl-app-component-manifest.json',
+              sha256: process.env.CM_SHA,
+              size_bytes: Number(process.env.CM_SIZE),
+            },
+          };
+          fs.writeFileSync('release-upload/opl-release-attestation.json', `${JSON.stringify(att, null, 2)}\n`);
+          NODE
+            CM_SHA="$cm_sha" CM_SIZE="$cm_size" gh release upload "$tag" \
+              release-upload/opl-app-component-manifest.json \
+              release-upload/opl-release-attestation.json \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          fi
+
+  build-full:
+    name: Build, sign, and notarize macOS Full installer
+    needs: [prepare]
+    if: ${{ inputs.targets == 'all' || inputs.targets == 'full' }}
+    runs-on: ${{ fromJSON(vars.OPL_RELEASE_FULL_RUNNER_LABELS || '["macos-15"]') }}
+    environment: release-stable
+    timeout-minutes: 120
+    steps:
+      - name: Checkout App, Studio, and Framework
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
+          path: one-person-lab-app
+
+      - name: Checkout active Shell in App checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.prepare.outputs.shell_repository }}
+          ref: ${{ needs.prepare.outputs.shell_ref }}
+          path: one-person-lab-app/${{ needs.prepare.outputs.shell_root }}
+          fetch-depth: '1'
+
+      - name: Checkout Framework
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
+          ref: ${{ needs.prepare.outputs.framework_ref }}
+          path: one-person-lab
+
+      - name: Setup Node.js for Full build
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Setup pnpm for Shell DSH dependencies
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: '12.18.0'
+
+      - name: Resolve Full dependencies and sibling source pins
+        id: full_inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+        run: |
+          set -euo pipefail
+          npm --prefix one-person-lab-app ci --ignore-scripts --no-audit --no-fund
+          npm --prefix one-person-lab ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types one-person-lab-app/scripts/resolve-build-dependencies.ts \
+            --app-root one-person-lab-app --framework-root one-person-lab \
+            --platform darwin --arch arm64 \
+            --output "$RUNNER_TEMP/opl-full-deps" \
+            --github-output "$GITHUB_OUTPUT"
+          full_manifest="$RUNNER_TEMP/opl-full-deps/full-input-manifest.json"
+          qual_manifest="$RUNNER_TEMP/opl-full-deps/qualification-input-manifest.json"
+          deps_json="$RUNNER_TEMP/opl-full-deps/dependency-resolution.json"
+          {
+            echo "OPL_RELEASE_DEPENDENCY_MANIFEST=$qual_manifest"
+            echo "OPL_FULL_RESOLVED_INPUT_MANIFEST=$full_manifest"
+            echo "bun_version=$(jq -er .toolchain.bun.version "$full_manifest")"
+            echo "go_version=$(jq -er .toolchain.go.version "$full_manifest")"
+            echo "uv_version=$(jq -er .toolchain.uv.version "$full_manifest")"
+            echo "zstd_version=$(jq -er .toolchain.zstd.version "$full_manifest")"
+            echo "zstd_url=$(jq -er '.dependencies[] | select(.dependency_id == "zstd") | .archive_url' "$deps_json")"
+            echo "zstd_sha256=$(jq -er '.dependencies[] | select(.dependency_id == "zstd") | .archive_sha256' "$deps_json")"
+            echo "officecli_version=$(jq -er .runtime_payloads.officecli.version "$full_manifest")"
+            echo "officecli_sha256=$(jq -er .runtime_payloads.officecli.darwin_arm64_asset_sha256 "$full_manifest")"
+          } >> "$GITHUB_ENV"
+          echo "OPL_RELEASE_DEPENDENCY_MANIFEST=$qual_manifest" >> "$GITHUB_ENV"
+          echo "OPL_FULL_RESOLVED_INPUT_MANIFEST=$full_manifest" >> "$GITHUB_ENV"
+
+          node --experimental-strip-types --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import { execFileSync } from 'node:child_process';
+          import { FULL_RUNTIME_DEFAULT_DEPENDENCY_CLOSURE } from './one-person-lab-app/scripts/build-full-first-install-package/runtime-cache-package-set.ts';
+          const { officialSoftwareCatalogIndexUrl, readOfficialSoftwareCatalog, requireCatalogSourceSeed } =
+            await import('./one-person-lab-app/scripts/official-software-catalog.mjs');
+          const indexPath = path.join(process.env.RUNNER_TEMP, 'opl-full-catalog-index.json');
+          const bytes = execFileSync('curl', ['--fail', '--silent', '--show-error', '--max-time', '30', officialSoftwareCatalogIndexUrl()], { maxBuffer: 16 * 1024 * 1024 });
+          const index = readOfficialSoftwareCatalog(bytes);
+          fs.writeFileSync(indexPath, bytes);
+          fs.appendFileSync(process.env.GITHUB_ENV, `OPL_FULL_CATALOG_INDEX_PATH=${indexPath}\n`);
+          for (const id of [...FULL_RUNTIME_DEFAULT_DEPENDENCY_CLOSURE, 'mac-media-assets']) {
+            const owner = requireCatalogSourceSeed(index, id);
+            const commit = owner.v2_release?.source_commit ?? owner.codex_surface?.carrier_source_commit;
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `${id}=${commit}\n`);
+          }
+          NODE
+
+      - name: Checkout frozen Full sibling repositories
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          REFS_JSON: ${{ toJSON(steps.full_inputs.outputs) }}
+        run: |
+          set -euo pipefail
+          checkout_repo() {
+            local org_repo="$1" dest="$2" ref="$3"
+            git init -q "$dest"
+            git -C "$dest" remote add origin "https://github.com/${org_repo}.git"
+            git -C "$dest" fetch --quiet --depth 1 origin "$ref"
+            git -C "$dest" checkout -q FETCH_HEAD
+          }
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.med-autoscience }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/mas-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autocast" med-autocast '${{ steps.full_inputs.outputs.med-autocast }}'
+          git init -q mac-media-assets
+          git -C mac-media-assets remote add origin "https://github.com/${OPL_FAMILY_OWNER}/mac-media-assets.git"
+          git -C mac-media-assets config core.sparseCheckout true
+          printf '%s\n' '/opl-package.json' '/contracts/opl_capability_package_manifest.json' '/catalog/media-storage.json' > mac-media-assets/.git/info/sparse-checkout
+          git -C mac-media-assets fetch --quiet --depth 1 --filter=blob:none origin '${{ steps.full_inputs.outputs.mac-media-assets }}'
+          git -C mac-media-assets checkout -q FETCH_HEAD
+          node --experimental-strip-types one-person-lab-app/scripts/prepare-catalog-media-seed.ts --root mac-media-assets
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.med-autogrant }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/redcube-ai" redcube-ai '${{ steps.full_inputs.outputs.redcube-ai }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-meta-agent" opl-meta-agent '${{ steps.full_inputs.outputs.opl-meta-agent }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-bookforge" opl-bookforge '${{ steps.full_inputs.outputs.opl-bookforge }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-flow" opl-flow '${{ steps.full_inputs.outputs.opl-flow }}'
+          checkout_repo "iOfficeAI/OfficeCLI" OfficeCLI '${{ steps.full_inputs.outputs.officecli_ref }}'
+          checkout_repo "opendatalab/MinerU-Ecosystem" MinerU-Ecosystem '${{ steps.full_inputs.outputs.mineru_ref }}'
+
+      - name: Setup Full toolchains (Bun, uv, Python, Go, zstd, OfficeCLI, MinerU)
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.full_inputs.outputs.bun_version }}
+
+      - name: Setup uv and Go
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.11.29'
+          enable-cache: true
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ steps.full_inputs.outputs.go_version }}
+
+      - name: Materialize Python, uv, zstd, OfficeCLI, MinerU, and domain payloads
+        env:
+          EXPECTED_PYTHON_VERSION: ${{ steps.full_inputs.outputs.python_version }}
+          EXPECTED_UV_VERSION: ${{ steps.full_inputs.outputs.uv_version }}
+          PYTHON_ARCHIVE_URL: ${{ steps.full_inputs.outputs.python_url }}
+          PYTHON_ARCHIVE_SHA256: ${{ steps.full_inputs.outputs.python_sha256 }}
+        run: |
+          set -euo pipefail
+          py_archive="$RUNNER_TEMP/opl-python.tar.gz"
+          node one-person-lab/scripts/fetch-dependency-archive.mjs --url "$PYTHON_ARCHIVE_URL" --sha256 "$PYTHON_ARCHIVE_SHA256" --output "$py_archive"
+          python_root="$UV_PYTHON_INSTALL_DIR/cpython-${EXPECTED_PYTHON_VERSION}-macos-aarch64-none"
+          rm -rf "$python_root" && mkdir -p "$python_root"
+          tar -xzf "$py_archive" --strip-components=1 -C "$python_root"
+          toolchain_root="$RUNNER_TEMP/opl-python-toolchain"
+          uv venv --python "$python_root/bin/python3" "$toolchain_root"
+          uv pip install --python "$toolchain_root/bin/python" --no-deps "uv==$EXPECTED_UV_VERSION"
+          export PATH="$toolchain_root/bin:$HOME/go/bin:$HOME/.local/bin:$PATH"
+          echo "$toolchain_root/bin" >> "$GITHUB_PATH"
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "OPL_FULL_PYTHON_ROOT=$python_root" >> "$GITHUB_ENV"
+          echo "OPL_FULL_PYTHON_BIN=$python_root/bin/python3" >> "$GITHUB_ENV"
+          echo "OPL_FULL_UV_BIN=$toolchain_root/bin/uv" >> "$GITHUB_ENV"
+          echo "OPL_FULL_BUN_BIN=$(command -v bun)" >> "$GITHUB_ENV"
+
+          mkdir -p "$HOME/.local/bin"
+          if ! (command -v zstd >/dev/null 2>&1 && zstd --version | grep -F "v${zstd_version}" >/dev/null); then
+            zstd_archive="$RUNNER_TEMP/zstd.tar.gz"
+            node one-person-lab/scripts/fetch-dependency-archive.mjs --url "$zstd_url" --sha256 "$zstd_sha256" --output "$zstd_archive"
+            zstd_build="$RUNNER_TEMP/zstd-build" && rm -rf "$zstd_build" && mkdir -p "$zstd_build"
+            tar -xzf "$zstd_archive" --strip-components=1 -C "$zstd_build"
+            make -C "$zstd_build/programs" -j"$(sysctl -n hw.ncpu)" HAVE_PTHREAD=1 HAVE_ZLIB=0 HAVE_LZMA=0 HAVE_LZ4=0 zstd-release
+            install -m 0755 "$zstd_build/programs/zstd" "$HOME/.local/bin/zstd"
+          fi
+          (cd MinerU-Ecosystem/cli/mineru-open-api && go install .)
+          officecli_url="https://github.com/iOfficeAI/OfficeCLI/releases/download/v${officecli_version}/officecli-mac-arm64"
+          node one-person-lab/scripts/fetch-dependency-archive.mjs --url "$officecli_url" --sha256 "$officecli_sha256" --output "$HOME/.local/bin/officecli"
+          chmod +x "$HOME/.local/bin/officecli"
+
+          if [ "$(node -p "require('./one-person-lab/package.json').scripts?.prepare || ''")" != 'npm run build' ]; then
+            npm --prefix one-person-lab run build
+          fi
+          npm --prefix "one-person-lab-app/${{ needs.prepare.outputs.shell_root }}" ci
+          uv sync --project med-autoscience --python "$python_root/bin/python3" --no-dev
+          uv sync --project med-autogrant --python "$python_root/bin/python3" --no-dev
+          npm ci --prefix redcube-ai
+          npm install --prefix redcube-ai --no-save --package-lock=false "$PWD/one-person-lab"
+          npm run --prefix redcube-ai build
+
+      - name: Import Apple Developer ID credentials
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+          IDENTITY: ${{ secrets.IDENTITY }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD || 'temp-keychain-password' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node --experimental-strip-types one-person-lab-app/scripts/verify-apple-release-credentials.ts \
+            --output "$RUNNER_TEMP/apple-release-credentials-preflight.json"
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            node --experimental-strip-types one-person-lab-app/scripts/macos-release-keychain.ts capture
+          fi
+          printf '%s' "$BUILD_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/opl-build-certificate.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$RUNNER_TEMP/opl-build.keychain-db"
+          security set-keychain-settings -lut 21600 "$RUNNER_TEMP/opl-build.keychain-db"
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            node --experimental-strip-types one-person-lab-app/scripts/macos-release-keychain.ts activate
+          else
+            security default-keychain -d user -s "$RUNNER_TEMP/opl-build.keychain-db"
+            security list-keychains -d user -s "$RUNNER_TEMP/opl-build.keychain-db"
+          fi
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$RUNNER_TEMP/opl-build.keychain-db"
+          security import "$RUNNER_TEMP/opl-build-certificate.p12" -k "$RUNNER_TEMP/opl-build.keychain-db" \
+            -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" \
+            "$RUNNER_TEMP/opl-build.keychain-db"
+          rm -f "$RUNNER_TEMP/opl-build-certificate.p12"
+
+      - name: Build, notarize, and verify Full macOS DMG
+        env:
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          OPL_REQUIRE_MACOS_GATEKEEPER: 'true'
+          CSC_NAME: ${{ secrets.IDENTITY }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          APP_ID: ${{ secrets.APP_ID }}
+          appleId: ${{ secrets.APPLE_ID }}
+          appleIdPassword: ${{ secrets.APPLE_ID_PASSWORD }}
+          teamId: ${{ secrets.TEAM_ID }}
+          OPL_RUNTIME_CODESIGN_IDENTITY: ${{ secrets.IDENTITY }}
+          OPL_NOTARYTOOL_KEYCHAIN_PROFILE: opl-release-notary
+          OPL_NOTARYTOOL_KEYCHAIN: ${{ runner.temp }}/opl-build.keychain-db
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD || 'temp-keychain-password' }}
+          EXPECTED_TEAM_ID: ${{ secrets.TEAM_ID }}
+          CI: 'true'
+        run: |
+          set -euo pipefail
+          ulimit -S -n 65536
+          shell_root='${{ needs.prepare.outputs.shell_root }}'
+          preload="$RUNNER_TEMP/opl-macos-signing-fs.cjs"
+          node one-person-lab-app/scripts/write-macos-build-fs-preload.cjs "$preload" "$PWD/one-person-lab-app/${shell_root}"
+          export NODE_OPTIONS="--require=\"$preload\""
+
+          export OPL_FRAMEWORK_ROOT="$PWD/one-person-lab"
+          export OPL_FULL_INCLUDE_BUN_RUNTIME="${OPL_FULL_INCLUDE_BUN_RUNTIME:-0}"
+          export OPL_FULL_MAS_ROOT="$PWD/med-autoscience"
+          export OPL_FULL_MAS_SCHOLAR_SKILLS_ROOT="$PWD/mas-scholar-skills"
+          export OPL_FULL_MAC_ROOT="$PWD/med-autocast"
+          export OPL_FULL_MAC_MEDIA_ASSETS_ROOT="$PWD/mac-media-assets"
+          export OPL_FULL_MAG_ROOT="$PWD/med-autogrant"
+          export OPL_FULL_RCA_ROOT="$PWD/redcube-ai"
+          export OPL_FULL_META_AGENT_ROOT="$PWD/opl-meta-agent"
+          export OPL_FULL_BOOKFORGE_ROOT="$PWD/opl-bookforge"
+          export OPL_FULL_OPL_FLOW_ROOT="$PWD/opl-flow"
+          export OPL_FULL_OFFICECLI_ROOT="$PWD/OfficeCLI"
+          export OPL_FULL_MINERU_ROOT="$PWD/MinerU-Ecosystem"
+          export OPL_FULL_MINERU_OPEN_API_BIN="$(command -v mineru-open-api)"
+          export OPL_FULL_MINERU_DOCUMENT_EXTRACTOR_ROOT="$PWD/one-person-lab-app/assets/companion-skills/mineru-document-extractor"
+
+          npm --prefix one-person-lab-app run release:full -- \
+            --version "$OPL_RELEASE_VERSION" \
+            --updater-version "$OPL_UPDATER_VERSION" \
+            --gui-root "$PWD/one-person-lab-app/${shell_root}" \
+            --out-dir "$PWD/one-person-lab-app/dist/opl-full-release" \
+            --runtime-cache-dir "$PWD/.opl-full-runtime-cache" \
+            --runtime-cache-mode readwrite
+
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$RUNNER_TEMP/opl-build.keychain-db"
+          printf '%s\n' "$appleIdPassword" | xcrun notarytool store-credentials "$OPL_NOTARYTOOL_KEYCHAIN_PROFILE" \
+            --apple-id "$appleId" --team-id "$teamId" --keychain "$RUNNER_TEMP/opl-build.keychain-db" --no-validate
+          unset appleId appleIdPassword
+
+          dmg="one-person-lab-app/dist/opl-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-mac-arm64.dmg"
+          node --experimental-strip-types one-person-lab-app/scripts/notarize-macos-dmg.ts \
+            --dmg "$dmg" --output one-person-lab-app/dist/opl-full-release/full-apple-notarization-receipt.json
+
+          mnt="$(mktemp -d "$RUNNER_TEMP/opl-full-mnt.XXXXXX")"
+          extracted="$RUNNER_TEMP/opl-full-mounted-runtime"
+          cleanup() { hdiutil detach "$mnt" >/dev/null 2>&1 || true; rm -rf "$mnt" "$extracted"; }
+          trap cleanup EXIT
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt"
+          mounted_app="$(find "$mnt" -maxdepth 1 -name '*.app' -print | LC_ALL=C sort | head -n 1)"
+          test -d "$mounted_app"
+          codesign --verify --deep --strict --verbose=2 "$mounted_app"
+          codesign --verify --strict --verbose=2 "$dmg"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
+          spctl --assess --type execute --verbose=4 "$mounted_app"
+          mounted_runtime_root="$(node --experimental-strip-types one-person-lab-app/scripts/materialize-mounted-full-runtime.ts \
+            --resource-dir "$mounted_app/Contents/Resources/${{ needs.prepare.outputs.full_runtime_resource_dir }}" \
+            --extract-dir "$extracted")"
+          node --experimental-strip-types one-person-lab-app/scripts/verify-full-runtime-native-trust.ts \
+            --runtime-root "$mounted_runtime_root" \
+            --expected-team-id "$EXPECTED_TEAM_ID" \
+            --output one-person-lab-app/dist/opl-full-release/full-runtime-native-trust.json
+
+      - name: Restore macOS keychain on self-hosted runner
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        run: node --experimental-strip-types one-person-lab-app/scripts/macos-release-keychain.ts restore || true
+
+      - name: Upload Full DMG artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: full-macos-arm64-${{ github.run_id }}
+          path: |
+            one-person-lab-app/dist/opl-full-release/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-mac-arm64.dmg
+            one-person-lab-app/dist/opl-full-release/full-apple-notarization-receipt.json
+            one-person-lab-app/dist/opl-full-release/full-runtime-native-trust.json
+            ${{ env.OPL_RELEASE_DEPENDENCY_MANIFEST }}
+          if-no-files-found: error
+          retention-days: 14
+
+  vm-smoke-full:
+    name: Clean-VM smoke (Full DMG)
+    needs: [prepare, build-full]
+    if: ${{ inputs.run_vm_smoke && (inputs.targets == 'all' || inputs.targets == 'full') }}
+    runs-on: [self-hosted, macOS, ARM64, opl-cert-mac-tart]
+    environment: release-stable
+    timeout-minutes: 90
+    steps:
+      - name: Checkout App, Studio, and Framework
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
+
+      - name: Checkout active Shell
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.prepare.outputs.shell_repository }}
+          ref: ${{ needs.prepare.outputs.shell_ref }}
+          path: ${{ needs.prepare.outputs.shell_root }}
+
+      - name: Checkout Framework source for guest archive
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
+          ref: ${{ needs.prepare.outputs.framework_ref }}
+          path: one-person-lab
+          persist-credentials: false
+
+      - name: Setup Node.js and download Full DMG
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Download Full DMG artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: full-macos-arm64-${{ github.run_id }}
+          path: vm-inputs
+
+      - name: Run Tart clean-VM smoke (Full)
+        env:
+          OPL_FIRST_RUN_TART_SOURCE: ${{ vars.OPL_FIRST_RUN_TART_SOURCE }}
+          OPL_FIRST_RUN_GUEST_USER: ${{ vars.OPL_FIRST_RUN_GUEST_USER || 'runner' }}
+          OPL_FIRST_RUN_GUEST_SSH_KEY: ${{ vars.OPL_FIRST_RUN_GUEST_SSH_KEY }}
+          GATEWAY_EMAIL: ${{ vars.OPL_GATEWAY_RELEASE_TEST_ACCOUNT_EMAIL }}
+          GATEWAY_PASSWORD: ${{ secrets.OPL_GATEWAY_RELEASE_TEST_ACCOUNT_PASSWORD }}
+          EXPECTED_TEAM_ID: ${{ secrets.TEAM_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/vm-creds" artifacts/opl-first-run-vm
+          printf '%s' "$GATEWAY_EMAIL" > "$RUNNER_TEMP/vm-creds/email.txt"
+          printf '%s' "$GATEWAY_PASSWORD" > "$RUNNER_TEMP/vm-creds/password.txt"
+          chmod 600 "$RUNNER_TEMP/vm-creds/"*
+          node --use-system-ca --experimental-strip-types scripts/verify-release-gateway-test-account.ts \
+            --email-file "$RUNNER_TEMP/vm-creds/email.txt" \
+            --password-file "$RUNNER_TEMP/vm-creds/password.txt" \
+            --output artifacts/opl-first-run-vm/gateway-account.json
+
+          OPL_CODEX_PREWARM_MANIFEST=vm-inputs/qualification-input-manifest.json \
+            node scripts/prefetch-codex-package-install-assets.mjs
+          codex_tarball="artifacts/opl-first-run-vm/codex-package-tarballs/openai-codex-darwin-arm64.tgz"
+          codex_version="$(jq -er .runtime_payloads.codex_cli.platform.version vm-inputs/qualification-input-manifest.json)"
+
+          dmg="vm-inputs/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-mac-arm64.dmg"
+          dmg_sha="$(shasum -a 256 "$dmg" | awk '{print $1}')"
+          ssh_args=()
+          if [ -n "${OPL_FIRST_RUN_GUEST_SSH_KEY:-}" ]; then ssh_args=(--ssh-key "$OPL_FIRST_RUN_GUEST_SSH_KEY"); fi
+
+          node --use-system-ca '${{ needs.prepare.outputs.shell_root }}/scripts/desktop/stable-clean-vm.mjs' \
+            --source-vm "$OPL_FIRST_RUN_TART_SOURCE" \
+            --vm-name "opl-studio-full-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --guest-user "$OPL_FIRST_RUN_GUEST_USER" \
+            --artifacts artifacts/opl-first-run-vm \
+            --timeout-ms 3600000 \
+            --runtime-profile full \
+            --product-profile contracts/app-product-profile.json \
+            --dmg "$dmg" \
+            --expected-sha256 "$dmg_sha" \
+            --expected-version '${{ needs.prepare.outputs.updater_version }}' \
+            --expected-team-id "$EXPECTED_TEAM_ID" \
+            --codex-platform-package-tarball "$codex_tarball" \
+            --codex-version "$codex_version" \
+            --gateway-account-email-file "$RUNNER_TEMP/vm-creds/email.txt" \
+            --gateway-account-password-file "$RUNNER_TEMP/vm-creds/password.txt" \
+            --require-gatekeeper \
+            "${ssh_args[@]}"
+
+      - name: Upload Full clean-VM smoke logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opl-full-vm-smoke-${{ github.run_id }}
+          path: artifacts/opl-first-run-vm
+          if-no-files-found: warn
+          retention-days: 14
+
+  publish-full:
+    name: Append Full DMG and release manifest to GitHub Release
+    needs: [prepare, publish-standard, build-full, vm-smoke-full]
+    if: >-
+      ${{ !cancelled()
+        && (inputs.targets == 'all' || inputs.targets == 'full')
+        && needs['build-full'].result == 'success'
+        && (needs['vm-smoke-full'].result == 'success' || needs['vm-smoke-full'].result == 'skipped')
+        && (needs['publish-standard'].result == 'success' || needs['publish-standard'].result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release-stable
+    steps:
+      - name: Download Full DMG artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: full-macos-arm64-${{ github.run_id }}
+          path: full-upload
+
+      - name: Generate opl-release-manifest.json and upload Full assets
+        env:
+          GH_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag='${{ needs.prepare.outputs.tag }}'
+          version='${{ needs.prepare.outputs.version }}'
+          dmg="full-upload/One-Person-Lab-Full-${version}-mac-arm64.dmg"
+          test -f "$dmg"
+
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern opl-release-attestation.json --dir full-upload --clobber
+          att_sha="$(shasum -a 256 full-upload/opl-release-attestation.json | awk '{print "sha256:"$1}')"
+          dmg_sha="$(shasum -a 256 "$dmg" | awk '{print "sha256:"$1}')"
+          dmg_size="$(wc -c < "$dmg" | tr -d ' ')"
+          rm -f full-upload/opl-release-attestation.json
+
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          const version = '${{ needs.prepare.outputs.version }}';
+          const dmgName = `One-Person-Lab-Full-${version}-mac-arm64.dmg`;
+          const manifest = {
+            schema: 'opl_public_release_manifest.v1',
+            package_kind: 'opl_full_first_install_macos_arm64',
+            owner_authority: 'one-person-lab-app',
+            version,
+            release_version: version,
+            primary_install_asset: dmgName,
+            assets: [{ name: dmgName, sha256: process.env.DMG_SHA, size_bytes: Number(process.env.DMG_SIZE) }],
+            carrier_context: {
+              standard_attestation: { name: 'opl-release-attestation.json', sha256: process.env.ATT_SHA },
+              app_sha: '${{ needs.prepare.outputs.app_ref }}',
+              shell_sha: '${{ needs.prepare.outputs.shell_ref }}',
+              framework_sha: '${{ needs.prepare.outputs.framework_ref }}',
+            },
+          };
+          fs.writeFileSync('full-upload/opl-release-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);
+          NODE
+          GH_TOKEN="$GH_TOKEN" DMG_SHA="$dmg_sha" DMG_SIZE="$dmg_size" ATT_SHA="$att_sha" \
+            gh release upload "$tag" "$dmg" full-upload/opl-release-manifest.json \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+  publish-homebrew:
+    name: Update Homebrew Stable & Full Casks
+    needs: [prepare, publish-standard, publish-full]
+    if: >-
+      ${{ !cancelled()
+        && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'full' || inputs.targets == 'homebrew')
+        && (needs['publish-standard'].result == 'success' || needs['publish-standard'].result == 'skipped')
+        && (needs['publish-full'].result == 'success' || needs['publish-full'].result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release-stable
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
+
+      - name: Setup Node.js and install App tooling
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install App tooling
+        run: npm ci --ignore-scripts
+
+      - name: Sync Homebrew Casks from published GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPL_HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.OPL_HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          tag='${{ needs.prepare.outputs.tag }}'
+          version='${{ needs.prepare.outputs.version }}'
+          updater_version='${{ needs.prepare.outputs.updater_version }}'
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets > release-assets.json
+
+          if [ '${{ inputs.targets }}' = 'all' ] || [ '${{ inputs.targets }}' = 'standard' ] || [ '${{ inputs.targets }}' = 'homebrew' ]; then
+            std_name="One-Person-Lab-${version}-mac-arm64.dmg"
+            std_sha="$(jq -er --arg n "$std_name" '.assets[] | select(.name == $n) | .digest' release-assets.json)"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern opl-app-component-manifest.json --clobber
+            node scripts/push-homebrew-cask.mjs \
+              --channel stable \
+              --package-kind app_standard \
+              --cask Casks/one-person-lab.rb \
+              --version "$version" \
+              --updater-version "$updater_version" \
+              --download-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${std_name}" \
+              --checksum-sha256 "${std_sha#sha256:}" \
+              --manifest-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/opl-app-component-manifest.json" \
+              --component-manifest opl-app-component-manifest.json
+          fi
+
+          full_name="One-Person-Lab-Full-${version}-mac-arm64.dmg"
+          full_sha="$(jq -r --arg n "$full_name" '.assets[] | select(.name == $n) | .digest // empty' release-assets.json)"
+          if [ -n "$full_sha" ] && ([ '${{ inputs.targets }}' = 'all' ] || [ '${{ inputs.targets }}' = 'full' ] || [ '${{ inputs.targets }}' = 'homebrew' ]); then
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern opl-app-component-manifest.json --clobber
+            node scripts/push-homebrew-cask.mjs \
+              --channel stable \
+              --package-kind app_full_first_install \
+              --cask Casks/one-person-lab-full.rb \
+              --version "$version" \
+              --updater-version "$updater_version" \
+              --download-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${full_name}" \
+              --checksum-sha256 "${full_sha#sha256:}" \
+              --manifest-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/opl-release-manifest.json" \
+              --component-manifest opl-app-component-manifest.json
+          fi
+
+  webui:
+    name: Build and publish multi-arch WebUI
+    needs: [prepare, publish-standard]
+    if: ${{ !cancelled() && (inputs.targets == 'all' || inputs.targets == 'webui') && (needs['publish-standard'].result == 'success' || needs['publish-standard'].result == 'skipped') }}
+    uses: ./.github/workflows/release-webui.yml
     with:
-      operation: append_full
-      source_run_id: ${{ needs.admission.outputs.source_run_id }}
-      source_artifact: ${{ needs.admission.outputs.source_artifact }}
-      full_content_app_ref: ${{ needs.admission.outputs.app_ref }}
-      full_content_shell_ref: ${{ needs.admission.outputs.shell_ref }}
-      full_content_framework_ref: ${{ needs.admission.outputs.framework_ref }}
-      framework_executor_ref: ${{ needs.admission.outputs.framework_executor_ref }}
-      prior_full_finalizer_run_id: ${{ needs.admission.outputs.prior_full_finalizer_run_id }}
-      prior_full_artifact_run_id: ${{ needs.admission.outputs.prior_full_artifact_run_id }}
-      smoke_harness_ref: ${{ needs.admission.outputs.smoke_harness_ref }}
-      verification_app_ref: ${{ needs.admission.outputs.verification_app_ref }}
-      operation_started_at: ${{ needs.admission.outputs.operation_started_at }}
-      operation_deadline_at: ${{ needs.admission.outputs.operation_deadline_at }}
+      version: ${{ needs.prepare.outputs.version }}
+      channel: stable
+      app_ref: ${{ needs.prepare.outputs.app_ref }}
+      shell_ref: ${{ needs.prepare.outputs.shell_ref }}
+      framework_ref: ${{ needs.prepare.outputs.framework_ref }}
     secrets: inherit
 
   emit-stable-receipt:
-    if: ${{ always() && !cancelled() && inputs.entry == 'framework_release' && (inputs.operation == 'standard' || inputs.operation == 'resume_standard') }}
-    needs: [admission, protected-operation-admission, stable-admission-manifest, standard, resume-standard, stable-followups]
+    if: ${{ always() && !cancelled() && (inputs.targets == 'all' || inputs.targets == 'standard') }}
+    needs: [prepare, publish-standard]
     permissions:
       contents: read
       actions: read
@@ -1175,20 +1411,20 @@ jobs:
     with:
       subject_id: opl-app
       lane: stable
-      stage: ${{ (needs.standard.result == 'success' || needs.resume-standard.result == 'success') && 'verified' || 'blocked' }}
-      version: ${{ (inputs.operation == 'standard' && needs.stable-admission-manifest.outputs.version || needs.resume-standard.outputs.version) || '' }}
-      tag: ${{ ((inputs.operation == 'standard' && needs.stable-admission-manifest.outputs.version || needs.resume-standard.outputs.version) != '' && format('v{0}', inputs.operation == 'standard' && needs.stable-admission-manifest.outputs.version || needs.resume-standard.outputs.version) || '') }}
-      commit: ${{ inputs.operation == 'standard' && needs.protected-operation-admission.outputs.app_ref || needs.admission.outputs.app_ref }}
-      published_version: ${{ (needs.standard.result == 'success' || needs.resume-standard.result == 'success') && (inputs.operation == 'standard' && needs.stable-admission-manifest.outputs.version || needs.resume-standard.outputs.version) || '' }}
-      published_tag: ${{ (needs.standard.result == 'success' || needs.resume-standard.result == 'success') && ((inputs.operation == 'standard' && needs.stable-admission-manifest.outputs.version || needs.resume-standard.outputs.version) != '' && format('v{0}', inputs.operation == 'standard' && needs.stable-admission-manifest.outputs.version || needs.resume-standard.outputs.version) || '') || '' }}
+      stage: ${{ needs['publish-standard'].result == 'success' && 'verified' || 'blocked' }}
+      version: ${{ needs.prepare.outputs.version }}
+      tag: ${{ needs.prepare.outputs.tag }}
+      commit: ${{ needs.prepare.outputs.app_ref }}
+      published_version: ${{ needs['publish-standard'].result == 'success' && needs.prepare.outputs.version || '' }}
+      published_tag: ${{ needs['publish-standard'].result == 'success' && needs.prepare.outputs.tag || '' }}
       qualification_required: true
-      qualification_status: ${{ (needs.standard.result == 'success' || needs.resume-standard.result == 'success') && 'passed' || 'failed' }}
-      blocker_code: ${{ !(needs.standard.result == 'success' || needs.resume-standard.result == 'success') && 'stable_release_failed' || '' }}
-      blocker_message: ${{ !(needs.standard.result == 'success' || needs.resume-standard.result == 'success') && 'OPL Stable release did not complete publication' || '' }}
+      qualification_status: ${{ needs['publish-standard'].result == 'success' && 'passed' || 'failed' }}
+      blocker_code: ${{ needs['publish-standard'].result != 'success' && 'stable_release_failed' || '' }}
+      blocker_message: ${{ needs['publish-standard'].result != 'success' && 'OPL Stable release did not complete publication' || '' }}
 
   emit-stable-full-receipt:
-    if: ${{ always() && !cancelled() && inputs.entry == 'framework_release' && inputs.operation == 'append_full' }}
-    needs: [admission, append-full]
+    if: ${{ always() && !cancelled() && (inputs.targets == 'all' || inputs.targets == 'full') }}
+    needs: [prepare, publish-full]
     permissions:
       contents: read
       actions: read
@@ -1196,13 +1432,13 @@ jobs:
     with:
       subject_id: opl-app
       lane: stable-full
-      stage: ${{ needs.append-full.result == 'success' && 'verified' || 'blocked' }}
-      version: ${{ needs.admission.outputs.version }}
-      tag: ${{ needs.admission.outputs.version != '' && format('v{0}', needs.admission.outputs.version) || '' }}
-      commit: ${{ needs.admission.outputs.app_ref || github.sha }}
-      published_version: ${{ needs.append-full.result == 'success' && needs.admission.outputs.version || '' }}
-      published_tag: ${{ needs.append-full.result == 'success' && (needs.admission.outputs.version != '' && format('v{0}', needs.admission.outputs.version) || '') || '' }}
+      stage: ${{ needs['publish-full'].result == 'success' && 'verified' || 'blocked' }}
+      version: ${{ needs.prepare.outputs.version }}
+      tag: ${{ needs.prepare.outputs.tag }}
+      commit: ${{ needs.prepare.outputs.app_ref }}
+      published_version: ${{ needs['publish-full'].result == 'success' && needs.prepare.outputs.version || '' }}
+      published_tag: ${{ needs['publish-full'].result == 'success' && needs.prepare.outputs.tag || '' }}
       qualification_required: true
-      qualification_status: ${{ needs.append-full.result == 'success' && 'passed' || 'failed' }}
-      blocker_code: ${{ needs.append-full.result != 'success' && 'stable_full_append_failed' || '' }}
-      blocker_message: ${{ needs.append-full.result != 'success' && 'OPL Stable Full append did not complete publication' || '' }}
+      qualification_status: ${{ needs['publish-full'].result == 'success' && 'passed' || 'failed' }}
+      blocker_code: ${{ needs['publish-full'].result != 'success' && 'stable_full_append_failed' || '' }}
+      blocker_message: ${{ needs['publish-full'].result != 'success' && 'OPL Stable Full append did not complete publication' || '' }}

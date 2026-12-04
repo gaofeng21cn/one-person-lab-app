@@ -20,7 +20,7 @@
       "lane": "stable",
       "workflow": "release-stable.yml",
       "primary": false,
-      "title_pattern": " (standard operation:|resume_standard source:|Studio release ref:)",
+      "title_pattern": "\\[targets:(all|standard|windows|linux|homebrew|webui)\\]",
       "channel": {
         "kind": "github_release"
       }
@@ -29,7 +29,7 @@
       "lane": "stable-full",
       "workflow": "release-stable.yml",
       "primary": false,
-      "title_pattern": " (append_full source:|Studio Full append ref:)",
+      "title_pattern": "\\[targets:(all|full)\\]",
       "channel": {
         "kind": "github_release",
         "asset_pattern": "One-Person-Lab-Full-.*-mac-arm64\\.dmg"

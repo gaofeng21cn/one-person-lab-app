@@ -21,22 +21,25 @@ test('recognizes updater metadata names without regex backtracking', () => {
 
 test('installs App release tooling before finalized metadata is updated', () => {
   const workflowText = fs.readFileSync(
-    path.join(process.cwd(), '.github', 'workflows', '_build-reusable.yml'),
+    path.join(process.cwd(), '.github', 'workflows', 'release-stable.yml'),
     'utf8',
   );
   const workflow = parseYaml(workflowText);
-  const installStep = workflow.jobs.build.steps.find(
-    (step: Record<string, unknown>) => step.name === 'Install App release tooling dependencies',
+  const steps = workflow.jobs['build-macos-standard'].steps as Array<Record<string, unknown>>;
+  const installStep = steps.find(
+    (step) => step.name === 'Install App tooling and resolve Standard dependencies',
   );
-  const installIndex = workflowText.indexOf('name: Install App release tooling dependencies');
-  const updateIndex = workflowText.indexOf('scripts/update-electron-updater-metadata.ts');
+  const buildStepIndex = steps.findIndex(
+    (step) => step.name === 'Build, notarize, staple, and verify macOS Standard bundle',
+  );
+  const installIndex = steps.findIndex(
+    (step) => step.name === 'Install App tooling and resolve Standard dependencies',
+  );
 
   assert.ok(installStep);
-  assert.equal(installStep['working-directory'], '${{ github.workspace }}');
-  assert.equal(installStep.run, 'npm ci --ignore-scripts --no-audit --no-fund');
-  assert.notEqual(installIndex, -1);
-  assert.match(workflowText.slice(installIndex, updateIndex), /npm ci --ignore-scripts --no-audit --no-fund/);
-  assert.ok(installIndex < updateIndex);
+  assert.match(String(installStep.run), /npm ci --ignore-scripts --no-audit --no-fund/);
+  assert.ok(installIndex >= 0 && buildStepIndex > installIndex);
+  assert.match(String(steps[buildStepIndex].run), /scripts\/update-electron-updater-metadata\.ts/);
 });
 
 test('rebinds only the finalized DMG entries in electron-updater metadata', () => {
