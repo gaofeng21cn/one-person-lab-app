@@ -13,7 +13,7 @@ import {
 } from '../../scripts/prepare-standard-release-payload.ts';
 
 const appRoot = process.cwd();
-const workflowPath = path.join(appRoot, '.github', 'workflows', '_build-reusable.yml');
+const workflowPath = path.join(appRoot, '.github', 'workflows', 'release-stable.yml');
 const appInstallerPath = path.join(appRoot, 'install.sh');
 const frameworkRef = 'c'.repeat(40);
 const installerUrl = `https://raw.githubusercontent.com/gaofeng21cn/one-person-lab/${frameworkRef}/install.sh`;
@@ -21,7 +21,7 @@ const archiveUrl = `https://github.com/gaofeng21cn/one-person-lab/archive/${fram
 
 function buildJob(): Record<string, any> {
   const workflow = parseYaml(fs.readFileSync(workflowPath, 'utf8')) as Record<string, any>;
-  return workflow.jobs.build;
+  return workflow.jobs['build-macos-standard'];
 }
 
 test('release-bound Standard payload requires one exact lowercase Framework SHA', () => {
@@ -112,24 +112,21 @@ test('Standard bootstrap materialization fails closed on identity drift or sourc
   );
 });
 
-test('reusable release build passes frozen framework_ref into Standard payload materialization', () => {
+test('release-stable workflow passes frozen framework_ref into Standard payload materialization', () => {
   const build = buildJob();
-  const validateIndex = build.steps.findIndex(
-    (step: Record<string, unknown>) => step.name === 'Validate immutable release-bound build refs',
-  );
   const prepareIndex = build.steps.findIndex(
-    (step: Record<string, unknown>) => step.name === 'Prepare standard App payload',
+    (step: Record<string, unknown>) => step.name === 'Install App tooling and resolve Standard dependencies',
   );
-  assert.ok(validateIndex >= 0 && prepareIndex > validateIndex);
+  const buildIndex = build.steps.findIndex(
+    (step: Record<string, unknown>) => step.name === 'Build, notarize, staple, and verify macOS Standard bundle',
+  );
+  assert.ok(prepareIndex >= 0 && buildIndex > prepareIndex);
   const prepare = build.steps[prepareIndex];
-  assert.equal(prepare.env.OPL_STANDARD_PAYLOAD_FRAMEWORK_REF, '${{ inputs.framework_ref }}');
-  assert.equal(
-    prepare.env.OPL_STANDARD_PAYLOAD_RELEASE_BOUND,
-    "${{ inputs.operation != '' && 'true' || 'false' }}",
-  );
-  assert.equal(
-    prepare.run,
-    'node --experimental-strip-types scripts/prepare-standard-release-payload.ts',
+  assert.equal(prepare.env.OPL_STANDARD_PAYLOAD_FRAMEWORK_REF, '${{ needs.prepare.outputs.framework_ref }}');
+  assert.equal(prepare.env.OPL_STANDARD_PAYLOAD_RELEASE_BOUND, 'true');
+  assert.match(
+    String(prepare.run),
+    /node --experimental-strip-types scripts\/prepare-standard-release-payload\.ts/,
   );
 });
 

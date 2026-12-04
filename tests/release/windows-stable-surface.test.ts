@@ -14,16 +14,17 @@ import { appRoot } from './app-release-boundary-cases/helpers.ts';
 
 const frameworkSha = 'e'.repeat(40);
 
-test('manual Windows builds are build-only while Windows x64 Stable uses the same-tag follower', () => {
-  const manualPath = path.join(appRoot, '.github/workflows/build-manual.yml');
-  const manualSource = fs.readFileSync(manualPath, 'utf8');
-  const manual = parseYaml(manualSource) as any;
+test('Windows x64 Stable workflow builds NSIS installer and validates updater metadata', () => {
+  const stablePath = path.join(appRoot, '.github/workflows/release-stable.yml');
+  const stable = parseYaml(fs.readFileSync(stablePath, 'utf8')) as any;
+  const winJob = stable.jobs['build-windows'];
 
-  assert.equal(manual.permissions.contents, 'read');
-  assert.equal(manual.on.workflow_dispatch.inputs.publication_mode, undefined);
-  assert.equal(manual.on.workflow_dispatch.inputs.immutable_release_capability_evidence, undefined);
-  assert.equal(manual.jobs['publish-selected-platforms'], undefined);
-  assert.doesNotMatch(manualSource, /windows_preview_rc|windows-rc-|release-preview|gh release upload/);
+  assert.ok(winJob);
+  const buildStep = winJob.steps.find((step: any) => step.name === 'Build Windows NSIS installer and updater metadata');
+  const validateStep = winJob.steps.find((step: any) => step.name === 'Validate Windows updater assets');
+  assert.ok(buildStep && validateStep);
+  assert.match(String(buildStep.run), /scripts\/desktop\/build-release\.mjs --platform win32 --arch x64/);
+  assert.match(String(validateStep.run), /scripts\/validate-windows-updater-assets\.ts/);
   assert.deepEqual(
     resolveReleasePlatformMatrix({ policy: 'manual_all', platform: 'windows-x64' }).include,
     [{

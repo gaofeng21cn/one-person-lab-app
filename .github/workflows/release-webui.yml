@@ -1,0 +1,315 @@
+name: OPL WebUI Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Display version tag (for example 26.12.4); defaults to YY.M.D-dev.<shortsha>
+        required: false
+        type: string
+      channel:
+        description: Image channel tag policy
+        required: true
+        default: stable
+        type: choice
+        options:
+          - stable
+          - development
+      app_ref:
+        description: App ref to build
+        required: false
+        default: main
+        type: string
+      shell_ref:
+        description: Studio ref to build
+        required: false
+        default: main
+        type: string
+      framework_ref:
+        description: Framework ref to pin into the image
+        required: false
+        default: main
+        type: string
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      channel:
+        required: false
+        default: stable
+        type: string
+      app_ref:
+        required: true
+        type: string
+      shell_ref:
+        required: true
+        type: string
+      framework_ref:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opl-webui-release-${{ inputs.channel || 'stable' }}
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  prepare:
+    name: Resolve WebUI build refs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.refs.outputs.version }}
+      channel: ${{ steps.refs.outputs.channel }}
+      app_ref: ${{ steps.refs.outputs.app_ref }}
+      shell_ref: ${{ steps.refs.outputs.shell_ref }}
+      framework_ref: ${{ steps.refs.outputs.framework_ref }}
+      shell_repository: ${{ steps.profile.outputs.shell_repository }}
+      shell_root: ${{ steps.profile.outputs.shell_root }}
+      image_repo: ${{ steps.refs.outputs.image_repo }}
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.app_ref || github.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Resolve active Shell build profile
+        id: profile
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+        run: node --experimental-strip-types scripts/active-shell-build-profile.ts --github-output "$GITHUB_OUTPUT"
+
+      - name: Resolve exact SHAs and version
+        id: refs
+        env:
+          OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          SHELL_REPOSITORY: ${{ steps.profile.outputs.shell_repository }}
+        run: |
+          set -euo pipefail
+          resolve_sha() {
+            local repo="$1" ref="${2:-main}"
+            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then echo "$ref"; return; fi
+            git ls-remote "https://github.com/${repo}.git" "refs/heads/${ref}" "refs/tags/${ref}" \
+              | awk 'NR==1 { print $1 }'
+          }
+          app_ref="$(resolve_sha "$GITHUB_REPOSITORY" '${{ inputs.app_ref || github.sha }}')"
+          shell_ref="$(resolve_sha "$SHELL_REPOSITORY" '${{ inputs.shell_ref || 'main' }}')"
+          framework_ref="$(resolve_sha "${OWNER}/one-person-lab" '${{ inputs.framework_ref || 'main' }}')"
+          for sha in "$app_ref" "$shell_ref" "$framework_ref"; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid SHA: $sha"; exit 1; }
+          done
+          channel='${{ inputs.channel || 'stable' }}'
+          version='${{ inputs.version }}'
+          if [ -z "$version" ]; then
+            version="$(TZ=Asia/Shanghai date '+%y.%-m.%-d')-dev.${app_ref:0:7}"
+          fi
+          owner_lc="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          {
+            echo "version=$version"
+            echo "channel=$channel"
+            echo "app_ref=$app_ref"
+            echo "shell_ref=$shell_ref"
+            echo "framework_ref=$framework_ref"
+            echo "image_repo=ghcr.io/${owner_lc}/one-person-lab-webui"
+          } >> "$GITHUB_OUTPUT"
+
+  build-and-smoke:
+    name: Build and smoke WebUI (${{ matrix.architecture }})
+    needs: [prepare]
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - architecture: amd64
+            runner_labels: '["ubuntu-latest"]'
+          - architecture: arm64
+            runner_labels: '["ubuntu-24.04-arm"]'
+    runs-on: >-
+      ${{ fromJSON(github.ref == 'refs/heads/main'
+        && (matrix.architecture == 'amd64' && vars.OPL_RELEASE_LINUX_X64_RUNNER_LABELS
+          || matrix.architecture == 'arm64' && vars.OPL_RELEASE_LINUX_ARM64_RUNNER_LABELS)
+        || matrix.runner_labels) }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
+
+      - name: Checkout active Shell repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.prepare.outputs.shell_repository }}
+          ref: ${{ needs.prepare.outputs.shell_ref }}
+          path: ${{ needs.prepare.outputs.shell_root }}
+
+      - name: Setup Node.js and install App dependencies
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install App dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Sync App product profile to Shell
+        run: node --experimental-strip-types scripts/app-product-profile.ts
+
+      - name: Build WebUI container image
+        env:
+          IMAGE_REPO: ${{ needs.prepare.outputs.image_repo }}
+        run: |
+          set -euo pipefail
+          shell_root='${{ needs.prepare.outputs.shell_root }}'
+          local_image="opl-webui-build:${GITHUB_RUN_ID}-${{ matrix.architecture }}"
+          docker build \
+            --platform "linux/${{ matrix.architecture }}" \
+            --build-arg "OPL_FRAMEWORK_REF=${{ needs.prepare.outputs.framework_ref }}" \
+            --build-arg "OPL_APP_REF=${{ needs.prepare.outputs.app_ref }}" \
+            --build-arg "OPL_SOURCE_REVISION=${{ needs.prepare.outputs.shell_ref }}" \
+            --build-arg OPL_WEBUI_IMAGE_PROFILE=webui-full \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=${{ needs.prepare.outputs.app_ref }}" \
+            --label "org.opencontainers.image.version=${{ needs.prepare.outputs.version }}" \
+            --tag "$local_image" \
+            "$shell_root"
+          mkdir -p webui-out
+          printf '%s\n' "$local_image" > webui-out/local-image-ref.txt
+          docker image inspect "$local_image" > webui-out/image-inspect.json
+
+      - name: Smoke test WebUI container and HTTP readiness
+        run: |
+          set -euo pipefail
+          shell_root='${{ needs.prepare.outputs.shell_root }}'
+          local_image="$(cat webui-out/local-image-ref.txt)"
+          if [ -f "$shell_root/tests/headless/docker-cloud-smoke.mjs" ]; then
+            OPL_CLOUD_SMOKE_LEGACY=1 OPL_CLOUD_SMOKE_IMAGE="$local_image" \
+              node "$shell_root/tests/headless/docker-cloud-smoke.mjs" > webui-out/cloud-runtime.json
+          fi
+          docker run --rm --entrypoint cat "$local_image" /opt/opl/image-manifest.json > webui-out/image-manifest.json
+          docker run --rm --entrypoint cat "$local_image" /opt/opl/seed/metadata.json > webui-out/seed-metadata.json
+          docker run --rm --entrypoint sh "$local_image" -c 'command -v opl >/dev/null && command -v codex >/dev/null'
+          node --experimental-strip-types scripts/validate-webui-runtime-image.ts \
+            --image-inspect webui-out/image-inspect.json \
+            --image-manifest webui-out/image-manifest.json \
+            --seed-metadata webui-out/seed-metadata.json \
+            --expected-profile webui-full \
+            --summary-path webui-out/runtime-summary.json
+          data_dir="$RUNNER_TEMP/webui-data-${{ matrix.architecture }}"
+          projects_dir="$RUNNER_TEMP/webui-projects-${{ matrix.architecture }}"
+          mkdir -p "$data_dir" "$projects_dir"
+          sudo chown -R 0:0 "$data_dir" "$projects_dir"
+          docker run --rm --user 0:0 -v "$data_dir:/data" -v "$projects_dir:/projects" "$local_image" true
+          cname="opl-webui-smoke-${GITHUB_RUN_ID}-${{ matrix.architecture }}"
+          docker run -d --name "$cname" -p 127.0.0.1::3000 \
+            -v "$data_dir:/data" -v "$projects_dir:/projects" "$local_image" >/dev/null
+          trap 'docker rm -f "$cname" >/dev/null 2>&1 || true' EXIT
+          port="$(docker port "$cname" 3000/tcp | sed -n 's/.*://p' | tail -1)"
+          for _ in $(seq 1 90); do
+            if curl -fsS "http://127.0.0.1:${port}/" >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs "$cname" || true
+          exit 1
+
+      - name: Login to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push ${{ matrix.architecture }} image to GHCR
+        id: push_arch
+        env:
+          IMAGE_REPO: ${{ needs.prepare.outputs.image_repo }}
+          CANDIDATE_TAG: ${{ needs.prepare.outputs.image_repo }}:candidate-${{ needs.prepare.outputs.version }}-${{ github.run_id }}-${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          local_image="$(cat webui-out/local-image-ref.txt)"
+          docker tag "$local_image" "$CANDIDATE_TAG"
+          docker push "$CANDIDATE_TAG"
+          digest="$(docker buildx imagetools inspect "$CANDIDATE_TAG" | awk '$1 == "Digest:" { print $2; exit }')"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          mkdir -p arch-digest
+          printf '%s\n' "${IMAGE_REPO}@${digest}" > "arch-digest/${{ matrix.architecture }}.ref"
+
+      - name: Upload architecture ref artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: webui-ref-${{ matrix.architecture }}-${{ github.run_id }}
+          path: arch-digest/${{ matrix.architecture }}.ref
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-index:
+    name: Publish multi-arch WebUI tags and provenance
+    needs: [prepare, build-and-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      image_digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - name: Download architecture refs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: webui-ref-*-${{ github.run_id }}
+          path: arch-refs
+          merge-multiple: true
+
+      - name: Login to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish multi-arch manifest index
+        id: publish
+        env:
+          IMAGE_REPO: ${{ needs.prepare.outputs.image_repo }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+        run: |
+          set -euo pipefail
+          amd64_ref="$(cat arch-refs/amd64.ref)"
+          arm64_ref="$(cat arch-refs/arm64.ref)"
+          tags=("${IMAGE_REPO}:${VERSION}")
+          if [ "$CHANNEL" = "stable" ]; then
+            tags+=("${IMAGE_REPO}:stable" "${IMAGE_REPO}:latest")
+          else
+            tags+=("${IMAGE_REPO}:dev")
+          fi
+          tag_flags=()
+          for t in "${tags[@]}"; do tag_flags+=(--tag "$t"); done
+          docker buildx imagetools create "${tag_flags[@]}" "$amd64_ref" "$arm64_ref"
+          digest="$(docker buildx imagetools inspect "${IMAGE_REPO}:${VERSION}" | awk '$1 == "Digest:" { print $2; exit }')"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Published ${IMAGE_REPO}:${VERSION} (${digest}) with tags: ${tags[*]}"
+
+      - name: Attest WebUI build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-name: ${{ needs.prepare.outputs.image_repo }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true

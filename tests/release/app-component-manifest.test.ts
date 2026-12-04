@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { parse as parseYaml } from 'yaml';
 
 const appRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -223,51 +224,20 @@ test('App owner manifest fails closed when a standard asset is missing', () => {
   ], { cwd: appRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
 });
 
-test('Bundle topology binds the component manifest before remote digest verification and Latest activation', () => {
-  const bundleWorkflow = fs.readFileSync(
-    path.join(appRoot, '.github/workflows/_release-bundle.yml'),
+test('Stable publish generates frozen installer, component manifest, and release attestation', () => {
+  const workflowText = fs.readFileSync(
+    path.join(appRoot, '.github/workflows/release-stable.yml'),
     'utf8',
   );
-  const publishWorkflow = fs.readFileSync(
-    path.join(appRoot, '.github/workflows/_release-standard-publish.yml'),
-    'utf8',
-  );
-  const bindScript = fs.readFileSync(
-    path.join(appRoot, 'scripts/bind-standard-release-track.ts'),
-    'utf8',
-  );
-  const sealIdentity = bundleWorkflow.indexOf('  seal-standard-identity:');
-  const checkpoint = bundleWorkflow.indexOf('  checkpoint-standard:');
-  const publishReusable = bundleWorkflow.indexOf('  publish-standard:');
-  const prePublication = publishWorkflow.indexOf('  pre-publication-admission:');
-  const publish = publishWorkflow.indexOf('  publish-standard-nonlatest:');
-  const remoteVerify = publishWorkflow.indexOf('  remote-digest-verify:');
-  const latest = publishWorkflow.indexOf('  activate-latest:');
+  const workflow = parseYaml(workflowText) as any;
+  const steps = workflow.jobs['publish-standard'].steps as Array<Record<string, any>>;
+  const prepIdx = steps.findIndex((step) => step.name === 'Prepare normalized release assets, installer, and notes');
+  const pubIdx = steps.findIndex((step) => step.name === 'Create or update GitHub Release and upload Standard manifests');
 
-  assert.ok(sealIdentity >= 0 && sealIdentity < checkpoint && checkpoint < publishReusable);
-  assert.ok(prePublication >= 0 && publish >= 0 && prePublication < publish && publish < remoteVerify && remoteVerify < latest);
-  const restore = publishWorkflow.indexOf('  restore:');
-  assert.ok(restore >= 0 && restore < prePublication);
-  assert.match(publishWorkflow.slice(restore, prePublication), /validate-standard-publication-input\.ts/);
-  const admission = publishWorkflow.slice(prePublication, publish);
-  assert.match(admission, /opl-release-standard-pre-publication-admission-/);
-  assert.doesNotMatch(admission, /restore-release-checkpoint/);
-  assert.doesNotMatch(admission, /gh release (?:create|upload|edit)|(?:opl release|release-bundle-cli\.ts) publish/);
-  assert.match(publishWorkflow.slice(publish, remoteVerify), /needs: \[restore, pre-publication-admission\]/);
-  assert.match(bundleWorkflow.slice(sealIdentity, checkpoint), /write-opl-app-component-manifest\.ts/);
-  assert.match(bundleWorkflow.slice(sealIdentity, checkpoint), /--updater-version '\$\{\{ needs\.freeze\.outputs\.updater_version \}\}'/);
-  assert.match(bundleWorkflow.slice(sealIdentity, checkpoint), /app-source\/install\.sh/);
-  assert.match(bundleWorkflow.slice(sealIdentity, checkpoint), /generate-frozen-universal-installer\.ts/);
-  assert.match(bundleWorkflow.slice(sealIdentity, checkpoint), /standard-assets\/opl-install\.sh/);
-  assert.doesNotMatch(bundleWorkflow.slice(sealIdentity, checkpoint), /opl-app-installer\.sh/);
-  assert.match(bundleWorkflow.slice(sealIdentity, checkpoint), /standard-gatekeeper-launch-policy\.json/);
-  assert.match(bundleWorkflow.slice(sealIdentity, checkpoint), /standard-apple-notarization-receipt\.json/);
-  assert.match(bundleWorkflow.slice(publishReusable), /uses: \.\/\.github\/workflows\/_release-standard-publish\.yml/);
-  assert.match(bindScript, /opl_standard_release_identity_receipt\.v2/);
-  assert.doesNotMatch(publishWorkflow.slice(remoteVerify, latest), /release_bundle_status\.latest_eligible/);
-  assert.match(
-    publishWorkflow.slice(remoteVerify, latest),
-    /release_bundle_status\.tracks\.standard\.reconcile_required == false/,
-  );
-  assert.doesNotMatch(`${bundleWorkflow}\n${publishWorkflow}`, /desktop-release-promote\.yml/);
+  assert.ok(prepIdx >= 0 && pubIdx > prepIdx);
+  assert.match(String(steps[prepIdx].run), /scripts\/generate-frozen-universal-installer\.ts/);
+  assert.match(String(steps[prepIdx].run), /release-upload\/opl-install\.sh/);
+  assert.match(String(steps[pubIdx].run), /scripts\/write-opl-app-component-manifest\.ts/);
+  assert.match(String(steps[pubIdx].run), /opl-release-attestation\.json/);
+  assert.match(String(steps[pubIdx].run), /gh release upload/);
 });

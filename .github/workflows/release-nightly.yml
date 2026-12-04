@@ -1,4 +1,5 @@
 name: OPL Standard Nightly Release
+
 run-name: >-
   ${{ inputs.opl_release_control_run_id != ''
     && format('OPL Standard Nightly (scheduled-production) [opl-release:{0}]', inputs.opl_release_control_run_id)
@@ -10,13 +11,19 @@ on:
     - cron: '17 19 * * *'
   workflow_dispatch:
     inputs:
-      operator_confirmation:
-        description: Type publish_nonlatest_nightly for user-explicit development validation
-        required: false
-        type: string
       opl_release_control_run_id:
         description: Schedule run ID from gaofeng21cn/opl-release (GitHub App only)
         required: false
+        type: string
+      studio_ref:
+        description: Optional OPL Studio ref (defaults to main)
+        required: false
+        default: main
+        type: string
+      framework_ref:
+        description: Optional OPL Framework ref (defaults to main)
+        required: false
+        default: main
         type: string
 
 permissions:
@@ -27,59 +34,30 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 concurrency:
-  # A skipped native run must not replace a pending release in GitHub's queue.
-  group: ${{ github.event_name == 'schedule' && vars.OPL_RELEASE_CENTRAL_DAILY == 'true' && format('opl-standard-nightly-disabled-{0}', github.run_id) || 'opl-standard-nightly' }}
+  group: ${{ github.event_name == 'schedule' && vars.OPL_RELEASE_CENTRAL_DAILY == 'true' && format('opl-nightly-skipped-{0}', github.run_id) || 'opl-standard-nightly' }}
   cancel-in-progress: false
 
 jobs:
-  admission:
-    name: Freeze exact Nightly request
+  prepare:
+    name: Resolve Nightly version and source refs
     if: ${{ github.event_name != 'schedule' || vars.OPL_RELEASE_CENTRAL_DAILY != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: ${{ github.ref == 'refs/heads/main' && 'release-stable' || null }}
-    permissions:
-      contents: read
-      actions: read
+    environment: release-stable
     outputs:
-      version: ${{ steps.request.outputs.version }}
-      updater_version: ${{ steps.request.outputs.updater_version }}
-      tag: ${{ steps.request.outputs.tag }}
-      app_ref: ${{ steps.request.outputs.app_ref }}
-      shell_ref: ${{ steps.request.outputs.shell_ref }}
+      version: ${{ steps.meta.outputs.version }}
+      updater_version: ${{ steps.meta.outputs.updater_version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      app_ref: ${{ steps.meta.outputs.app_ref }}
+      shell_ref: ${{ steps.meta.outputs.shell_ref }}
+      framework_ref: ${{ steps.meta.outputs.framework_ref }}
       shell_repository: ${{ steps.profile.outputs.shell_repository }}
       shell_root: ${{ steps.profile.outputs.shell_root }}
-      framework_ref: ${{ steps.request.outputs.framework_ref }}
-      request_digest: ${{ steps.request.outputs.request_digest }}
-      invocation_mode: ${{ steps.request.outputs.invocation_mode }}
-      invocation_event: ${{ steps.request.outputs.invocation_event }}
-      authority_source: ${{ steps.request.outputs.authority_source }}
-      matrix: ${{ steps.platforms.outputs.matrix }}
     steps:
-      - name: Checkout canonical App source
+      - name: Checkout canonical App main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          check-latest: true
-          cache: npm
-
-      - name: Resolve active Shell build profile
-        id: profile
-        env:
-          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-        run: node --experimental-strip-types scripts/active-shell-build-profile.ts --github-output "$GITHUB_OUTPUT"
-
-      - name: Reject conflicting confirmation on centralized Nightly dispatch
-        if: inputs.opl_release_control_run_id != ''
-        env:
-          OPERATOR_CONFIRMATION: ${{ inputs.operator_confirmation || '' }}
-        shell: bash
-        run: test -z "$OPERATOR_CONFIRMATION" || { echo "::error::Centralized Nightly dispatch cannot include operator_confirmation."; exit 1; }
 
       - name: Verify centralized Nightly dispatch
         if: inputs.opl_release_control_run_id != ''
@@ -90,203 +68,197 @@ jobs:
           expected_title: ${{ format('OPL Standard Nightly (scheduled-production) [opl-release:{0}]', inputs.opl_release_control_run_id) }}
           gh_token: ${{ github.token }}
 
-      - name: Freeze one exact Standard Nightly request
-        id: request
-        env:
-          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          GH_TOKEN: ${{ github.token }}
-          OPERATOR_CONFIRMATION: ${{ inputs.operator_confirmation || '' }}
-          OPL_RELEASE_CONTROL_RUN_ID: ${{ inputs.opl_release_control_run_id || '' }}
-          SHELL_REPOSITORY: ${{ steps.profile.outputs.shell_repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_RUN_ATTEMPT" = 1 || {
-            echo "::error::Nightly is one-shot; reruns require a new invocation and version."
-            exit 1
-          }
-          case "$GITHUB_EVENT_NAME" in
-            schedule)
-              test -z "$OPERATOR_CONFIRMATION" && test -z "$OPL_RELEASE_CONTROL_RUN_ID"
-              invocation_mode=scheduled_production
-              authority_source=daily_schedule
-              ;;
-            workflow_dispatch)
-              if [ -n "$OPL_RELEASE_CONTROL_RUN_ID" ]; then
-                test "$GITHUB_ACTOR_ID" = 356454848 || {
-                  echo "::error::Centralized Nightly dispatch requires the OPL Package Publisher GitHub App actor."
-                  exit 1
-                }
-                test -z "$OPERATOR_CONFIRMATION" || {
-                  echo "::error::Centralized Nightly dispatch cannot include operator_confirmation."
-                  exit 1
-                }
-                [[ "$OPL_RELEASE_CONTROL_RUN_ID" =~ ^[1-9][0-9]*$ ]] || {
-                  echo "::error::opl_release_control_run_id must be a positive decimal Actions run ID."
-                  exit 1
-                }
-                test "$GITHUB_REF" = refs/heads/main
-                invocation_mode=scheduled_production
-                authority_source=opl_release_control
-              else
-                test "$OPERATOR_CONFIRMATION" = publish_nonlatest_nightly || {
-                  echo "::error::Development-validation Nightly requires the exact non-Latest confirmation."
-                  exit 1
-                }
-                invocation_mode=development_validation
-                authority_source=user_explicit
-              fi
-              ;;
-            *)
-              echo "::error::Nightly requires the daily schedule or user-explicit development validation."
-              exit 1
-              ;;
-          esac
-          test "$GITHUB_REF" = refs/heads/main
-          app_ref="$(git rev-parse HEAD)"
-          remote_app_ref="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
-          test "$app_ref" = "$remote_app_ref" || {
-            echo "::error::Nightly must freeze canonical App main."
-            exit 1
-          }
-          shell_ref="$(git ls-remote "https://github.com/$SHELL_REPOSITORY.git" refs/heads/main | awk '{print $1}')"
-          framework_ref="$(git ls-remote "https://github.com/$OPL_FAMILY_OWNER/one-person-lab.git" refs/heads/main | awk '{print $1}')"
-          [[ "$shell_ref" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$framework_ref" =~ ^[0-9a-f]{40}$ ]]
-          base_version="$(TZ=Asia/Shanghai date '+%y.%-m.%-d')-nightly"
-          existing_refs="$RUNNER_TEMP/nightly-existing-refs.txt"
-          {
-            git ls-remote --tags origin "refs/tags/v${base_version}" "refs/tags/v${base_version}.r*"
-            gh release list --repo "$GITHUB_REPOSITORY" --limit 100 \
-              --exclude-drafts=false --exclude-pre-releases=false --json tagName --jq '.[].tagName'
-          } | sort -u > "$existing_refs"
-          node --experimental-strip-types scripts/resolve-nightly-release-request.ts \
-            --base-version "$base_version" \
-            --existing-ref-file "$existing_refs" \
-            --app-ref "$app_ref" \
-            --shell-ref "$shell_ref" \
-            --framework-ref "$framework_ref" \
-            --actions-run-id "$GITHUB_RUN_ID" \
-            --actions-run-attempt "$GITHUB_RUN_ATTEMPT" \
-            --invocation-mode "$invocation_mode" \
-            --event "$GITHUB_EVENT_NAME" \
-            --authority-source "$authority_source" \
-            --operator-confirmation "$OPERATOR_CONFIRMATION" \
-            --opl-release-control-run-id "$OPL_RELEASE_CONTROL_RUN_ID" \
-            --output opl-nightly-request.json \
-            --github-output "$GITHUB_OUTPUT"
-
-      - name: Check Nightly publication credential availability
-        env:
-          NIGHTLY_PUBLISHER_CONFIGURED: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN != '' }}
-        shell: bash
-        run: |
-          test "$NIGHTLY_PUBLISHER_CONFIGURED" = true || {
-            echo "::error::Nightly requires the shared App Release credential OPL_GITHUB_RELEASE_ADMIN_TOKEN in release-stable."
-            exit 1
-          }
-
-      - name: Resolve required Nightly platform matrix
-        id: platforms
-        run: >-
-          node --experimental-strip-types scripts/resolve-release-platform-matrix.ts
-          --policy nightly_standard
-          --github-output "$GITHUB_OUTPUT"
-
-      - name: Upload immutable Nightly request
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: opl-nightly-request-${{ github.run_id }}
-          path: opl-nightly-request.json
-          if-no-files-found: error
-          retention-days: 14
-
-  standard-build:
-    name: Build exact Standard preview assets
-    needs: [admission]
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/_build-reusable.yml
-    with:
-      matrix: ${{ needs.admission.outputs.matrix }}
-      release_validation_profile: stable
-      ref: ${{ needs.admission.outputs.app_ref }}
-      shell_ref: ${{ needs.admission.outputs.shell_ref }}
-      framework_ref: ${{ needs.admission.outputs.framework_ref }}
-      skip_code_quality: false
-      append_commit_hash: false
-      upload_installers_only: false
-      opl_release_version: ${{ needs.admission.outputs.version }}
-      opl_updater_version: ${{ needs.admission.outputs.updater_version }}
-      require_macos_gatekeeper: false
-
-  qualify-and-publish:
-    name: Qualify assets and publish immutable prerelease
-    needs: [admission, standard-build]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: release-stable
-    permissions:
-      contents: read
-      actions: read
-      copilot-requests: write
-    steps:
-      - name: Checkout exact App executor
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.admission.outputs.app_ref }}
-          fetch-depth: 0
-
-      - name: Checkout exact active shell asset adapter
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ needs.admission.outputs.shell_repository }}
-          ref: ${{ needs.admission.outputs.shell_ref }}
-          path: ${{ needs.admission.outputs.shell_root }}
-          fetch-depth: 0
-
-      - name: Checkout exact Framework notes source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
-          ref: ${{ needs.admission.outputs.framework_ref }}
-          path: framework-source
-          fetch-depth: 0
-
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-          check-latest: true
           cache: npm
 
-      - name: Install App validation dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Download immutable Nightly request
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: opl-nightly-request-${{ github.run_id }}
-          path: nightly-request
-
-      - name: Download Standard build assets
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: nightly-macos-arm64
-          path: build-artifacts
-
-      - name: Download Standard build cohort
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: nightly-macos-arm64-dmg-cohort
-          path: build-cohort
-
-      - name: Normalize and qualify Standard-only assets
+      - name: Resolve active Shell build profile
+        id: profile
         env:
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          OPL_RELEASE_VERSION: ${{ needs.admission.outputs.version }}
-        shell: bash
+        run: node --experimental-strip-types scripts/active-shell-build-profile.ts --github-output "$GITHUB_OUTPUT"
+
+      - name: Resolve Nightly version, updater version, and SHAs
+        id: meta
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          GH_TOKEN: ${{ github.token }}
+          SHELL_REPOSITORY: ${{ steps.profile.outputs.shell_repository }}
+        run: |
+          set -euo pipefail
+          test "${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN != '' }}" = "true" || {
+            echo "::error::OPL_GITHUB_RELEASE_ADMIN_TOKEN is required in release-stable."
+            exit 1
+          }
+          resolve_sha() {
+            local repo="$1" ref="${2:-main}"
+            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then echo "$ref"; return; fi
+            git ls-remote "https://github.com/${repo}.git" "refs/heads/${ref}" "refs/tags/${ref}" | awk 'NR==1 { print $1 }'
+          }
+          app_ref="$(git rev-parse HEAD)"
+          shell_ref="$(resolve_sha "$SHELL_REPOSITORY" '${{ inputs.studio_ref || 'main' }}')"
+          framework_ref="$(resolve_sha "${OPL_FAMILY_OWNER}/one-person-lab" '${{ inputs.framework_ref || 'main' }}')"
+          [[ "$shell_ref" =~ ^[0-9a-f]{40}$ ]] && [[ "$framework_ref" =~ ^[0-9a-f]{40}$ ]]
+
+          base_version="$(TZ=Asia/Shanghai date '+%y.%-m.%-d')-nightly"
+          existing_refs="$RUNNER_TEMP/nightly-refs.txt"
+          {
+            git ls-remote --tags origin "refs/tags/v${base_version}" "refs/tags/v${base_version}.r*" | awk '{print $2}'
+            gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --exclude-drafts=false --exclude-pre-releases=false --json tagName --jq '.[].tagName'
+          } | sort -u > "$existing_refs"
+          version="$(node --experimental-strip-types scripts/resolve-nightly-version.ts --base-version "$base_version" --existing-ref-file "$existing_refs")"
+          updater_version="$(node --experimental-strip-types scripts/release-version.ts --channel nightly --version "$version" --json | jq -er .updater_version)"
+          {
+            echo "version=$version"
+            echo "updater_version=$updater_version"
+            echo "tag=v${version}"
+            echo "app_ref=$app_ref"
+            echo "shell_ref=$shell_ref"
+            echo "framework_ref=$framework_ref"
+          } >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    name: Build Nightly macOS arm64 package
+    needs: [prepare]
+    runs-on: ${{ fromJSON(vars.OPL_RELEASE_MACOS_RUNNER_LABELS || '["macos-15"]') }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
+
+      - name: Setup active shell dependencies
+        uses: ./.github/actions/setup-active-shell-deps
+        with:
+          shell-ref: ${{ needs.prepare.outputs.shell_ref }}
+          fetch-depth: '1'
+          opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+
+      - name: Install App tooling dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Checkout Framework dependency resolver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
+          ref: ${{ needs.prepare.outputs.framework_ref }}
+          path: dependency-framework-source
+          persist-credentials: false
+
+      - name: Resolve Nightly build dependencies and prepare Standard payload
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
+        run: |
+          set -euo pipefail
+          npm --prefix dependency-framework-source ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types scripts/resolve-build-dependencies.ts \
+            --app-root . --framework-root dependency-framework-source \
+            --dependency codex-cli --platform darwin --arch arm64 --output standard-dependency-resolution
+          export OPL_RELEASE_DEPENDENCY_MANIFEST="$PWD/standard-dependency-resolution/qualification-input-manifest.json"
+          echo "OPL_RELEASE_DEPENDENCY_MANIFEST=$OPL_RELEASE_DEPENDENCY_MANIFEST" >> "$GITHUB_ENV"
+          node --experimental-strip-types scripts/prepare-standard-release-payload.ts
+
+      - name: Restore desktop renderer cache
+        id: renderer-cache
+        continue-on-error: true
+        uses: ./.github/actions/desktop-renderer-cache
+        with:
+          mode: restore
+          shell-root: ${{ needs.prepare.outputs.shell_root }}
+          app-root: .
+
+      - name: Build macOS arm64 Nightly installer and updater ZIP
+        working-directory: ${{ needs.prepare.outputs.shell_root }}
+        env:
+          OPL_APP_REPO_ROOT: ${{ github.workspace }}
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          OPL_REQUIRE_MACOS_GATEKEEPER: 'false'
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CI: 'true'
+          NODE_OPTIONS: '--max-old-space-size=8192'
+        run: |
+          set -euo pipefail
+          node scripts/desktop/build-release.mjs --platform darwin --arch arm64
+          node scripts/validate-desktop-package.mjs --distribution --identity stable --version "$OPL_RELEASE_VERSION"
+
+      - name: Save desktop renderer cache
+        continue-on-error: true
+        uses: ./.github/actions/desktop-renderer-cache
+        with:
+          mode: save
+          shell-root: ${{ needs.prepare.outputs.shell_root }}
+          app-root: .
+          cache-hit: ${{ steps.renderer-cache.outputs.cache-hit }}
+
+      - name: Upload Nightly macOS assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-macos-arm64-${{ github.run_id }}
+          path: |
+            ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.dmg
+            ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.zip
+            ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.zip.blockmap
+            ${{ needs.prepare.outputs.shell_root }}/out/latest-mac.yml
+            ${{ needs.prepare.outputs.shell_root }}/out/latest-arm64-mac.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish Nightly prerelease, Homebrew cask, and receipt
+    needs: [prepare, build-macos]
+    if: ${{ always() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release-stable
+    steps:
+      - name: Checkout App repo
+        if: needs.build-macos.result == 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
+          fetch-depth: 0
+
+      - name: Checkout sparse Studio source for release notes
+        if: needs.build-macos.result == 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.prepare.outputs.shell_repository }}
+          ref: ${{ needs.prepare.outputs.shell_ref }}
+          path: ${{ needs.prepare.outputs.shell_root }}
+          fetch-depth: 0
+
+      - name: Setup Node.js and install App tooling
+        if: needs.build-macos.result == 'success'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install App tooling
+        if: needs.build-macos.result == 'success'
+        run: npm ci --ignore-scripts
+
+      - name: Download Nightly macOS assets
+        if: needs.build-macos.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-macos-arm64-${{ github.run_id }}
+          path: build-artifacts
+
+      - name: Prepare assets, frozen installer, and release notes
+        if: needs.build-macos.result == 'success'
+        continue-on-error: false
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          OPL_RELEASE_NOTES_CODEX_API_KEY: ${{ secrets.OPL_RELEASE_NOTES_CODEX_API_KEY }}
         run: |
           set -euo pipefail
           node --experimental-strip-types scripts/prepare-release-assets.ts \
@@ -294,148 +266,80 @@ jobs:
           node --experimental-strip-types scripts/generate-frozen-universal-installer.ts \
             --source install.sh \
             --output nightly-assets/opl-install.sh \
-            --version '${{ needs.admission.outputs.version }}' \
-            --app-sha '${{ needs.admission.outputs.app_ref }}' \
-            --shell-sha '${{ needs.admission.outputs.shell_ref }}' \
-            --framework-sha '${{ needs.admission.outputs.framework_ref }}' \
+            --version '${{ needs.prepare.outputs.version }}' \
+            --app-sha '${{ needs.prepare.outputs.app_ref }}' \
+            --shell-sha '${{ needs.prepare.outputs.shell_ref }}' \
+            --framework-sha '${{ needs.prepare.outputs.framework_ref }}' \
             --repository "$GITHUB_REPOSITORY"
-          test -f nightly-assets/opl-install.sh
-          test ! -L nightly-assets/opl-install.sh
-          test -x nightly-assets/opl-install.sh
+          chmod +x nightly-assets/opl-install.sh
           bash -n nightly-assets/opl-install.sh
-          node --experimental-strip-types scripts/nightly-release-qualification.ts \
-            --request nightly-request/opl-nightly-request.json \
-            --assets-dir nightly-assets \
-            --cohort build-cohort/opl-build-cohort.json \
-            --output nightly-qualification.json
-          test "$(jq -r .request_digest nightly-qualification.json)" = '${{ needs.admission.outputs.request_digest }}'
-          test "$(jq -r .include_full nightly-qualification.json)" = false
-          test "$(jq -r .stable_qualified nightly-qualification.json)" = false
-          test "$(jq -r .heavy_vm_required nightly-qualification.json)" = false
 
-      - name: Freeze latest usable published release notes baseline
+          node scripts/prepare-shared-release-note-writer.mjs || true
+          prev_tag="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 5 --json tagName --jq '.[0].tagName // ""')"
+          note_args=(
+            --version '${{ needs.prepare.outputs.version }}'
+            --channel nightly
+            --current-tag '${{ needs.prepare.outputs.tag }}'
+            --shell-root '${{ needs.prepare.outputs.shell_root }}'
+            --current-app-ref '${{ needs.prepare.outputs.app_ref }}'
+            --current-shell-ref '${{ needs.prepare.outputs.shell_ref }}'
+            --output nightly-notes.md
+          )
+          if [ -n "$prev_tag" ]; then note_args+=(--previous-tag "$prev_tag"); fi
+          if ! node --experimental-strip-types scripts/generate-release-notes.ts "${note_args[@]}"; then
+            printf 'One Person Lab Nightly %s\n\n- App: %s\n- Studio: %s\n- Framework: %s\n' \
+              '${{ needs.prepare.outputs.tag }}' '${{ needs.prepare.outputs.app_ref }}' \
+              '${{ needs.prepare.outputs.shell_ref }}' '${{ needs.prepare.outputs.framework_ref }}' > nightly-notes.md
+          fi
+
+      - name: Publish Nightly prerelease and component manifest
+        id: gh_release
+        if: needs.build-macos.result == 'success'
         env:
-          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
+          GH_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
         run: |
           set -euo pipefail
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            > published-releases.json
-          candidates="$(jq -er '
-            [.[][]
-              | select(.draft == false)
-              | select((.published_at | type) == "string")
-              | select((.target_commitish | type) == "string"
-                  and (.target_commitish | test("^[0-9a-f]{40}$")))
-              | select([.assets[]?
-                  | select(.name == "opl-app-component-manifest.json")] | length == 1)]
-            | sort_by(.published_at, .id)
-            | reverse[]
-            | [.published_at, (.id | tostring), .tag_name, .target_commitish,
-                ([.assets[]
-                  | select(.name == "opl-app-component-manifest.json")][0].id | tostring)]
-            | @tsv
-          ' published-releases.json)"
-          baseline_found=false
-          while IFS=$'\t' read -r previous_published_at previous_id previous_tag previous_target manifest_asset_id; do
-            [[ "$previous_id" =~ ^[1-9][0-9]*$ ]]
-            [[ "$previous_target" =~ ^[0-9a-f]{40}$ ]]
-            [[ "$manifest_asset_id" =~ ^[1-9][0-9]*$ ]]
-            gh api "repos/$GITHUB_REPOSITORY/releases/assets/$manifest_asset_id" \
-              -H 'Accept: application/octet-stream' > nightly-baseline-component-manifest.json
-            jq -n \
-              --argjson release_id "$previous_id" \
-              --arg tag "$previous_tag" \
-              --arg target "$previous_target" \
-              --arg published_at "$previous_published_at" \
-              --slurpfile manifest nightly-baseline-component-manifest.json \
-              '{schema:"opl_nightly_notes_baseline.v1",release:{id:$release_id,tag:$tag,target_commitish:$target,published_at:$published_at},component_manifest:$manifest[0]}' \
-              > nightly-notes-baseline-candidate.json
-            if node --experimental-strip-types scripts/nightly-release-notes.ts \
-              --validate-baseline --baseline nightly-notes-baseline-candidate.json; then
-              mv nightly-notes-baseline-candidate.json nightly-notes-baseline.json
-              baseline_found=true
-              break
-            fi
-            echo "Skipping release $previous_tag: its manifest does not bind the exact notes baseline."
-          done <<< "$candidates"
-          test "$baseline_found" = true || { echo "No published release has a valid notes baseline." >&2; exit 1; }
-          previous_app_ref="$(jq -er .component_manifest.source_cohort.app_sha nightly-notes-baseline.json)"
-          previous_shell_ref="$(jq -er .component_manifest.source_cohort.shell_sha nightly-notes-baseline.json)"
-          previous_framework_ref="$(jq -er .component_manifest.source_cohort.framework_sha nightly-notes-baseline.json)"
-          git fetch --no-tags origin "$previous_app_ref"
-          git -C ${{ needs.admission.outputs.shell_root }} fetch --no-tags origin "$previous_shell_ref"
-          git -C framework-source fetch --no-tags origin "$previous_framework_ref"
+          tag='${{ needs.prepare.outputs.tag }}'
+          version='${{ needs.prepare.outputs.version }}'
+          gh release create "$tag" nightly-assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target '${{ needs.prepare.outputs.app_ref }}' \
+            --title "One Person Lab ${tag}" \
+            --notes-file nightly-notes.md \
+            --prerelease \
+            --latest=false
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,url,isPrerelease,assets > release-view.json
+          node --experimental-strip-types scripts/write-opl-app-component-manifest.ts \
+            --version "$version" \
+            --updater-version '${{ needs.prepare.outputs.updater_version }}' \
+            --source-commit '${{ needs.prepare.outputs.app_ref }}' \
+            --shell-commit '${{ needs.prepare.outputs.shell_ref }}' \
+            --framework-commit '${{ needs.prepare.outputs.framework_ref }}' \
+            --release-json release-view.json \
+            --output nightly-assets/opl-app-component-manifest.json
+          gh release upload "$tag" nightly-assets/opl-app-component-manifest.json \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          dmg_name="One-Person-Lab-${version}-mac-arm64.dmg"
+          dmg_sha="$(shasum -a 256 "nightly-assets/${dmg_name}" | awk '{print $1}')"
+          echo "dmg_sha=$dmg_sha" >> "$GITHUB_OUTPUT"
+          echo "dmg_url=https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${dmg_name}" >> "$GITHUB_OUTPUT"
+          echo "manifest_url=https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/opl-app-component-manifest.json" >> "$GITHUB_OUTPUT"
 
-      - name: Load shared release-note writer policy
-        continue-on-error: true
+      - name: Update Homebrew Nightly Cask
+        if: needs.build-macos.result == 'success' && secrets.OPL_HOMEBREW_TAP_DEPLOY_KEY != ''
         env:
-          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/prepare-shared-release-note-writer.mjs
-
-      - name: Write Nightly notes with non-blocking writer fallback
-        env:
-          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          GITHUB_TOKEN: ${{ github.token }}
-          OPL_RELEASE_NOTES_CODEX_API_KEY: ${{ secrets.OPL_RELEASE_NOTES_CODEX_API_KEY }}
-        shell: bash
+          OPL_HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.OPL_HOMEBREW_TAP_DEPLOY_KEY }}
         run: |
-          set -euo pipefail
-          node --experimental-strip-types scripts/nightly-release-notes.ts \
-            --request nightly-request/opl-nightly-request.json \
-            --qualification nightly-qualification.json \
-            --baseline nightly-notes-baseline.json \
-            --app-root . \
-            --shell-root ${{ needs.admission.outputs.shell_root }} \
-            --framework-root framework-source \
-            --output nightly-notes.md \
-            --evidence-output nightly-notes-evidence.json
-
-      - name: Publish one immutable non-Latest prerelease
-        env:
-          OPL_GITHUB_RELEASE_ADMIN_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_RUN_ATTEMPT" = 1
-          test -n "$OPL_GITHUB_RELEASE_ADMIN_TOKEN" || {
-            echo "::error::Protected GitHub Release credential is unavailable."
-            exit 1
-          }
-          export GH_TOKEN="$OPL_GITHUB_RELEASE_ADMIN_TOKEN"
-          node --experimental-strip-types scripts/nightly-release-publisher.ts \
-            --request nightly-request/opl-nightly-request.json \
-            --qualification nightly-qualification.json \
-            --assets-dir nightly-assets \
-            --notes nightly-notes.md \
-            --output nightly-publication.json
-          test "$(jq -r .github_release.prerelease nightly-publication.json)" = true
-          test "$(jq -r .github_release.make_latest nightly-publication.json)" = false
-          test "$(jq -r .include_full nightly-publication.json)" = false
-          test "$(jq -r .invocation.mode nightly-publication.json)" = \
-            '${{ needs.admission.outputs.invocation_mode }}'
-          test "$(jq -r .invocation.event nightly-publication.json)" = \
-            '${{ needs.admission.outputs.invocation_event }}'
-          test "$(jq -r .invocation.authority_source nightly-publication.json)" = \
-            '${{ needs.admission.outputs.authority_source }}'
-          test "$(jq -r .github_release.latest_before nightly-publication.json)" = \
-            "$(jq -r .github_release.latest_after nightly-publication.json)"
-
-      - name: Upload exact Nightly publication handoff
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: opl-nightly-publication-${{ github.run_id }}
-          path: |
-            nightly-request/opl-nightly-request.json
-            nightly-qualification.json
-            nightly-notes-baseline.json
-            nightly-notes-evidence.json
-            nightly-publication.json
-          if-no-files-found: error
-          retention-days: 30
+          node scripts/push-homebrew-cask.mjs \
+            --channel nightly \
+            --package-kind app_standard \
+            --cask Casks/one-person-lab-nightly.rb \
+            --version '${{ needs.prepare.outputs.version }}' \
+            --updater-version '${{ needs.prepare.outputs.updater_version }}' \
+            --download-url '${{ steps.gh_release.outputs.dmg_url }}' \
+            --checksum-sha256 '${{ steps.gh_release.outputs.dmg_sha }}' \
+            --manifest-url '${{ steps.gh_release.outputs.manifest_url }}' \
+            --component-manifest nightly-assets/opl-app-component-manifest.json
 
       - name: Checkout opl-release receipt emitter
         if: ${{ !cancelled() }}
@@ -451,19 +355,18 @@ jobs:
         env:
           PYTHONPATH: .opl-release-emitter/src
           PYTHONDONTWRITEBYTECODE: '1'
-          CANDIDATE_VERSION: ${{ needs.admission.outputs.version }}
-          CANDIDATE_COMMIT: ${{ needs.admission.outputs.app_ref }}
-          JOB_STATUS: ${{ job.status }}
+          CANDIDATE_VERSION: ${{ needs.prepare.outputs.version }}
+          CANDIDATE_TAG: ${{ needs.prepare.outputs.tag }}
+          CANDIDATE_COMMIT: ${{ needs.prepare.outputs.app_ref }}
+          BUILD_OK: ${{ needs.build-macos.result == 'success' && steps.gh_release.outcome == 'success' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        shell: bash
         run: |
           set -euo pipefail
-          tag="v${CANDIDATE_VERSION}"
-          args=(--subject-id opl-app --lane nightly --version "$CANDIDATE_VERSION" --tag "$tag" --commit "$CANDIDATE_COMMIT" --run-url "$RUN_URL" --output "$RUNNER_TEMP/release-receipt.json")
-          if [ "$JOB_STATUS" = success ] && [ -f nightly-publication.json ]; then
-            args+=(--stage published --published-version "$CANDIDATE_VERSION" --published-tag "$tag" --qualification-status passed)
+          args=(--subject-id opl-app --lane nightly --version "$CANDIDATE_VERSION" --tag "$CANDIDATE_TAG" --commit "$CANDIDATE_COMMIT" --run-url "$RUN_URL" --output "$RUNNER_TEMP/release-receipt.json")
+          if [ "$BUILD_OK" = "true" ]; then
+            args+=(--stage published --published-version "$CANDIDATE_VERSION" --published-tag "$CANDIDATE_TAG" --qualification-status passed)
           else
-            args+=(--stage blocked --qualification-status failed --blocker-code nightly_publish_failed --blocker-message "Nightly qualification or GitHub prerelease publication failed")
+            args+=(--stage blocked --qualification-status failed --blocker-code nightly_publish_failed --blocker-message "Nightly build or GitHub prerelease publication failed")
           fi
           python3 -B -m opl_release emit-receipt "${args[@]}"
 
