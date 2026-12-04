@@ -157,6 +157,14 @@ jobs:
           ref: ${{ needs.prepare.outputs.shell_ref }}
           path: ${{ needs.prepare.outputs.shell_root }}
 
+      - name: Checkout Framework dependency resolver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
+          ref: ${{ needs.prepare.outputs.framework_ref }}
+          path: dependency-framework-source
+          persist-credentials: false
+
       - name: Setup Node.js and install App dependencies
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -175,12 +183,20 @@ jobs:
         run: |
           set -euo pipefail
           shell_root='${{ needs.prepare.outputs.shell_root }}'
+          codex_arch="${{ matrix.architecture == 'amd64' && 'x64' || 'arm64' }}"
+          npm --prefix dependency-framework-source ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types scripts/resolve-build-dependencies.ts \
+            --app-root . --framework-root dependency-framework-source \
+            --dependency codex-cli --platform linux --arch "$codex_arch" --output webui-dependency-resolution
+          codex_version="$(jq -er .runtime_payloads.codex_cli.version webui-dependency-resolution/qualification-input-manifest.json)"
           local_image="opl-webui-build:${GITHUB_RUN_ID}-${{ matrix.architecture }}"
           docker build \
             --platform "linux/${{ matrix.architecture }}" \
             --build-arg "OPL_FRAMEWORK_REF=${{ needs.prepare.outputs.framework_ref }}" \
             --build-arg "OPL_APP_REF=${{ needs.prepare.outputs.app_ref }}" \
             --build-arg "OPL_SOURCE_REVISION=${{ needs.prepare.outputs.shell_ref }}" \
+            --build-arg "OPL_CODEX_NPM_SPEC=@openai/codex@${codex_version}" \
+            --build-arg "OPL_CODEX_PACKAGE_VERSION=${codex_version}" \
             --build-arg OPL_WEBUI_IMAGE_PROFILE=webui-full \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=${{ needs.prepare.outputs.app_ref }}" \

@@ -607,6 +607,14 @@ jobs:
           name: opl-studio-wsl-host-${{ github.run_id }}
           path: ${{ needs.prepare.outputs.shell_root }}/resources/opl-wsl-host
 
+      - name: Checkout Framework dependency resolver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
+          ref: ${{ needs.prepare.outputs.framework_ref }}
+          path: dependency-framework-source
+          persist-credentials: false
+
       - name: Install App tooling and prepare Standard Windows payload
         shell: bash
         env:
@@ -616,7 +624,14 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
-          node --experimental-strip-types scripts/prepare-standard-release-payload.ts
+          npm --prefix dependency-framework-source ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types scripts/resolve-build-dependencies.ts \
+            --app-root . --framework-root dependency-framework-source \
+            --dependency codex-cli --platform win32 --arch x64 --output standard-dependency-resolution
+          manifest_path="$(node -p "require('node:path').resolve('standard-dependency-resolution/qualification-input-manifest.json')")"
+          node -e "require('node:fs').appendFileSync(process.env.GITHUB_ENV, 'OPL_RELEASE_DEPENDENCY_MANIFEST=' + process.argv[1] + '\n')" "$manifest_path"
+          OPL_RELEASE_DEPENDENCY_MANIFEST="$manifest_path" \
+            node --experimental-strip-types scripts/prepare-standard-release-payload.ts
 
       - name: Build Windows NSIS installer and updater metadata
         working-directory: ${{ needs.prepare.outputs.shell_root }}
@@ -677,6 +692,14 @@ jobs:
           fetch-depth: '1'
           opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
 
+      - name: Checkout Framework dependency resolver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
+          ref: ${{ needs.prepare.outputs.framework_ref }}
+          path: dependency-framework-source
+          persist-credentials: false
+
       - name: Install App tooling and prepare Standard Linux payload
         env:
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
@@ -685,7 +708,13 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
-          node --experimental-strip-types scripts/prepare-standard-release-payload.ts
+          npm --prefix dependency-framework-source ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types scripts/resolve-build-dependencies.ts \
+            --app-root . --framework-root dependency-framework-source \
+            --dependency codex-cli --platform linux --arch x64 --output standard-dependency-resolution
+          echo "OPL_RELEASE_DEPENDENCY_MANIFEST=$GITHUB_WORKSPACE/standard-dependency-resolution/qualification-input-manifest.json" >> "$GITHUB_ENV"
+          OPL_RELEASE_DEPENDENCY_MANIFEST="$GITHUB_WORKSPACE/standard-dependency-resolution/qualification-input-manifest.json" \
+            node --experimental-strip-types scripts/prepare-standard-release-payload.ts
 
       - name: Build and verify Linux x64 DEB
         working-directory: ${{ needs.prepare.outputs.shell_root }}
@@ -1023,8 +1052,15 @@ jobs:
           PYTHON_ARCHIVE_SHA256: ${{ steps.full_inputs.outputs.python_sha256 }}
         run: |
           set -euo pipefail
+          fetch_verified() {
+            local url="$1" expected_sha256="$2" output="$3"
+            mkdir -p "$(dirname "$output")"
+            curl -fsSL --retry 3 --retry-delay 2 "$url" -o "$output"
+            printf '%s  %s\n' "$expected_sha256" "$output" | shasum -a 256 -c -
+          }
+
           py_archive="$RUNNER_TEMP/opl-python.tar.gz"
-          node one-person-lab/scripts/fetch-dependency-archive.mjs --url "$PYTHON_ARCHIVE_URL" --sha256 "$PYTHON_ARCHIVE_SHA256" --output "$py_archive"
+          fetch_verified "$PYTHON_ARCHIVE_URL" "$PYTHON_ARCHIVE_SHA256" "$py_archive"
           python_root="$UV_PYTHON_INSTALL_DIR/cpython-${EXPECTED_PYTHON_VERSION}-macos-aarch64-none"
           rm -rf "$python_root" && mkdir -p "$python_root"
           tar -xzf "$py_archive" --strip-components=1 -C "$python_root"
@@ -1043,7 +1079,7 @@ jobs:
           mkdir -p "$HOME/.local/bin"
           if ! (command -v zstd >/dev/null 2>&1 && zstd --version | grep -F "v${zstd_version}" >/dev/null); then
             zstd_archive="$RUNNER_TEMP/zstd.tar.gz"
-            node one-person-lab/scripts/fetch-dependency-archive.mjs --url "$zstd_url" --sha256 "$zstd_sha256" --output "$zstd_archive"
+            fetch_verified "$zstd_url" "$zstd_sha256" "$zstd_archive"
             zstd_build="$RUNNER_TEMP/zstd-build" && rm -rf "$zstd_build" && mkdir -p "$zstd_build"
             tar -xzf "$zstd_archive" --strip-components=1 -C "$zstd_build"
             make -C "$zstd_build/programs" -j"$(sysctl -n hw.ncpu)" HAVE_PTHREAD=1 HAVE_ZLIB=0 HAVE_LZMA=0 HAVE_LZ4=0 zstd-release
@@ -1051,7 +1087,7 @@ jobs:
           fi
           (cd MinerU-Ecosystem/cli/mineru-open-api && go install .)
           officecli_url="https://github.com/iOfficeAI/OfficeCLI/releases/download/v${officecli_version}/officecli-mac-arm64"
-          node one-person-lab/scripts/fetch-dependency-archive.mjs --url "$officecli_url" --sha256 "$officecli_sha256" --output "$HOME/.local/bin/officecli"
+          fetch_verified "$officecli_url" "$officecli_sha256" "$HOME/.local/bin/officecli"
           chmod +x "$HOME/.local/bin/officecli"
 
           if [ "$(node -p "require('./one-person-lab/package.json').scripts?.prepare || ''")" != 'npm run build' ]; then
