@@ -1,4 +1,266 @@
-import { appOwnedOplStandardAgentMembershipPolicy } from './home.ts';
+export const appOwnedOplStandardAgentMembershipPolicy = {
+  ownership_source_fields: [
+    "official",
+    "publisher",
+  ],
+  ownership_match_policy:
+    "official_equals_true_or_publisher_equals_one-person-lab",
+  required_package_role: "standard_agent",
+  required_readiness: "selectable",
+  required_codex_route: {
+    source: "home_shortcuts[].route",
+    route_kind: "agent_package_shortcut",
+    executor: "codex_cli",
+    codex_visible_entry: "non_empty",
+  },
+  generic_skills_plugins_connections_group_policy:
+    "separate_never_in_opl_standard_agent_group",
+  package_id_allowlist_allowed: false,
+};
+
+export const appOwnedActiveStudioPrimaryNavigation = {
+  "scope": "active_opl_studio_current_product_only",
+  "ordered_entry_ids": [
+    "new_task",
+    "app_management",
+    "runtime",
+    "app_workspace",
+    "more",
+    "archived"
+  ],
+  "app_management_entry": {
+    "route": "/apps",
+    "label_i18n": {
+      "zh-CN": "软件中心",
+      "en-US": "Software Center"
+    },
+    "placement": "after_new_task_before_runtime",
+    "visibility": "user_pinned_or_reachable_in_more",
+    "expanded_behavior": "icon_and_label",
+    "collapsed_behavior": "icon_only_with_tooltip_and_accessible_name",
+    "narrow_drawer_behavior": "icon_and_label",
+    "keyboard_reachable": true,
+    "home_content_effect": "navigation_only_no_dashboard",
+    "route_gate_boundary": "default_release_gate_requires_framework_app_state_and_package_projection"
+  },
+  "runtime_entry": {
+    "route": "/runtime",
+    "label_i18n": {
+      "zh-CN": "运行状态",
+      "en-US": "Runtime status"
+    },
+    "placement": "after_new_task_before_scheduled_tasks",
+    "visibility": "user_pinned_or_reachable_in_more",
+    "expanded_behavior": "icon_and_label",
+    "collapsed_behavior": "icon_only_with_tooltip_and_accessible_name",
+    "narrow_drawer_behavior": "icon_and_label",
+    "keyboard_reachable": true,
+    "home_content_effect": "navigation_only_no_dashboard",
+    "route_gate_boundary": "default_release_gate_requires_opl_studio_runtime"
+  },
+  "customization": {
+    "default_pinned_panel_ids": [
+      "applications",
+      "runtime",
+      "materials",
+      "workspace"
+    ],
+    "default_unpinned_panel_ids": [
+      "schedules",
+      "opl-flow",
+      "teams",
+      "superagent"
+    ],
+    "preference_identity": "registered_sidebar_panel_id",
+    "user_override_precedes_default": true,
+    "persistence": "current_carrier_local_profile",
+    "new_panel_default": "unpinned",
+    "more_visibility": "registered_unpinned_entries_only",
+    "active_unpinned_panel": "mark_more_and_selected_menu_entry_without_auto_pin",
+    "unpin_available_when_more_hidden": true
+  }
+};
+
+export const appOwnedTranscriptExport = {
+  scope: "current_conversation_transcript_only",
+  history_loading_policy: "load_all_pages_before_export",
+  incomplete_history_policy: "explicit_error_no_partial_export",
+  silent_truncation_allowed: false,
+  shareable_roles: ["user", "assistant"],
+  shareable_message_types: ["text"],
+  excluded_content: [
+    "system_messages",
+    "hidden_messages",
+    "tool_calls",
+    "runtime_events",
+    "provider_payloads",
+    "receipts",
+  ],
+  default_format: "markdown",
+  allowed_formats: ["markdown", "json"],
+  strict_json_document_fields: ["title", "exported_at", "messages", "redacted"],
+  strict_json_message_fields: ["role", "content"],
+  redaction_required: true,
+  explicit_directory_required: true,
+  explicit_filename_required: true,
+  filename_extension_follows_format: true,
+  errors_visible: true,
+  workspace_bundle_authorized: false,
+};
+
+export const appOwnedRightContextInspectorPolicy = {
+  compatibility_name: "right_context_inspector",
+  product_role: "on_demand_advanced_workspace_and_task_evidence_host",
+  placement: "right_or_mobile_overlay",
+  surface_kind: "on_demand_workspace_surface",
+  default_state: "closed",
+  default_third_column_visible: false,
+  opens_on_user_or_task_request_only: true,
+  chat_canvas_remains_primary: true,
+  scope: "selected_workspace_and_conversation",
+  toggle_ownership: {
+    visible_toggle_count_per_viewport_state: 1,
+    collapsed_owner: "conversation_header",
+    expanded_owner: "workspace_panel_header",
+    global_titlebar_duplicate_allowed: false,
+    floating_handle_duplicate_allowed: false,
+  },
+  workspace_surface: {
+    id: "files_changes",
+    label: "Files / Changes",
+    default_state: "closed",
+    opens_when: [
+      "user_requests_files_or_changes",
+      "task_requires_workspace_inspection",
+    ],
+  },
+  preview_surface: {
+    id: "preview",
+    independent: true,
+    default_state: "closed",
+    opens_for: ["artifact", "file", "url", "result"],
+  },
+  review_surface: {
+    host_surface: "existing_files_changes_diff_surface",
+    default_state: "closed",
+    opens_on_user_request: true,
+    review_targets: ["uncommitted", "base_branch", "commit", "custom"],
+    delivery_modes: ["inline", "detached"],
+    default_section: "unstaged",
+    sections: ["unstaged", "staged", "commit", "branch", "last_turn"],
+    capabilities: [
+      "pull_request_context",
+      "inline_comments",
+      "stage",
+      "commit",
+      "push",
+    ],
+    pull_request_context_dependency: "gh",
+    pull_request_context_unavailable_policy: "show_explicit_unavailable_state",
+    git_authority: "existing_codex_git_integration",
+    shell_role: "thin_adapter_only",
+    duplicate_git_store_allowed: false,
+    legacy_equal_weight_review_tab_allowed: false,
+  },
+  on_demand_task_tools: {
+    terminal: {
+      entry_points: ["environment", "task_need"],
+      default_state: "closed",
+    },
+    browser: {
+      entry_points: ["environment", "task_need"],
+      default_state: "closed",
+    },
+  },
+  equal_weight_tool_taxonomy_allowed: false,
+  legacy_taxonomy_ids_forbidden: [
+    "review",
+    "terminal",
+    "browser",
+    "files",
+    "artifacts",
+    "runtime",
+    "actions",
+    "memory",
+  ],
+  runtime_duplicate_allowed: false,
+  environment_popover_ref:
+    "interaction_baseline.context_surfaces.environment_popover",
+};
+
+export const appOwnedRightContextInspectorForbiddenOwners = [
+  "runtime truth",
+  "domain truth",
+  "artifact body",
+  "memory body",
+  "backend selection authority",
+];
+
+export const appOwnedSendFailureInputPolicy = {
+  must_preserve_send_scoped_local_inputs: true,
+  failure_scopes: [
+    "conversation_creation",
+    "initial_message_send",
+    "in_conversation_send",
+  ],
+  preserved_inputs: ["prompt", "attachments"],
+  success_consumption_policy: "clear_only_the_accepted_send_snapshot",
+  failure_restore_policy:
+    "restore_failed_send_snapshot_to_the_current_composer",
+  concurrent_edit_merge_policy:
+    "prepend_failed_prompt_before_post_submit_user_input_without_overwriting_it_and_union_attachments_by_path",
+  initial_message_handoff_policy:
+    "consume_single_attempt_storage_before_send_and_restore_to_composer_on_failure",
+};
+
+export const appOwnedCodexSubagentActivityPolicy = {
+  feature_id: "B0-11",
+  product_role: "read_only_delegated_execution_projection",
+  source:
+    "existing_codex_acp_tool_call_metadata_and_single_codex_app_server_adapter",
+  metadata_authority: {
+    collaboration: "_meta.codex.collaboration",
+    subagent: "_meta.codex.subagent",
+  },
+  state_mapping: {
+    active_agent_states: ["pendingInit", "running"],
+    done_agent_states: [
+      "interrupted",
+      "completed",
+      "errored",
+      "shutdown",
+      "notFound",
+    ],
+    active_tool_call_statuses: ["pending", "in_progress"],
+    done_tool_call_statuses: ["completed", "failed"],
+    unknown_or_malformed: "generic_tool_call_fallback",
+    canonical_child_thread_status_not_loaded_is_not_activity_state: true,
+  },
+  display: {
+    groups: ["active", "done"],
+    read_only: true,
+    detail_fields: [
+      "prompt",
+      "message",
+      "result",
+      "model",
+      "reasoning_effort",
+      "agent_path",
+      "thread_id",
+    ],
+    open_thread_action:
+      "canonical_conversation_route_after_existing_projection_or_thread_read_materialization",
+    open_failure_policy: "non_blocking_keep_current_conversation_usable",
+  },
+  forbidden_layers: [
+    "second_app_server_client",
+    "background_subagent_poller",
+    "aionui_team_store",
+    "shell_subagent_scheduler",
+    "shell_owned_subagent_execution_authority",
+    "bespoke_direct_subagent_control_buttons",
+  ],
+};
 
 export const appOwnedSessionWorkspaceModel = {
   primary_unit: "session_backed_by_codex_thread_id",
@@ -45,53 +307,7 @@ export const appOwnedSessionWorkspaceModel = {
   workspace_owns_artifacts: false,
   workspace_group_cascade_session_delete_allowed: false,
 };
-export const appOwnedDirectoryGroupPolicy = {
-  source:
-    "opl_studio_versioned_ui_metadata_affinity_else_non_managed_scratch_canonical_recorded_cwd_joined_by_canonical_thread_id",
-  role: "presentation_new_session_cwd_shortcut_and_projectless_adoption_only",
-  owns_sessions: false,
-  owns_context: false,
-  owns_artifacts: false,
-  group_delete_action_allowed: false,
-  cascade_session_delete_allowed: false,
-  new_session_action_language: "use_this_working_directory_not_create_project_child",
-  project_directory_cardinality:
-    "one_explicit_project_affinity_or_one_derived_recorded_cwd_group_per_canonical_thread",
-  recorded_cwd_compatibility_policy:
-    "non_managed_scratch_recorded_cwd_supplies_derived_directory_group_without_creating_or_blocking_project_affinity",
-  derived_group_registered_workspace_mutation_allowed: false,
-  managed_scratch_recorded_cwd_grouping_allowed: false,
-  git_origin_url_project_identity_allowed: false,
-  turn_cwd_reclassifies_bound_session: false,
-  project_adoption_policy: {
-    eligible_state:
-      "canonical_thread_id_present_and_versioned_ui_affinity_absent",
-    triggers: ["drag_to_directory_group", "keyboard_move_to_project_action"],
-    destination_policy:
-      "one_user_selected_canonical_project_directory_independent_of_explicit_inputs_turn_cwd_and_writable_roots",
-    result:
-      "persist_versioned_ui_project_affinity_keyed_by_canonical_thread_id_without_claiming_app_server_project_id",
-    assignment_commit_policy:
-      "only_after_canonical_thread_id_readback_then_versioned_ui_metadata_writeback_with_recorded_cwd_unchanged",
-    transport:
-      "single_active_codex_app_server_adapter_plus_versioned_ui_metadata_store",
-    core_workspace_application:
-      "thread_read_exact_canonical_thread_id_then_versioned_ui_metadata_projection_without_app_server_project_id_writeback",
-    turn_or_command_pwd_requirement:
-      "never_used_for_project_affinity_eligibility_or_ui_metadata_readback",
-    assignment_failure_policy:
-      "keep_unbound_conversation_available_and_show_lightweight_error",
-    canonical_project_id_assignment_allowed: false,
-    canonical_project_id_exact_readback_required: false,
-    versioned_ui_affinity_writeback_allowed: true,
-    versioned_ui_affinity_exact_thread_id_readback_required: true,
-    recorded_runtime_cwd_preservation_required: true,
-    recorded_runtime_cwd_blocks_assignment: false,
-    runtime_workspace_roots_mutation_allowed: false,
-    bound_session_reassignment_allowed: false,
-    private_pending_deferred_revision_state_allowed: false,
-  },
-};
+
 export const appOwnedExplicitSessionInputPolicy = {
   scope: "current_session_composer",
   surfaces: [
@@ -122,6 +338,7 @@ export const appOwnedExplicitSessionInputPolicy = {
     codex_and_model_prerequisites_unchanged: true,
   },
 };
+
 export const appOwnedUnifiedContextMenu = {
   trigger: "+",
   placement: "composer_leading_action",

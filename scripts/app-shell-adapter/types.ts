@@ -63,13 +63,9 @@ export type IconContract = {
 };
 
 export const REQUIRED_GUI_AUTHORITY_PRODUCT_CONTRACTS = [
-  'contracts/app-gui-product-contract.json',
   'contracts/app-remote-companion.json',
   'contracts/app-runtime-bridge.json',
   'contracts/app-product-profile.json',
-  'contracts/app-install-exposure-policy.json',
-  'contracts/app-page-state-matrix.json',
-  'contracts/app-first-run-test-matrix.json',
   'contracts/app-release-channel.json',
 ] as const;
 

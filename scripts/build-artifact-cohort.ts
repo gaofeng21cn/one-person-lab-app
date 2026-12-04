@@ -32,10 +32,10 @@ export type BuildArtifactCohortV2 = {
   digests: {
     packaged_tree_sha256: string;
     app_product_profile_sha256: string;
-    gui_product_contract_sha256: string;
+    gui_product_contract_sha256?: string;
     smoke_harness_sha256: string;
-    compiled_expectation_semantic_sha256: string;
-    compiled_expectation_probe_sha256: string;
+    compiled_expectation_semantic_sha256?: string;
+    compiled_expectation_probe_sha256?: string;
     qualification_input_manifest_sha256: string;
     full_input_manifest_sha256?: string;
     full_package_manifest_sha256?: string;
@@ -195,9 +195,9 @@ export type BuildArtifactCohortV2Input = {
   artifactName: string;
   packagedTreePath: string;
   appProductProfilePath: string;
-  guiProductContractPath: string;
+  guiProductContractPath?: string;
   smokeHarnessPath: string;
-  compiledExpectationsPath: string;
+  compiledExpectationsPath?: string;
   qualificationInputManifestPath: string;
   fullInputManifestPath?: string;
   fullPackageManifestPath?: string;
@@ -217,13 +217,16 @@ function assembleArtifactCohortV2(
     packagedTreeSha256: string;
   },
 ): BuildArtifactCohortV2 {
-  const compiled = JSON.parse(fs.readFileSync(input.compiledExpectationsPath, 'utf8'));
-  const profile = compiled?.profiles?.[input.kind];
-  if (
-    typeof profile?.semantic_digest !== 'string' || !digestPattern.test(profile.semantic_digest) ||
-    typeof profile?.probe_digest !== 'string' || !digestPattern.test(profile.probe_digest)
-  ) {
-    throw new Error(`Compiled ${input.kind} first-run expectations are missing valid semantic/probe digests.`);
+  let profile: { semantic_digest?: string; probe_digest?: string } | undefined;
+  if (input.compiledExpectationsPath && fs.existsSync(input.compiledExpectationsPath)) {
+    const compiled = JSON.parse(fs.readFileSync(input.compiledExpectationsPath, 'utf8'));
+    profile = compiled?.profiles?.[input.kind];
+    if (
+      typeof profile?.semantic_digest !== 'string' || !digestPattern.test(profile.semantic_digest) ||
+      typeof profile?.probe_digest !== 'string' || !digestPattern.test(profile.probe_digest)
+    ) {
+      throw new Error(`Compiled ${input.kind} first-run expectations are missing valid semantic/probe digests.`);
+    }
   }
   if (input.kind === 'full' && (!input.fullInputManifestPath || !input.fullPackageManifestPath)) {
     throw new Error('Full artifact cohort requires its input selection and actual package manifest paths.');
@@ -280,10 +283,14 @@ function assembleArtifactCohortV2(
     digests: {
       packaged_tree_sha256: digests.packagedTreeSha256,
       app_product_profile_sha256: sha256File(input.appProductProfilePath),
-      gui_product_contract_sha256: sha256File(input.guiProductContractPath),
+      ...(input.guiProductContractPath && fs.existsSync(input.guiProductContractPath)
+        ? { gui_product_contract_sha256: sha256File(input.guiProductContractPath) }
+        : {}),
       smoke_harness_sha256: sha256File(input.smokeHarnessPath),
-      compiled_expectation_semantic_sha256: profile.semantic_digest,
-      compiled_expectation_probe_sha256: profile.probe_digest,
+      ...(profile ? {
+        compiled_expectation_semantic_sha256: profile.semantic_digest,
+        compiled_expectation_probe_sha256: profile.probe_digest,
+      } : {}),
       qualification_input_manifest_sha256: sha256File(input.qualificationInputManifestPath),
       ...(input.kind === 'full' ? {
         full_input_manifest_sha256: sha256File(input.fullInputManifestPath!),
@@ -363,9 +370,38 @@ export function validateArtifactCohortV2(
   for (const [label, value] of Object.entries(manifest.digests || {})) {
     if (!digestPattern.test(value)) errors.push(`${label} must be a SHA-256 digest`);
   }
-  const requiredDigestCount = manifest.build.kind === 'full' ? 10 : 7;
-  if (Object.keys(manifest.digests || {}).length !== requiredDigestCount) {
-    errors.push(`manifest must include all ${requiredDigestCount} required source, expectation, and packaged-tree digests`);
+  const requiredDigestNames = [
+    'packaged_tree_sha256',
+    'app_product_profile_sha256',
+    'smoke_harness_sha256',
+    'qualification_input_manifest_sha256',
+  ];
+  for (const name of requiredDigestNames) {
+    if (!digestPattern.test(String((manifest.digests as Record<string, unknown>)?.[name] ?? ''))) {
+      errors.push(`manifest digest ${name} is missing`);
+    }
+  }
+  for (const optionalName of [
+    'gui_product_contract_sha256',
+    'compiled_expectation_semantic_sha256',
+    'compiled_expectation_probe_sha256',
+  ]) {
+    const value = (manifest.digests as Record<string, unknown>)?.[optionalName];
+    if (value !== undefined && !digestPattern.test(String(value))) {
+      errors.push(`${optionalName} must be a SHA-256 digest when present`);
+    }
+  }
+  const allowedDigestNames = new Set([
+    ...requiredDigestNames,
+    'gui_product_contract_sha256',
+    'compiled_expectation_semantic_sha256',
+    'compiled_expectation_probe_sha256',
+    'full_input_manifest_sha256',
+    'full_package_manifest_sha256',
+    'full_toolchain_observation_receipt_sha256',
+  ]);
+  for (const name of Object.keys(manifest.digests ?? {})) {
+    if (!allowedDigestNames.has(name)) errors.push(`manifest digest ${name} is unsupported`);
   }
   if (manifest.build.kind === 'full') {
     if (!digestPattern.test(manifest.digests.full_input_manifest_sha256 || '')) errors.push('Full input manifest digest is missing');

@@ -5,7 +5,7 @@ import {
   type PublishedRelease,
 } from '../stable-release-version-order.ts';
 import { validateGithubOwnerReleaseNamespaceEvidence } from '../validate-release-source-gate.ts';
-import { validateReleaseHomebrewDistribution } from '../validate-active-shell/release-homebrew-distribution-validator.ts';
+import { validateReleaseHomebrewDistribution } from './homebrew-distribution-validator.ts';
 import {
   resolveReleaseVersionIdentity,
   resolveStableReleaseVersion,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { validateRemoteCompanionWireContract } from '../../scripts/validate-active-shell/remote-companion-validator.ts';
+import { validateRemoteCompanionWireContract } from '../../scripts/validate-remote-companion-contract.ts';
 
 const read = (name: string) => JSON.parse(fs.readFileSync(`contracts/${name}.json`, 'utf8')) as Record<string, any>;
 const wire = () => read('app-remote-companion-wire');

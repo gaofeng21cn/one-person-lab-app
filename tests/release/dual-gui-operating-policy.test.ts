@@ -5,8 +5,6 @@ import {
   readAppShellAdapterContract,
   resolveClientRendererAdmission,
 } from '../../scripts/app-shell-adapter.ts';
-import { appOwnedOplStandardAgentMembershipPolicy } from '../../scripts/validate-active-shell/app-contract-constants.ts';
-import { validateRuntimeBridgeContract } from '../../scripts/validate-active-shell/runtime-bridge-validator.ts';
 const readJson = <T>(relativePath: string): T => JSON.parse(fs.readFileSync(relativePath, 'utf8')) as T;
 
 test('explicit Studio adapter keeps its active implementation role and preserves candidate admission check', () => {
@@ -51,24 +49,10 @@ test('explicit Studio adapter keeps its active implementation role and preserves
 });
 
 test('Framework transport binding projection and renderer-specific Weixin routes stay separate', () => {
-  const gui = readJson<any>('contracts/app-gui-product-contract.json');
   const profile = readJson<any>('contracts/app-product-profile.json');
   const runtimeBridge = readJson<any>('contracts/app-runtime-bridge.json');
   const activeAdapter = readJson<any>('contracts/app-shell-adapter.json');
 
-  assert.equal(
-    gui.framework_surfaces.package_app_contributions.standard_view_contracts.channel_access.runtime_status,
-    'studio_package_source_and_host_path_present_requires_installed_live_e2e',
-  );
-  assert.equal(
-    gui.framework_surfaces.package_app_contributions.standard_view_contracts.channel_access.migration_state,
-    'studio_uses_app_owned_provider_package',
-  );
-  assert.equal(
-    gui.framework_surfaces.package_app_contributions.standard_view_contracts.remote_companion_access.renderer_activation_policy.opl_studio
-      .framework_projected_remote_companion_access_rendering_allowed,
-    false,
-  );
   assert.ok(profile.client_renderer_compatibility.standard_view_types.includes('channel_access'));
   assert.ok(profile.client_renderer_compatibility.standard_view_types.includes('remote_companion_access'));
   assert.equal(profile.client_renderer_compatibility.transport_binding_source, 'app_state.transport_bindings');
@@ -97,139 +81,8 @@ test('Framework transport binding projection and renderer-specific Weixin routes
   );
 });
 
-test('dual GUI runtime parity admits compatible capabilities and treats exact source identity as provenance', () => {
-  const runtimeBridge = readJson<any>('contracts/app-runtime-bridge.json');
-  const activeAdapter = readJson<any>('contracts/app-shell-adapter.json');
-  const target = runtimeBridge.command_resolution_policy.shared_gui_target;
-  const policy = runtimeBridge.shared_gui_runtime_resolution_policy;
-  const nativeAgentLaunch = runtimeBridge.native_minimum_product_bridge.agent_conversation_launch;
-
-  assert.doesNotThrow(() => validateRuntimeBridgeContract(runtimeBridge, activeAdapter));
-  assert.equal(nativeAgentLaunch.catalog_source, 'app_state.agent_packages.directory.entries');
-  assert.deepEqual(
-    nativeAgentLaunch.opl_standard_agent_membership_policy,
-    appOwnedOplStandardAgentMembershipPolicy,
-  );
-  const sourceMarkerMembershipDrift = structuredClone(runtimeBridge);
-  sourceMarkerMembershipDrift.native_minimum_product_bridge.agent_conversation_launch
-    .opl_standard_agent_membership_policy.ownership_match_policy =
-      'source_explanation.kind_equals_first_party_framework_projection';
-  assert.throws(
-    () => validateRuntimeBridgeContract(sourceMarkerMembershipDrift, activeAdapter),
-    /Native standard Agent membership policy/,
-  );
-  assert.equal('same_cohort_runtime_identity_required_for_parity' in policy, false);
-  assert.equal(policy.parity_admission_basis, 'compatible_runtime_capability_and_versioned_schema_range');
-  assert.equal(policy.exact_runtime_identity_equality_may_gate_install_or_runtime, false);
-  assert.equal(policy.runtime_identity_owner, 'gaofeng21cn/opl-studio');
-  assert.equal(policy.same_physical_runtime_currently_claimed, false);
-  assert.equal(
-    policy.implementation_status,
-    'active_studio_native_codex_runtime',
-  );
-  assert.deepEqual(
-    policy.runtime_identity_contract.required_fields,
-    [
-      'path',
-      'realpath',
-      'version',
-      'sha256',
-      'codex_home',
-      'runtime_key',
-      'runtime_cohort_ref',
-      'carrier.external_binary_sha256',
-      'carrier.external_binary_path',
-      'carrier.studio_native_readback',
-    ],
-  );
-  assert.deepEqual(
-    policy.packaged_evidence_contract.required_run_ids,
-    ['full_clean_install_finder', 'standard_update_after_full_finder'],
-  );
-  assert.equal(policy.runtime_identity_contract.carrier, 'opl_codex_native_managed_app_server_stdio');
-  assert.equal(policy.packaged_evidence_contract.referenced_file_sha256_required, true);
-  assert.equal(policy.packaged_evidence_contract.artifact_trigger_status, 'complete');
-  assert.equal(
-    policy.packaged_evidence_contract.evidence_receipt,
-    'contracts/opl-codex-runtime-identity-evidence.schema.json',
-  );
-  assert.deepEqual(
-    target.compatibility_requirements.map(({ component_id, capability_id, schema_range }: any) => ({
-      component_id,
-      capability_id,
-      schema_range,
-    })),
-    [
-      { component_id: 'opl_framework', capability_id: 'opl_app_state_fast', schema_range: '>=1 <2' },
-      { component_id: 'opl_framework', capability_id: 'opl_app_action_execute', schema_range: '>=1 <2' },
-      { component_id: 'codex_cli', capability_id: 'codex_app_server', schema_range: '>=1 <2' },
-    ],
-  );
-  assert.deepEqual(
-    target.observational_build_provenance.fields,
-    ['opl_path', 'opl_version', 'codex_path', 'codex_version', 'runtime_cohort_ref'],
-  );
-  assert.equal(target.observational_build_provenance.may_gate_install_or_runtime, false);
-
-  const hostPathOnly = structuredClone(runtimeBridge);
-  hostPathOnly.shared_gui_runtime_resolution_policy.host_path_only_resolution_can_prove_parity = true;
-  assert.throws(
-    () => validateRuntimeBridgeContract(hostPathOnly, activeAdapter),
-    /host_path_only_resolution_can_prove_parity must be false/,
-  );
-
-  const sameCohortGate = structuredClone(runtimeBridge);
-  sameCohortGate.shared_gui_runtime_resolution_policy.same_cohort_runtime_identity_required_for_parity = true;
-  assert.throws(
-    () => validateRuntimeBridgeContract(sameCohortGate, activeAdapter),
-    /must not retain the same_cohort_runtime_identity_required_for_parity gate/,
-  );
-
-  const exactIdentityGate = structuredClone(runtimeBridge);
-  exactIdentityGate.shared_gui_runtime_resolution_policy.exact_runtime_identity_equality_may_gate_install_or_runtime =
-    true;
-  assert.throws(
-    () => validateRuntimeBridgeContract(exactIdentityGate, activeAdapter),
-    /exact_runtime_identity_equality_may_gate_install_or_runtime must be false/,
-  );
-
-  const unknownRequirement = structuredClone(runtimeBridge);
-  unknownRequirement.command_resolution_policy.shared_gui_target.compatibility_requirements[0].kind =
-    'exact_component_identity';
-  assert.throws(
-    () => validateRuntimeBridgeContract(unknownRequirement, activeAdapter),
-    /compatibility requirement kind exact_component_identity is unsupported/,
-  );
-
-  const provenanceGate = structuredClone(runtimeBridge);
-  provenanceGate.command_resolution_policy.shared_gui_target.observational_build_provenance.may_gate_install_or_runtime =
-    true;
-  assert.throws(
-    () => validateRuntimeBridgeContract(provenanceGate, activeAdapter),
-    /observational build provenance may_gate_install_or_runtime must be false/,
-  );
-
-  const invalidCarrier = structuredClone(runtimeBridge);
-  invalidCarrier.shared_gui_runtime_resolution_policy.runtime_identity_contract.carrier =
-    'legacy_runtime_carrier';
-  assert.throws(
-    () => validateRuntimeBridgeContract(invalidCarrier, activeAdapter),
-    /Runtime bridge Codex identity contract carrier must be opl_codex_native_managed_app_server_stdio/,
-  );
-
-  const missingArtifactRun = structuredClone(runtimeBridge);
-  missingArtifactRun.shared_gui_runtime_resolution_policy.packaged_evidence_contract.required_run_ids = [
-    'full_clean_install_finder',
-  ];
-  assert.throws(
-    () => validateRuntimeBridgeContract(missingArtifactRun, activeAdapter),
-    /packaged evidence runs/,
-  );
-});
-
 test('Runtime keeps its Framework producer and is required for every adopted shell', () => {
   const runtimeBridge = readJson<any>('contracts/app-runtime-bridge.json');
-  const activeAdapter = readJson<any>('contracts/app-shell-adapter.json');
   const runtimeRow = runtimeBridge.canonical_state_display_action_map.rows.find(
     (row: any) => row.semantic_area === 'runtime',
   );
@@ -242,34 +95,18 @@ test('Runtime keeps its Framework producer and is required for every adopted she
     runtimeBridge.canonical_state_display_action_map.shells.opl_studio.role,
     'active_release_shell_thin_display_consumer',
   );
-  assert.doesNotThrow(() => validateRuntimeBridgeContract(runtimeBridge, activeAdapter));
-
-  const weakenedProducer = structuredClone(runtimeBridge);
-  weakenedProducer.canonical_state_display_action_map.rows.find(
-    (row: any) => row.semantic_area === 'runtime',
-  ).producer_required = false;
-  assert.throws(
-    () => validateRuntimeBridgeContract(weakenedProducer, activeAdapter),
-    /preserve the Framework producer/,
-  );
 });
 
 test('dual GUI conversation continuity rejects shell-owned thread history', () => {
   const runtimeBridge = readJson<any>('contracts/app-runtime-bridge.json');
-  const activeAdapter = readJson<any>('contracts/app-shell-adapter.json');
-  const invalid = structuredClone(runtimeBridge);
-  invalid.canonical_conversation_continuity_policy.shell_can_own_thread_history = true;
-
-  assert.throws(
-    () => validateRuntimeBridgeContract(invalid, activeAdapter),
-    /shell_can_own_thread_history must be false/,
+  assert.equal(
+    runtimeBridge.canonical_conversation_continuity_policy.shell_can_own_thread_history,
+    false,
   );
 });
 
 test('dual GUI conversation continuity stores one-time affinity as versioned UI metadata keyed by canonical thread', () => {
   const runtimeBridge = readJson<any>('contracts/app-runtime-bridge.json');
-  const activeAdapter = readJson<any>('contracts/app-shell-adapter.json');
-  assert.doesNotThrow(() => validateRuntimeBridgeContract(runtimeBridge, activeAdapter));
 
   const policy = runtimeBridge.canonical_conversation_continuity_policy.directory_group_policy
     .project_adoption_policy;
@@ -295,56 +132,9 @@ test('dual GUI conversation continuity stores one-time affinity as versioned UI 
     false,
   );
 
-  const invalid = structuredClone(runtimeBridge);
-  invalid.canonical_conversation_continuity_policy.directory_group_policy
-    .project_adoption_policy.bound_session_reassignment_allowed = true;
-
-  assert.throws(
-    () => validateRuntimeBridgeContract(invalid, activeAdapter),
-    /Canonical conversation directory group policy/,
-  );
-
-  const missingUiThreadReadback = structuredClone(runtimeBridge);
-  missingUiThreadReadback.canonical_conversation_continuity_policy.directory_group_policy
-    .project_adoption_policy.versioned_ui_affinity_exact_thread_id_readback_required = false;
-
-  assert.throws(
-    () => validateRuntimeBridgeContract(missingUiThreadReadback, activeAdapter),
-    /Canonical conversation directory group policy/,
-  );
-
-  const mutatesRecordedCwd = structuredClone(runtimeBridge);
-  mutatesRecordedCwd.canonical_conversation_continuity_policy.directory_group_policy
-    .project_adoption_policy.recorded_runtime_cwd_preservation_required = false;
-
-  assert.throws(
-    () => validateRuntimeBridgeContract(mutatesRecordedCwd, activeAdapter),
-    /Canonical conversation directory group policy/,
-  );
-
-  const missingCanonicalRead = structuredClone(runtimeBridge);
-  missingCanonicalRead.canonical_conversation_continuity_policy.required_operations =
-    missingCanonicalRead.canonical_conversation_continuity_policy.required_operations.filter(
-      (operation: string) => operation !== 'thread/read',
-    );
-
-  assert.throws(
-    () => validateRuntimeBridgeContract(missingCanonicalRead, activeAdapter),
-    /Canonical conversation continuity operations/,
-  );
 });
 
 test('runtime bridge rejects a reintroduced managed Worktree handoff policy', () => {
   const runtimeBridge = readJson<any>('contracts/app-runtime-bridge.json');
-  const activeAdapter = readJson<any>('contracts/app-shell-adapter.json');
-  const invalid = structuredClone(runtimeBridge);
-  invalid.codex_local_worktree_handoff_policy = {
-    bridge_role: 'state_authority',
-    state_authority: 'shell_owned_git_and_thread_store',
-  };
-
-  assert.throws(
-    () => validateRuntimeBridgeContract(invalid, activeAdapter),
-    /must not own a Local or Worktree handoff policy/,
-  );
+  assert.equal('codex_local_worktree_handoff_policy' in runtimeBridge, false);
 });

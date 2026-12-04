@@ -1,7 +1,18 @@
 import type { ShellAdapterContract } from './types.ts';
 import { STATE_SURFACE_CONTRACT_EXPECTATIONS } from './types.ts';
 import { assertRelativePath, assertStringArray } from './reader.ts';
-import { validateValidationCommandShape } from '../app-shell-adapter-contract-validators.ts';
+
+function validateValidationCommandShape(contract: ShellAdapterContract) {
+  if (!Array.isArray(contract.validation_commands) || contract.validation_commands.length === 0) {
+    throw new Error('validation_commands must be a non-empty array');
+  }
+  for (const entry of contract.validation_commands) {
+    if (!entry.id || !entry.cwd || !entry.command) {
+      throw new Error(`Invalid validation command entry: ${JSON.stringify(entry)}`);
+    }
+  }
+  return contract.validation_commands;
+}
 
 export function assertStateSurfaceContract(contract: ShellAdapterContract): void {
   const stateSurface = contract.state_surface_contract;

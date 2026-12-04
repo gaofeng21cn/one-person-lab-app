@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { assert, path, runNode, test } from './helpers.ts';
 import { parseArgs as parseFullFirstInstallArgs } from '../../../scripts/build-full-first-install-package/env.ts';
-import { parseArgs as parseActiveShellArgs } from '../../../scripts/validate-active-shell/validation-config.ts';
 import {
   assertReleaseVersionNotFuture,
   currentReleaseCalendarDate,
@@ -123,36 +122,4 @@ test('Full artifact entry rejects future-dated Stable versions before touching b
   const result = runNode(['scripts/build-full-first-install-package.ts', '--version', futureVersion]);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, new RegExp(`Stable version ${futureVersion.replaceAll('.', '\\.')} is future-dated`));
-});
-
-test('Active shell args parse process argv shape for quick and only filters', () => {
-  const options = parseActiveShellArgs([
-    'node',
-    'scripts/validate-active-shell.ts',
-    '--quick',
-    '--only',
-    'i18n_types, typecheck,,',
-  ]);
-
-  assert.equal(options.quick, true);
-  assert.deepEqual([...options.only], ['i18n_types', 'typecheck']);
-});
-
-test('Active shell args reject missing values and unknown options', () => {
-  assert.throws(
-    () => parseActiveShellArgs(['node', 'scripts/validate-active-shell.ts', '--only']),
-    /Missing value for --only/,
-  );
-  assert.throws(
-    () => parseActiveShellArgs(['node', 'scripts/validate-active-shell.ts', '--only', '--quick']),
-    /Missing value for --only/,
-  );
-  assert.throws(
-    () => parseActiveShellArgs(['node', 'scripts/validate-active-shell.ts', '--quick=false']),
-    /Unknown argument: --quick=false/,
-  );
-  assert.throws(
-    () => parseActiveShellArgs(['node', 'scripts/validate-active-shell.ts', '--unknown-option']),
-    /Unknown argument: --unknown-option/,
-  );
 });

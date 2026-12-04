@@ -24,7 +24,7 @@ const explicitSaveGuardPattern = /cache[-_]?hit|save[-_]?required|force[_-]?rebu
 const defaultWriterGuardPattern = /github\.ref\s*==\s*['"]refs\/heads\/main['"]/i;
 const dynamicCacheKeyAssignmentPattern =
   /(?:cacheKey|cache_key|workflowCacheKey|workflow_cache_key)\s*[:=]\s*[^;]{0,1024}/g;
-const cacheCatalogPath = 'contracts/app-actions-cache-catalog.json';
+const cacheCatalogPath = 'contracts/app-release-channel.json#actions_cache_policy';
 const dynamicCacheClassEnv = 'OPL_ACTIONS_CACHE_CLASS';
 
 type CacheClass = {
@@ -71,13 +71,19 @@ function automationPaths(appRoot: string): string[] {
 }
 
 function readCacheCatalog(appRoot: string, violations: string[]): CacheCatalog | null {
-  const absolutePath = path.join(appRoot, cacheCatalogPath);
+  const absolutePath = path.join(appRoot, 'contracts/app-release-channel.json');
   if (!fs.existsSync(absolutePath)) {
-    violations.push(`${cacheCatalogPath}: required Actions cache catalog is missing`);
+    violations.push(`${cacheCatalogPath}: required release channel contract is missing`);
     return null;
   }
   try {
-    return JSON.parse(fs.readFileSync(absolutePath, 'utf8')) as CacheCatalog;
+    const releaseContract = JSON.parse(fs.readFileSync(absolutePath, 'utf8')) as Record<string, any>;
+    const catalog = releaseContract.actions_cache_policy;
+    if (!catalog || typeof catalog !== 'object' || Array.isArray(catalog)) {
+      violations.push(`${cacheCatalogPath}: Actions cache policy is missing`);
+      return null;
+    }
+    return catalog as CacheCatalog;
   } catch (error) {
     violations.push(
       `${cacheCatalogPath}: invalid JSON: ${error instanceof Error ? error.message : String(error)}`,

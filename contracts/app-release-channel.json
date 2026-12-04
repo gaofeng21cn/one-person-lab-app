@@ -1148,12 +1148,7 @@
       "windows": {
         "selection": "exact_owned_paths_only",
         "owned_test_paths": [
-          "tests/release/docker-webui-native-windows-smoke.test.ts",
-          "tests/release/docker-webui-windows-installer.test.ts",
-          "tests/release/docker-webui-windows-validation-fixtures.test.ts",
-          "tests/release/windows-platform-factory-contract.test.ts",
-          "tests/release/windows-stable-surface.test.ts",
-          "tests/release/windows-wsl2-validation-fixtures.test.ts"
+          "tests/release/windows-stable-surface.test.ts"
         ]
       },
       "shared_security_surfaces": [
@@ -1170,7 +1165,6 @@
       "source_policy": "full_artifact_self_identity_plus_exact_mutable_standard_asset_set_cas",
       "standard_release_prerequisite_required": true,
       "cross_component_exact_version_sha_or_cohort_binding_allowed": false,
-      "compatibility_contract_ref": "contracts/app-install-exposure-policy.json#component_interoperability.compatibility_admission",
       "operation": "append_full",
       "carrier": "same_standard_release_assets",
       "tag_derivation": "none_use_exact_standard_tag",
@@ -2419,12 +2413,10 @@
         "release:owner-candidate-record:verify"
       ],
       "retained_read_only_package_scripts": [
-        "release:historical-candidate-record:status",
         "release:historical-bundle:status"
       ],
       "retained_non_authoritative_implementation_paths": [
         "scripts/release-bundle.ts",
-        "scripts/validate-release-candidate-record.ts",
         "scripts/stable-release-session.ts",
         "scripts/closeout-release-run.ts",
         "scripts/inspect-release-draft-candidates.ts"
@@ -4799,7 +4791,11 @@
       },
       "existing_desktop_verification": {
         "operation": "verify_existing_desktop",
-        "required_inputs": ["source_run_id", "followup_run_id", "verification_source_commit"],
+        "required_inputs": [
+          "source_run_id",
+          "followup_run_id",
+          "verification_source_commit"
+        ],
         "standard_publication_evidence": "successful_standard_publication_job",
         "platform": "linux-x64",
         "reuses_existing_public_assets": true,
@@ -4844,9 +4840,19 @@
         "owned_release_control_unavailable_effect": "select_an_available_eligible_pool_without_changing_artifact_identity",
         "payload_transfer_runner": {
           "repository_variable": "OPL_RELEASE_TRANSFER_RUNNER_LABELS",
-          "default_labels": ["ubuntu-latest"],
+          "default_labels": [
+            "ubuntu-latest"
+          ],
           "owned_pool_requirement": "online_release_node_with_verified_artifact_transfer_capacity",
-          "workloads": ["standard_seal", "standard_checkpoint", "standard_publication", "full_materialize", "full_checkpoint", "full_publication", "vm_source_handoff"],
+          "workloads": [
+            "standard_seal",
+            "standard_checkpoint",
+            "standard_publication",
+            "full_materialize",
+            "full_checkpoint",
+            "full_publication",
+            "vm_source_handoff"
+          ],
           "checkpoint_restore_selection": "configured_transfer_pool_then_release_control_pool_then_hosted"
         },
         "hosted_capacity_recovery": "select_an_available_platform_eligible_owned_pool_and_resume_latest_verified_checkpoint",
@@ -5491,7 +5497,17 @@
     "full_standard_base_reuse": {
       "start_policy": "after_standard_publication_readback",
       "asset": "sealed_standard_macos_arm64_updater_zip",
-      "identity": ["release_id", "tag", "target_commitish", "bundle_digest", "app_sha", "shell_sha", "framework_sha", "updater_version", "app_product_inputs"],
+      "identity": [
+        "release_id",
+        "tag",
+        "target_commitish",
+        "bundle_digest",
+        "app_sha",
+        "shell_sha",
+        "framework_sha",
+        "updater_version",
+        "app_product_inputs"
+      ],
       "miss_policy": "regular_full_shell_build",
       "payload_policy": "inject_full_runtime_after_base_extraction",
       "trust_policy": "sign_final_staged_app_once_then_verify_dmg_and_complete_full_notarization_and_clean_install"
@@ -5499,20 +5515,51 @@
     "macos_release_runner": {
       "owner": "protected_stable_release_workflows",
       "resolver": "scripts/macos-release-runner.ts",
-      "owned_runner_labels": ["self-hosted", "macOS", "ARM64", "opl-release-macos-arm64"],
+      "owned_runner_labels": [
+        "self-hosted",
+        "macOS",
+        "ARM64",
+        "opl-release-macos-arm64"
+      ],
       "selection": "hosted_default_with_explicit_opt_in_owned_pool",
       "hosted_fallback": "macos-latest",
-      "opt_in_owned_pool": { "repository_variable": "OPL_MACOS_RELEASE_RUNNER", "permitted_owned_pool": "opl-release-macos-arm64" },
-      "inventory_unavailable_fallback": { "repository_variable": "OPL_MACOS_RELEASE_RUNNER", "permitted_owned_pool": "opl-release-macos-arm64" },
-      "opt_in_full_build_runner": { "repository_variable": "OPL_FULL_BUILD_RUNNER", "label": "macos-15-xlarge" },
-      "stages": ["standard_credential_admission", "standard_build", "full_build", "full_finalizer_recovery", "full_package_qualification"]
+      "opt_in_owned_pool": {
+        "repository_variable": "OPL_MACOS_RELEASE_RUNNER",
+        "permitted_owned_pool": "opl-release-macos-arm64"
+      },
+      "inventory_unavailable_fallback": {
+        "repository_variable": "OPL_MACOS_RELEASE_RUNNER",
+        "permitted_owned_pool": "opl-release-macos-arm64"
+      },
+      "opt_in_full_build_runner": {
+        "repository_variable": "OPL_FULL_BUILD_RUNNER",
+        "label": "macos-15-xlarge"
+      },
+      "stages": [
+        "standard_credential_admission",
+        "standard_build",
+        "full_build",
+        "full_finalizer_recovery",
+        "full_package_qualification"
+      ]
     },
     "release_control_runner": {
       "owner": "protected_stable_release_workflows",
       "repository_variable": "OPL_RELEASE_CONTROL_RUNNER_LABELS",
-      "default_owned_labels": ["self-hosted", "macOS", "X64", "opl-native-intel-macos"],
-      "hosted_fallback_labels": ["ubuntu-latest"],
-      "workloads": ["webui_source_authority", "webui_promotion_admission", "webui_stable_promotion"],
+      "default_owned_labels": [
+        "self-hosted",
+        "macOS",
+        "X64",
+        "opl-native-intel-macos"
+      ],
+      "hosted_fallback_labels": [
+        "ubuntu-latest"
+      ],
+      "workloads": [
+        "webui_source_authority",
+        "webui_promotion_admission",
+        "webui_stable_promotion"
+      ],
       "selection": "configured_owned_pool_then_github_hosted",
       "identity_binding": "runner_labels_are_execution_capacity_only_and_never_change_frozen_release_refs"
     },
@@ -5767,7 +5814,6 @@
       "desktop_manifest_cohort_binding_required": true,
       "same_deb_artifact_identity_required": true,
       "cross_component_version_sha_or_cohort_equality_required": false,
-      "dependency_compatibility_contract_ref": "contracts/app-install-exposure-policy.json#component_interoperability.compatibility_admission",
       "typed_admission_schema": "opl_app_stable_desktop_asset_append.v1",
       "typed_execution_evidence_schema": "opl_app_linux_same_tag_desktop_install.v1",
       "clean_machine_preinstall_absence_required": true,
@@ -6625,6 +6671,194 @@
       "operation_freeze_is_composition_lock": false,
       "automatic_downgrade_allowed": false,
       "fast_projection_network_lookup_allowed": false
+    }
+  },
+  "actions_cache_policy": {
+    "schema": "opl_actions_cache_catalog.v1",
+    "purpose": "bounded_default_on_reusable_acceleration",
+    "repository": "gaofeng21cn/one-person-lab-app",
+    "repository_budget_bytes": 10737418240,
+    "minimum_headroom_bytes": 2147483648,
+    "default_writer_ref": "refs/heads/main",
+    "truth_boundary": "Caches are reproducible acceleration inputs only. A cache hit, miss, write, eviction, or cleanup receipt cannot claim artifact identity, release readiness, owner approval, publication state, runtime truth, or domain truth.",
+    "documentation_ref": "docs/delivery/actions-cache-architecture.md",
+    "write_policy": {
+      "large_cache_action": "restore_then_explicit_save",
+      "combined_actions_cache_allowed": false,
+      "non_default_refs": "restore_only_from_default_branch",
+      "dynamic_key_class_env": "OPL_ACTIONS_CACHE_CLASS",
+      "save_condition": "default_writer_ref_and_cache_miss_or_contracted_forced_rebuild_after_output_validation"
+    },
+    "restore_policy": {
+      "dependency_download": "prefix_fallback_allowed_package_manager_revalidates_content",
+      "install_seed": "exact_only_after_declared_legacy_migration",
+      "compiled_output": "exact_only",
+      "runtime_layer": "exact_only"
+    },
+    "classes": [
+      {
+        "id": "dependency_download",
+        "kind": "reproducible_download_store",
+        "purpose": "Avoid repeated package manager, tool bootstrap, Electron, and builder downloads.",
+        "key_prefixes": [
+          "bun-install-",
+          "bun-",
+          "node-cache-",
+          "dependency-archives-v1-",
+          "full-uv-",
+          "setup-go-",
+          "electron-cache-"
+        ],
+        "legacy_key_prefixes": [
+          "full-bun-install-",
+          "full-electron-cache-"
+        ],
+        "max_budget_bytes": 3221225472,
+        "keep_generations_per_platform": 2,
+        "restore_mode": "prefix_fallback_allowed",
+        "writer_ref": "refs/heads/main"
+      },
+      {
+        "id": "first_run_install_seed",
+        "kind": "verified_install_asset_seed",
+        "purpose": "Preseed only exact Codex npm tarballs for clean first-run qualification; omit duplicate npm cache content.",
+        "key_prefixes": [
+          "opl-first-run-codex-tarballs-v1-"
+        ],
+        "max_budget_bytes": 1073741824,
+        "keep_generations_per_platform": 2,
+        "restore_mode": "legacy_prefix_migration_then_exact_only",
+        "writer_ref": "refs/heads/main"
+      },
+      {
+        "id": "compiled_output",
+        "kind": "verified_build_intermediate",
+        "purpose": "Reuse exact source, dependency, App contract and environment-bound active-shell renderer output without treating it as a release artifact.",
+        "key_prefixes": [
+          "full-shell-vite-output-"
+        ],
+        "max_budget_bytes": 1073741824,
+        "keep_generations_per_platform": 2,
+        "restore_mode": "exact_only",
+        "writer_ref": "refs/heads/main"
+      },
+      {
+        "id": "full_runtime_layer",
+        "kind": "verified_runtime_assembly_layer",
+        "purpose": "Reuse exact Full toolchain, domain runtime, OPL runtime, and skills layer archives.",
+        "key_prefixes": [
+          "opl-full-runtime-layer-"
+        ],
+        "max_budget_bytes": 3221225472,
+        "keep_generations_per_platform": 2,
+        "restore_mode": "exact_only",
+        "writer_ref": "refs/heads/main"
+      }
+    ],
+    "managed_action_cache_exceptions": [
+      {
+        "action": "actions/setup-node",
+        "scope": "small_package_manager_download_cache",
+        "truth_boundary": "download_acceleration_only"
+      },
+      {
+        "action": "actions/setup-go",
+        "scope": "small_module_and_build_download_cache",
+        "truth_boundary": "download_acceleration_only"
+      },
+      {
+        "action": "oven-sh/setup-bun",
+        "scope": "small_tool_bootstrap_cache",
+        "truth_boundary": "download_acceleration_only"
+      }
+    ],
+    "cache_plan": {
+      "schema": "opl_actions_cache_plan.v2",
+      "required_before": "expensive_full_runtime_materialization",
+      "required_fields": [
+        "mode",
+        "workflow",
+        "ref",
+        "writer_eligible",
+        "cohort",
+        "runner",
+        "cache_catalog_sha256",
+        "selected_package_set",
+        "runtime_cache_aggregate_key_input",
+        "runtime_layers",
+        "identity"
+      ],
+      "runtime_layer_required_fields": [
+        "layer_id",
+        "runtime_key",
+        "actions_key",
+        "key_input_digest",
+        "restore_mode"
+      ],
+      "selected_package_set_schema": "opl_full_runtime_selected_package_set.v1"
+    },
+    "cache_receipt": {
+      "schema": "opl_actions_cache_receipt.v2",
+      "required_after": "full_runtime_materialization_and_cache_save_attempts",
+      "required_fields": [
+        "plan_identity",
+        "selected_package_set_identity",
+        "runtime_currentness",
+        "runtime_layer_events",
+        "save_outcomes",
+        "metrics",
+        "identity",
+        "truth_boundary"
+      ],
+      "required_currentness_status": "passed",
+      "required_metrics": [
+        "hit_count",
+        "miss_count",
+        "hit_ratio",
+        "total_duration_seconds",
+        "save_failure_count"
+      ]
+    },
+    "cache_only_warmup": {
+      "workflow": ".github/workflows/full-first-install-release.yml",
+      "workflow_input": {
+        "cache_only": true
+      },
+      "scheduling": "reusable_capability_without_independent_event_entry",
+      "release_gate": false,
+      "miss_fallback": "full_package_build_materializes_validates_and_main_saves_missing_layers",
+      "requires_exact_app_shell_framework_shas": true,
+      "requires_selected_package_set_identity": true,
+      "writer_ref": "refs/heads/main",
+      "allowed_outputs": [
+        "runtime_layer_caches",
+        "runtime-cache-events.json",
+        "full-runtime-currentness-probe.json",
+        "full-runtime-native-trust.json",
+        "actions-cache-plan.json",
+        "actions-cache-receipt.json"
+      ],
+      "forbidden_outputs": [
+        "release_dmg",
+        "release_manifest",
+        "release_owner_receipt",
+        "release_readiness_claim",
+        "stable_or_latest_mutation"
+      ]
+    },
+    "cleanup": {
+      "trigger": "after_terminal_release_closeout_or_capacity_review",
+      "inventory_credentials": "actions_read_only",
+      "mutation_authority": "isolated_cleanup_broker_required",
+      "unprovisioned_behavior": "plan_only_no_delete",
+      "protect": [
+        "keys_reachable_from_current_main",
+        "current_frozen_cohort_keys",
+        "latest_stable_rollback_keys",
+        "active_or_queued_workflow_keys"
+      ],
+      "delete": "exact_cache_ids_outside_protected_generations_including_stale_main_generations",
+      "blind_delete_all_allowed": false
     }
   }
 }

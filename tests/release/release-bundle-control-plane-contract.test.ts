@@ -402,12 +402,10 @@ test("legacy App Bundle and broker/state-machine surfaces are read-only compatib
     "release:owner-candidate-record:verify",
   ]);
   assert.deepEqual(legacy.retained_read_only_package_scripts, [
-    "release:historical-candidate-record:status",
     "release:historical-bundle:status",
   ]);
   assert.deepEqual(legacy.retained_non_authoritative_implementation_paths, [
     "scripts/release-bundle.ts",
-    "scripts/validate-release-candidate-record.ts",
     "scripts/stable-release-session.ts",
     "scripts/closeout-release-run.ts",
     "scripts/inspect-release-draft-candidates.ts",

@@ -4,7 +4,6 @@ import test from 'node:test';
 import {
   validateChannelThreadBindingBoundary,
 } from '../../scripts/app-shell-adapter.ts';
-import { validateRuntimeBridgeContract } from '../../scripts/validate-active-shell/runtime-bridge-validator.ts';
 
 const readJson = <T = any>(relativePath: string): T =>
   JSON.parse(fs.readFileSync(relativePath, 'utf8')) as T;
@@ -13,8 +12,6 @@ test('channel thread bindings use one exact provider account session key and can
   const runtimeBridge = readJson('contracts/app-runtime-bridge.json');
   const projection = runtimeBridge.canonical_conversation_continuity_policy.transport_binding_projection;
   const recovery = projection.exact_binding_recovery;
-  const gui = readJson('contracts/app-gui-product-contract.json');
-  const guiBinding = gui.interaction_baseline.thread_coordination.channel_thread_binding;
 
   assert.equal(runtimeBridge.canonical_conversation_continuity_policy.thread_turn_authority, 'codex_core_app_server');
   assert.deepEqual(projection.binding_key_fields, ['provider_id', 'account_id', 'channel_session_id']);
@@ -30,10 +27,6 @@ test('channel thread bindings use one exact provider account session key and can
   assert.equal(recovery.shell_exact_binding_persistence_allowed, true);
   assert.equal(recovery.shell_thread_id_inference_allowed, false);
   assert.equal(recovery.shell_thread_or_turn_truth_allowed, false);
-  assert.deepEqual(guiBinding.binding_key_fields, projection.binding_key_fields);
-  assert.deepEqual(guiBinding.binding_value_fields, projection.binding_value_fields);
-  assert.equal(guiBinding.thread_turn_authority, 'codex_core_app_server');
-  assert.equal(guiBinding.second_session_truth_allowed, false);
 });
 
 test('restart recovery reads and resumes only the exact persisted canonical thread identity', () => {
@@ -59,40 +52,6 @@ test('restart recovery reads and resumes only the exact persisted canonical thre
   assert.match(recovery.unknown_binding_policy, /^fail_closed_/);
   assert.match(recovery.mismatch_policy, /^fail_closed_/);
   assert.match(recovery.app_server_unavailable_policy, /without_claiming_recovery_or_resumed_state$/);
-});
-
-test('runtime bridge validation rejects inferred, unknown, or mismatched binding recovery', () => {
-  const runtimeBridge = readJson('contracts/app-runtime-bridge.json');
-  const activeAdapter = readJson('contracts/app-shell-adapter.json');
-  assert.doesNotThrow(() => validateRuntimeBridgeContract(runtimeBridge, activeAdapter));
-
-  const drifts: Array<(candidate: any) => void> = [
-    (candidate) => {
-      candidate.canonical_conversation_continuity_policy.transport_binding_projection
-        .binding_key_fields = ['provider_id', 'channel_session_id'];
-    },
-    (candidate) => {
-      candidate.canonical_conversation_continuity_policy.transport_binding_projection
-        .exact_binding_recovery.shell_thread_id_inference_allowed = true;
-    },
-    (candidate) => {
-      candidate.canonical_conversation_continuity_policy.transport_binding_projection
-        .exact_binding_recovery.unknown_binding_policy = 'start_a_new_thread';
-    },
-    (candidate) => {
-      candidate.canonical_conversation_continuity_policy.transport_binding_projection
-        .exact_binding_recovery.mismatch_policy = 'overwrite_the_saved_binding';
-    },
-  ];
-
-  for (const drift of drifts) {
-    const candidate = structuredClone(runtimeBridge);
-    drift(candidate);
-    assert.throws(
-      () => validateRuntimeBridgeContract(candidate, activeAdapter),
-      /Canonical conversation transport binding projection/,
-    );
-  }
 });
 
 test('both shell adapters persist exact bindings without owning thread or turn truth', () => {

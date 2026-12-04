@@ -102,7 +102,6 @@ export function assertHomeSelectionAndIconPolicy(profile: AppProductProfile): vo
   }
   if (
     profile.gui.appearance.visual_source_cohort_ref !== 'contracts/app-gui-visual-source-cohort.json' ||
-    profile.gui.appearance.visual_reference_cohort_ref !== 'contracts/app-gui-visual-reference-cohort.json' ||
     JSON.stringify(profile.gui.appearance.shared_visual_primitives) !==
       JSON.stringify(['composer', 'rail_row', 'icon_button', 'menu', 'settings_row'])
   ) {

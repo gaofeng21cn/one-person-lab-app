@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import YAML from 'yaml';
 import { runWebuiCarrierCli } from '../../scripts/release-webui-carrier.ts';
-import { validateWebuiDeploymentContract } from '../../scripts/validate-active-shell/runtime-bridge-validator/identity-authority.ts';
+import { validateWebuiDeploymentContract } from '../../scripts/validate-webui-deployment-contract.ts';
 
 const appRoot = process.cwd();
 const cliPath = path.join(appRoot, 'scripts', 'release-webui-carrier.ts');

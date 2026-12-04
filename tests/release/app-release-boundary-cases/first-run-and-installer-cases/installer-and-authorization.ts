@@ -10,8 +10,6 @@ import {
   writeFile,
   spawnSync,
   createHash,
-  validateFirstRunMatrix,
-  validateReleaseChannelContract,
   syncAppProductProfileToShell,
   readJson,
 } from "./fixtures.ts";

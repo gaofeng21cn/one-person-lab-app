@@ -22,7 +22,7 @@ const { values } = parseArgs({
   strict: true,
 });
 
-for (const key of ['output', 'artifact', 'artifact-name', 'packaged-tree', 'app-profile', 'gui-contract', 'smoke-harness', 'compiled-expectations', 'qualification-input-manifest', 'app-sha', 'shell-sha', 'version', 'kind', 'actions-run-id', 'actions-artifact-name'] as const) {
+for (const key of ['output', 'artifact', 'artifact-name', 'packaged-tree', 'app-profile', 'smoke-harness', 'qualification-input-manifest', 'app-sha', 'shell-sha', 'version', 'kind', 'actions-run-id', 'actions-artifact-name'] as const) {
   if (!values[key]) throw new Error(`Missing --${key}`);
 }
 if (values.kind !== 'standard' && values.kind !== 'full') throw new Error('--kind must be standard or full');
@@ -31,8 +31,8 @@ const manifest = await buildArtifactCohortV2Async({
   appSha: values['app-sha']!, shellSha: values['shell-sha']!, frameworkSha: values['framework-sha'],
   version: values.version!, kind: values.kind, artifactPath: values.artifact!, artifactName: values['artifact-name']!,
   packagedTreePath: values['packaged-tree']!, appProductProfilePath: values['app-profile']!,
-  guiProductContractPath: values['gui-contract']!, smokeHarnessPath: values['smoke-harness']!,
-  compiledExpectationsPath: values['compiled-expectations']!,
+  guiProductContractPath: values['gui-contract'], smokeHarnessPath: values['smoke-harness']!,
+  compiledExpectationsPath: values['compiled-expectations'],
   qualificationInputManifestPath: values['qualification-input-manifest']!,
   fullInputManifestPath: values['full-input-manifest'] || undefined,
   fullPackageManifestPath: values['full-package-manifest'] || undefined,

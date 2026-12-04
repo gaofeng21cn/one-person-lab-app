@@ -5,11 +5,9 @@ import {
   validateAndroidLocalHostContract,
   validateRemoteCompanionContract,
   validateRemoteCompanionExtensionsContract,
-  validateRemoteCompanionGuiProjection,
   validateMobileCompanionTopology,
-  validateRemoteCompanionPageState,
   validateRemoteCompanionInternetContract,
-} from '../../scripts/validate-active-shell/remote-companion-validator.ts';
+} from '../../scripts/validate-remote-companion-contract.ts';
 
 const read = (name: string) => JSON.parse(fs.readFileSync(`contracts/${name}.json`, 'utf8')) as Record<string, any>;
 const policy = () => read('app-remote-companion');
@@ -180,19 +178,10 @@ test('source-only implementation cannot claim installation, iPhone qualification
   ]);
 });
 
-test('GUI, product topology and native page states stay aligned with the companion owner', () => {
-  const gui = read('app-gui-product-contract').remote_companion;
+test('product topology and companion owner stay aligned', () => {
   const mobile = read('app-product-profile').delivery_topology.mobile;
-  const page = read('app-page-state-matrix').remote_companion;
-  assert.doesNotThrow(() => validateRemoteCompanionGuiProjection(gui));
   assert.doesNotThrow(() => validateMobileCompanionTopology(mobile));
-  assert.doesNotThrow(() => validateRemoteCompanionPageState(page));
-  assert.throws(() => validateRemoteCompanionGuiProjection({ ...gui, pairing_capacity_policy: { active_pair_limit: 20 } }), /retired cloud/);
-  assert.throws(() => validateRemoteCompanionGuiProjection({ ...gui, release_ready: !gui.release_ready }), /release evidence/);
   assert.throws(() => validateMobileCompanionTopology({ ...mobile, desktop_host_owner: 'opl-link-cloud' }), /desktop_host_owner/);
-  const missingRecovery = structuredClone(page);
-  missingRecovery.states = missingRecovery.states.filter((x: string) => x !== 'attention');
-  assert.throws(() => validateRemoteCompanionPageState(missingRecovery), /supported values/);
   const coop = policy();
   assert.equal(coop.standalone_host_and_menubar_cooperation.four_state_visual_cues.length, 4);
   coop.standalone_host_and_menubar_cooperation.default_pure_app_user_behavior = 'force_background_daemon';

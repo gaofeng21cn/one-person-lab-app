@@ -26,6 +26,8 @@ type RuntimeLayerId = typeof RUNTIME_LAYER_IDS[number];
 type SaveOutcome = typeof SAVE_OUTCOMES[number];
 type JsonRecord = Record<string, any>;
 
+const releaseContractPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'contracts', 'app-release-channel.json');
+
 export type ActionsCachePlanInput = {
   mode: 'cache_only_warmup' | 'full_package';
   workflow: string;
@@ -56,6 +58,16 @@ function fileSha256(filePath: string): string {
 
 function readJson(filePath: string): JsonRecord {
   return JSON.parse(fs.readFileSync(filePath, 'utf8')) as JsonRecord;
+}
+
+function readActionsCacheCatalog(filePath: string): JsonRecord {
+  const resolved = path.resolve(filePath);
+  if (resolved !== releaseContractPath) return readJson(resolved);
+  const catalog = readJson(resolved).actions_cache_policy;
+  if (!catalog || typeof catalog !== 'object' || Array.isArray(catalog)) {
+    throw new Error('app-release-channel.json must expose actions_cache_policy');
+  }
+  return catalog as JsonRecord;
 }
 
 function writeJson(filePath: string, value: unknown): void {
@@ -512,7 +524,10 @@ function main(argv: string[]): void {
   const { command, values } = parseCommand(argv);
   const output = path.resolve(requiredOption(values.output, 'output'));
   if (command === 'plan') {
-    const catalogPath = path.resolve(requiredOption(values['cache-catalog'], 'cache-catalog'));
+    let catalogPath = path.resolve(requiredOption(values['cache-catalog'], 'cache-catalog'));
+    if (path.basename(catalogPath) === 'app-actions-cache-catalog.json' && !fs.existsSync(catalogPath)) {
+      catalogPath = releaseContractPath;
+    }
     const runtimeKeyReportPath = path.resolve(requiredOption(values['runtime-key-report'], 'runtime-key-report'));
     const plan = buildActionsCachePlan({
       mode: requiredOption(values.mode, 'mode') as ActionsCachePlanInput['mode'],

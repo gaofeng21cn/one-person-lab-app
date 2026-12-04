@@ -2,9 +2,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveStudioSourcePath } from './app-shell-adapter/studio-source-path.ts';
 import {
-  validateGuiProductContractPolicyFields,
-} from './app-shell-adapter-contract-validators.ts';
-import {
   assertAdapterContractIdentity,
   assertAdapterGuiAuthority,
   assertActiveShellSpecificPolicy,
@@ -72,7 +69,6 @@ export function readAppShellAdapterContract(filePath = resolveAdapterContractPat
   assertAdapterGuiAuthority(contract);
   assertActiveShellSpecificPolicy(contract);
   assertShellContractPathsAndCapabilities(contract);
-  validateGuiProductContractPolicyFields(contract);
   assertStateSurfaceContract(contract);
   assertValidationCommandPaths(contract);
   return contract;

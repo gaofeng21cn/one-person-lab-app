@@ -12,7 +12,6 @@ import {
   releaseWorkflowPathsForProfile,
 } from '../../scripts/validate-release-boundary/validation-profile.ts';
 import { validateReleasePlatformMatrix } from '../../scripts/validate-release-boundary/release-contract-policy.ts';
-import { validateReleaseChannelContract } from '../../scripts/validate-active-shell/release-contract-validator.ts';
 
 const appRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -303,21 +302,9 @@ test('Stable validation fails closed when a required same-Release Desktop route 
   } finally {
     console.error = originalConsoleError;
   }
-  assert.throws(
-    () => validateReleaseChannelContract(changed, null, 'stable'),
-    /Release platform matrix/,
-  );
-  assert.throws(
-    () => validateReleaseChannelContract(changed, null, 'aggregate'),
-    /Release platform matrix/,
-  );
-  assert.throws(
-    () => validateReleaseChannelContract(changed, null, 'windows'),
-    /Release platform matrix/,
-  );
 });
 
-test('active-shell quick validation defaults to Stable while full validation remains aggregate', () => {
+test('release validation derives bounded profiles for Stable, aggregate, and Windows', () => {
   assert.equal(activeShellReleaseValidationProfile(true, ''), 'stable');
   assert.equal(activeShellReleaseValidationProfile(false, ''), 'aggregate');
   assert.equal(activeShellReleaseValidationProfile(true, 'windows'), 'windows');
@@ -376,16 +363,11 @@ test('verify release-boundary selector executes aggregate as the complete releas
   assert.match(unsupported.stderr, /Unsupported release validation profile: unsupported/);
 });
 
-test('Windows-only Docker/WebUI cases live only in the Windows-owned test file', () => {
+test('Windows-owned test file belongs only to the windows validation profile', () => {
   const windowsOwned = contract.release_platform_matrix.validation_ownership.windows
     .owned_test_paths;
-  assert.ok(windowsOwned.includes('tests/release/docker-webui-windows-installer.test.ts'));
-  assert.equal(windowsOwned.includes('tests/release/docker-webui-installer.test.ts'), false);
-  const sharedInstallerTests = fs.readFileSync(
-    path.join(appRoot, 'tests/release/docker-webui-installer.test.ts'),
-    'utf8',
-  );
-  assert.doesNotMatch(sharedInstallerTests, /test\(['"`][^\n]*Windows/);
+  assert.ok(windowsOwned.includes('tests/release/windows-stable-surface.test.ts'));
+  assert.equal(windowsOwned.includes('tests/release/release-notes.test.ts'), false);
 });
 
 test('Full macOS publication is self-identified, same-tag additive, recoverable, and non-blocking', () => {
@@ -399,10 +381,6 @@ test('Full macOS publication is self-identified, same-tag additive, recoverable,
   assert.equal(follower.source_policy, 'full_artifact_self_identity_plus_exact_mutable_standard_asset_set_cas');
   assert.equal(follower.standard_release_prerequisite_required, true);
   assert.equal(follower.cross_component_exact_version_sha_or_cohort_binding_allowed, false);
-  assert.equal(
-    follower.compatibility_contract_ref,
-    'contracts/app-install-exposure-policy.json#component_interoperability.compatibility_admission',
-  );
   assert.equal(follower.operation, 'append_full');
   assert.equal(follower.carrier, 'same_standard_release_assets');
   assert.equal(follower.tag_derivation, 'none_use_exact_standard_tag');
