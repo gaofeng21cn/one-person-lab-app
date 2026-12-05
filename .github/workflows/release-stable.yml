@@ -451,6 +451,7 @@ jobs:
           OPL_DESKTOP_RELEASE_IDENTITY=stable \
             OPL_DESKTOP_NOTARIZATION_RECEIPT="$PWD/${shell_root}/out/standard-apple-notarization-receipt.json" \
             node "${shell_root}/scripts/desktop/macos-distribution.mjs" --require-release-trust
+          cp standard-dependency-resolution/qualification-input-manifest.json "${shell_root}/out/qualification-input-manifest.json"
 
       - name: Restore macOS keychain on self-hosted runner
         if: ${{ always() && runner.environment == 'self-hosted' }}
@@ -477,7 +478,7 @@ jobs:
             ${{ needs.prepare.outputs.shell_root }}/out/latest-arm64-mac.yml
             ${{ needs.prepare.outputs.shell_root }}/out/standard-apple-notarization-receipt.json
             ${{ needs.prepare.outputs.shell_root }}/out/standard-gatekeeper-launch-policy.json
-            standard-dependency-resolution/qualification-input-manifest.json
+            ${{ needs.prepare.outputs.shell_root }}/out/qualification-input-manifest.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -1160,18 +1161,27 @@ jobs:
           export NODE_OPTIONS="--require=\"$preload\""
 
           export OPL_FRAMEWORK_ROOT="$PWD/one-person-lab"
+          export OPL_FULL_FRAMEWORK_REF='${{ needs.prepare.outputs.framework_ref }}'
           export OPL_FULL_INCLUDE_BUN_RUNTIME="${OPL_FULL_INCLUDE_BUN_RUNTIME:-0}"
           export OPL_FULL_MAS_ROOT="$PWD/med-autoscience"
+          export OPL_FULL_MAS_REF='${{ steps.full_inputs.outputs.med-autoscience }}'
           export OPL_FULL_MAS_SCHOLAR_SKILLS_ROOT="$PWD/mas-scholar-skills"
+          export OPL_FULL_MAS_SCHOLAR_SKILLS_REF='${{ steps.full_inputs.outputs.mas-scholar-skills }}'
           export OPL_FULL_MAC_ROOT="$PWD/med-autocast"
-          export OPL_FULL_MAC_MEDIA_ASSETS_ROOT="$PWD/mac-media-assets"
           export OPL_FULL_MAG_ROOT="$PWD/med-autogrant"
+          export OPL_FULL_MAG_REF='${{ steps.full_inputs.outputs.med-autogrant }}'
           export OPL_FULL_RCA_ROOT="$PWD/redcube-ai"
+          export OPL_FULL_RCA_REF='${{ steps.full_inputs.outputs.redcube-ai }}'
           export OPL_FULL_META_AGENT_ROOT="$PWD/opl-meta-agent"
+          export OPL_FULL_META_AGENT_REF='${{ steps.full_inputs.outputs.opl-meta-agent }}'
           export OPL_FULL_BOOKFORGE_ROOT="$PWD/opl-bookforge"
+          export OPL_FULL_BOOKFORGE_REF='${{ steps.full_inputs.outputs.opl-bookforge }}'
           export OPL_FULL_OPL_FLOW_ROOT="$PWD/opl-flow"
+          export OPL_FULL_OPL_FLOW_REF='${{ steps.full_inputs.outputs.opl-flow }}'
           export OPL_FULL_OFFICECLI_ROOT="$PWD/OfficeCLI"
+          export OPL_FULL_OFFICECLI_REF='${{ steps.full_inputs.outputs.officecli_ref }}'
           export OPL_FULL_MINERU_ROOT="$PWD/MinerU-Ecosystem"
+          export OPL_FULL_MINERU_REF='${{ steps.full_inputs.outputs.mineru_ref }}'
           export OPL_FULL_MINERU_OPEN_API_BIN="$(command -v mineru-open-api)"
           export OPL_FULL_MINERU_DOCUMENT_EXTRACTOR_ROOT="$PWD/one-person-lab-app/assets/companion-skills/mineru-document-extractor"
 
@@ -1211,6 +1221,7 @@ jobs:
             --runtime-root "$mounted_runtime_root" \
             --expected-team-id "$EXPECTED_TEAM_ID" \
             --output one-person-lab-app/dist/opl-full-release/full-runtime-native-trust.json
+          cp "$OPL_RELEASE_DEPENDENCY_MANIFEST" one-person-lab-app/dist/opl-full-release/qualification-input-manifest.json
 
       - name: Restore macOS keychain on self-hosted runner
         if: ${{ always() && runner.environment == 'self-hosted' }}
@@ -1224,7 +1235,7 @@ jobs:
             one-person-lab-app/dist/opl-full-release/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-mac-arm64.dmg
             one-person-lab-app/dist/opl-full-release/full-apple-notarization-receipt.json
             one-person-lab-app/dist/opl-full-release/full-runtime-native-trust.json
-            ${{ env.OPL_RELEASE_DEPENDENCY_MANIFEST }}
+            one-person-lab-app/dist/opl-full-release/qualification-input-manifest.json
           if-no-files-found: error
           retention-days: 14
 
