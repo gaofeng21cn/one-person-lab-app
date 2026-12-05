@@ -74,24 +74,20 @@ export function projectCodexModelPolicyContracts(
     reasoningEffort,
   );
   policy.catalog_unavailable_fallback = configuredDefault;
+  display.visible_models = display.visible_models.filter(
+    (option: JsonObject) => !/^gemini(?:-|$)/i.test(String(option?.id ?? "")),
+  );
+  policy.frontier_model_preference_order = policy.frontier_model_preference_order.filter(
+    (id: unknown) => !/^gemini(?:-|$)/i.test(String(id ?? "")),
+  );
   const agyOverrides: Record<string, string> = {};
   const agyAdmitted = Array.isArray(productProfile.agy?.admitted_models)
     ? productProfile.agy.admitted_models
     : [];
   for (const agyModel of agyAdmitted) {
-    if (!agyModel || typeof agyModel.id !== 'string' || !agyModel.id.trim()) continue;
-    if (!display.visible_models.some((option: JsonObject) => option.id === agyModel.id)) {
-      display.visible_models.push({
-        id: agyModel.id,
-        label_zh: requireNonEmptyString(agyModel.label_zh, `agy.admitted_models(${agyModel.id}).label_zh`),
-        label_en: requireNonEmptyString(agyModel.label_en, `agy.admitted_models(${agyModel.id}).label_en`),
-      });
-    }
-    if (!policy.frontier_model_preference_order.includes(agyModel.id)) {
-      policy.frontier_model_preference_order.push(agyModel.id);
-    }
+    if (!agyModel || typeof agyModel.id !== "string" || !agyModel.id.trim()) continue;
     const effort = requireNonEmptyString(
-      agyModel.default_reasoning_effort ?? productProfile.agy?.default_reasoning_effort ?? 'xhigh',
+      agyModel.default_reasoning_effort ?? productProfile.agy?.default_reasoning_effort ?? "xhigh",
       `agy.admitted_models(${agyModel.id}).default_reasoning_effort`,
     );
     display.user_reasoning_effort_options = includeReasoningEffort(

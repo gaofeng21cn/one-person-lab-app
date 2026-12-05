@@ -47,7 +47,11 @@ export function parseBundledCodexModels(value: unknown): BundledCodexModel[] {
   return models.map(({ slug, display_name, visibility }) => ({ slug, display_name, visibility }));
 }
 
-/** Membership follows upstream; Auto's model and reasoning remain App decisions. */
+/**
+ * Membership of static Codex models follows upstream bundled Codex catalog;
+ * Gemini models are discovered dynamically at runtime (fail-open, never statically forced),
+ * while `gemini-4-neon` keeps its `xhigh` default reasoning effort override.
+ */
 export function projectBundledCodexModels(
   profile: Record<string, any>,
   models: BundledCodexModel[],
@@ -70,20 +74,14 @@ export function projectBundledCodexModels(
     const label = model.display_name.replace(/^GPT[- ]/i, '').replaceAll('-', ' ');
     return { id: model.slug, label_zh: old?.label_zh ?? label, label_en: old?.label_en ?? label };
   });
-  const agyAdmitted = Array.isArray(next.agy?.admitted_models) ? next.agy.admitted_models : [];
-  const codexIds = new Set(codexVisibleModels.map((model) => model.id));
-  const agyVisibleModels = agyAdmitted
-    .filter((model: any) => typeof model?.id === 'string' && model.id.trim() && !codexIds.has(model.id))
-    .map((model: { id: string; label_zh: string; label_en: string }) => {
-      const old = existing.get(model.id);
-      return {
-        id: model.id,
-        label_zh: old?.label_zh ?? model.label_zh,
-        label_en: old?.label_en ?? model.label_en,
-      };
-    });
-  display.visible_models = [...codexVisibleModels, ...agyVisibleModels];
+  display.visible_models = codexVisibleModels;
   policy.builtin_model_catalog_source = bundledCodexCatalogSource;
   policy.frontier_model_preference_order = display.visible_models.map((model: { id: string }) => model.id);
+  const defaultAgyModel = next.agy?.default_model || 'gemini-4-neon';
+  const defaultAgyEffort = next.agy?.default_reasoning_effort || 'xhigh';
+  policy.known_model_reasoning_effort_overrides = {
+    ...policy.known_model_reasoning_effort_overrides,
+    [defaultAgyModel]: defaultAgyEffort,
+  };
   return next;
 }
