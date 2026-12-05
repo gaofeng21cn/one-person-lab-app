@@ -46,6 +46,7 @@ import { buildRuntimeCacheKeyReport } from './build-full-first-install-package/r
 import { resolveRuntimeSources } from './build-full-first-install-package/runtime-sources.ts';
 import { prepareRuntime } from './build-full-first-install-package/staging.ts';
 import { materializeFullCodexOfflineSeed } from './build-full-first-install-package/codex-offline-seed.ts';
+import { materializeFullAgyOfflineSeed } from './build-full-first-install-package/agy-offline-seed.ts';
 import { resolveOfficeCliReleaseSource } from './build-full-first-install-package/upstream-release.ts';
 import { resolveFullCarrierProfile } from './build-full-first-install-package/carrier-profile.ts';
 import { fileSha256 } from './release-file-helpers.ts';
@@ -286,6 +287,7 @@ async function main() {
 
     timing.start('offline_seed');
     materializeFullCodexOfflineSeed(prepared);
+    materializeFullAgyOfflineSeed(prepared);
 
     const cacheEventsWrittenAt = monotonicSeconds();
     const standardBaseDir = process.env.OPL_FULL_STANDARD_BASE_DIR?.trim();

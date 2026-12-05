@@ -72,8 +72,30 @@ One Person Lab App 将 **Codex CLI（`codex`）** 与 **AGY CLI（`agy`，Antigr
 | **宿主与扩展 MCP 工具桥** | `-c mcp_servers.<id>.*` 挂载 `opl_studio_dsh`、`sharedAppsMcp`、`dsh_cua` | `OplHostCore` 抽离公共 `HostMcpTopology`，写入会话临时 `--settings` 的 `mcpServers`（合并宿主三桥与已启用 Package MCP） |
 | **三档权限与执行模式** | `:danger-full-access` / `:workspace` / `:read-only` | 分别映射 `--dangerously-skip-permissions --mode auto`、`--mode accept-edits --add-dir <cwd>`、`--mode plan --sandbox`；`stream-json` 工具调用与流式文本块归一化为前端统一 `codex/*` 事件流 |
 
-## 6. 验证门禁
+## 6. 多源缓存加速、单文件双离线种子、确定性冷启动与多级弹性回退
 
-1. `one-person-lab`：`npm run v2:test` 覆盖 Gateway 双分组登录/刷新/修复/断连、单分组缺失保下限降级、`agy-sync` 投射与全局指令双端镜像。
-2. `opl-studio`：`npm run test:webui-host`、`bun run scripts/model-policy-regression.ts` 与 `npm run validate:candidate` 覆盖 `gemini-4-neon` 默认 `xhigh` 解析、`OplExecutionRouter` 按模型族路由、跨后端伴生会话接力、MCP/Skill/Agent 同构注入与 ACP 流式事件转换。
-3. `one-person-lab-app`：`npm test`（含 `codex:model-policy:check`）校验产品契约、双默认依赖声明与文档边界无漂移。
+面向离线交付与受限企业网络场景，双后端运行时采用四层递进保障：
+
+### 6.1 第一层（单文件首装交付）：`Full` 单文件包内置双引擎离线种子
+
+- **双种子对称封装**：在 `One-Person-Lab-Full-<version>-mac-arm64.dmg`（及可选独立离线补充包 `.oplpack`）的 `runtime-payloads/` 下并列封装 `codex_offline_seed`（`opl_full_codex_offline_seed.v1`）与 `agy_offline_seed`（`opl_full_agy_offline_seed.v1`，采用 `zstd` 压缩，绑定精确 SHA-256 与字节数）。
+- **冷启动零下载激活**：桌面端 `codex-offline-seed.mjs` 与 `agy-offline-seed.mjs` 在首次启动时校验离线种子摘要，通过 Framework `codex_install` 与 `agy_install` 动作将双 CLI 原子部署至受管运行时目录（`runtime/current/bin/{codex,agy}`），无需首启联网下载。
+
+### 6.2 第二层（边缘镜像与静默热更）：`opl-dl-cache` `/runtime-deps/*`
+
+边缘缓存服务 `opl-dl-cache`（部署于香港节点 `opl-hub-hk`）提供 `/runtime-deps/manifest.json`、`/runtime-deps/npm/@openai/codex/*`、`/runtime-deps/codex/*` 与 `/runtime-deps/agy/*` 白名单校验路由；Framework 默认优先请求镜像源（`OPL_DL_MIRROR_BASE_URL`，默认对应网关同域 `dl.*` 下载加速端点，3 秒连接超时），不可用时自动回退上游官方源，全程强制校验摘要。
+
+### 6.3 第三层（确定性冷启动收敛）：受管更新与本地拓扑隔离
+
+Framework 环境构建与 `opl-agy-native` 默认设置 `AGY_CLI_DISABLE_AUTO_UPDATE=true`、`NO_UPDATE_NOTIFIER=1`、`ANTIGRAVITY_SENTRY_SAMPLE_RATE=0` 与 `DO_NOT_TRACK=1`，并在每轮临时 `--settings` JSON 中配置 `"agy-plugin-marketplaces": []` 与 `"enable-marketplace-search-tool": false`，直接挂载本地 `HostMcpTopology` 与 `skillDirs`。
+
+### 6.4 第四层（保下限弹性回退）：内置轻量执行核 `EmbeddedGeminiHarness` 与本地导入
+
+当本机尚无 `agy` 可执行文件且后台预热暂未完成时，`@gaofeng21cn/opl-agy-native` 自动切换至零外部二进制依赖的 `EmbeddedGeminiHarness` 流式执行核（通过已配置模型网关调用 `gemini-4-neon` 默认 `xhigh`，桥接工作区工具与 MCP 并共用 `agy-threads-index.json`）；同时支持 `agy_import` 从本地校验摘要后原子导入受管 `agy`。
+
+## 7. 验证门禁
+
+1. `opl-instance-gaofeng/ops/opl-dl-cache`：覆盖 `/runtime-deps/manifest.json` 聚合、`/runtime-deps/codex/*` 与 `/runtime-deps/agy/*` 摘要校验落盘、未登记摘要拒绝及 `Range` 续传。
+2. `one-person-lab`：`npm run v2:test` 覆盖 Gateway 双分组配钥、确定性启动环境变量、镜像优先与上游回退、`agy_offline_seed` / 本地离线导入及 `agy-sync` 投射。
+3. `opl-studio`：`npm run test:webui-host`、`bun run scripts/model-policy-regression.ts` 与桌面测试覆盖 `gemini-4-neon` 默认 `xhigh` 解析、`OplExecutionRouter` 路由、确定性 `--settings` 配置、`L2 EmbeddedGeminiHarness` 工具循环与 `agy-offline-seed.mjs` 冷启动解包。
+4. `one-person-lab-app`：`npm run test:source` 校验产品契约、双默认依赖声明、双离线种子与文档边界无漂移。

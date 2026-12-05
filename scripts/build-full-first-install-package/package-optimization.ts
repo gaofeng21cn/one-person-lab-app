@@ -8,6 +8,7 @@ import {
 import { directorySizeBytes } from './filesystem.ts';
 import { resolveFullCarrierProfile } from './carrier-profile.ts';
 import { assertFullCodexOfflineSeed } from './codex-offline-seed.ts';
+import { assertFullAgyOfflineSeed } from './agy-offline-seed.ts';
 
 const APP_BUNDLE_TRIM_REPORT_SCHEMA = 'opl_full_app_bundle_trim_report.v1';
 const PACKAGE_BOUNDARY_AUDIT_SCHEMA = 'opl_full_package_boundary_audit.v2';
@@ -202,6 +203,8 @@ export function auditFullPackageBundleBoundaries(
   );
   const codexOfflineSeedPresent = manifest?.codex_offline_seed
     ? assertFullCodexOfflineSeed(fullRuntimeRoot, manifest.codex_offline_seed) : false;
+  const agyOfflineSeedPresent = manifest?.agy_offline_seed
+    ? assertFullAgyOfflineSeed(fullRuntimeRoot, manifest.agy_offline_seed) : false;
   const codexCarrierAudit = {
     schema: 'opl_codex_native_carrier_audit.v1',
     runtime_count: 0,
@@ -272,6 +275,7 @@ export function auditFullPackageBundleBoundaries(
       native_codex_external_carrier_present: carrier.codexCarrier === 'opl_codex_native',
       native_codex_embedded_payload_present: false,
       codex_offline_seed_present: codexOfflineSeedPresent,
+      agy_offline_seed_present: agyOfflineSeedPresent,
       claude_payload_absent: codexCarrierAudit.claude_payload_absent,
       codex_carrier_audit: codexCarrierAudit,
       framework_codex_payload_absent: forbiddenFrameworkCodexPaths.every((entry) => !entry.exists),
@@ -351,6 +355,8 @@ function buildFullPackageOptimizationSection(args: {
         args.boundaryAudit.full_package_boundary?.framework_codex_payload_absent,
       codex_offline_seed_present:
         args.boundaryAudit.full_package_boundary?.codex_offline_seed_present,
+      agy_offline_seed_present:
+        args.boundaryAudit.full_package_boundary?.agy_offline_seed_present,
       forbidden_framework_codex_paths:
         args.boundaryAudit.full_package_boundary?.forbidden_framework_codex_paths,
       dedupe_policy: args.boundaryAudit.full_package_boundary?.dedupe_policy,
