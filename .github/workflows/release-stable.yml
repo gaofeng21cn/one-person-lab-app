@@ -576,10 +576,14 @@ jobs:
 
       - name: Upload Standard clean-VM smoke logs
         if: ${{ always() }}
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opl-standard-vm-smoke-${{ github.run_id }}
-          path: artifacts/opl-first-run-vm
+          path: |
+            artifacts/opl-first-run-vm
+            !artifacts/opl-first-run-vm/codex-npm-cache
+            !artifacts/opl-first-run-vm/codex-package-tarballs
           if-no-files-found: warn
           retention-days: 14
 
@@ -1330,10 +1334,14 @@ jobs:
 
       - name: Upload Full clean-VM smoke logs
         if: ${{ always() }}
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opl-full-vm-smoke-${{ github.run_id }}
-          path: artifacts/opl-first-run-vm
+          path: |
+            artifacts/opl-first-run-vm
+            !artifacts/opl-first-run-vm/codex-npm-cache
+            !artifacts/opl-first-run-vm/codex-package-tarballs
           if-no-files-found: warn
           retention-days: 14
 
