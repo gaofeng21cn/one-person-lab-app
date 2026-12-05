@@ -259,8 +259,8 @@ jobs:
           local_image="$(cat webui-out/local-image-ref.txt)"
           docker tag "$local_image" "$CANDIDATE_TAG"
           docker push "$CANDIDATE_TAG"
-          inspect_output="$(docker buildx imagetools inspect "$CANDIDATE_TAG")"
-          digest="$(printf '%s\n' "$inspect_output" | awk '$1 == "Digest:" { print $2; exit }')"
+          # Drain inspect output so pipefail reports actual Docker errors.
+          digest="$(docker buildx imagetools inspect "$CANDIDATE_TAG" | awk '$1 == "Digest:" && !found { print $2; found = 1 }')"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           mkdir -p arch-digest
           printf '%s\n' "${IMAGE_REPO}@${digest}" > "arch-digest/${{ matrix.architecture }}.ref"
@@ -319,8 +319,8 @@ jobs:
           tag_flags=()
           for t in "${tags[@]}"; do tag_flags+=(--tag "$t"); done
           docker buildx imagetools create "${tag_flags[@]}" "$amd64_ref" "$arm64_ref"
-          inspect_output="$(docker buildx imagetools inspect "${IMAGE_REPO}:${VERSION}")"
-          digest="$(printf '%s\n' "$inspect_output" | awk '$1 == "Digest:" { print $2; exit }')"
+          # Drain inspect output so pipefail reports actual Docker errors.
+          digest="$(docker buildx imagetools inspect "${IMAGE_REPO}:${VERSION}" | awk '$1 == "Digest:" && !found { print $2; found = 1 }')"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "Published ${IMAGE_REPO}:${VERSION} (${digest}) with tags: ${tags[*]}"
