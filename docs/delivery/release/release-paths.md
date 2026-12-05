@@ -1,6 +1,6 @@
 # Studio 发布路径与矩阵
 
-本页是 One Person Lab App 的发布入口索引，不保存某次发布的状态账本。平台与产品边界由 [`app-release-channel.json`](../../../contracts/app-release-channel.json)、[`app-shell-adapter.json`](../../../contracts/app-shell-adapter.json)、[`.opl-release.json`](../../../.opl-release.json) 和 `.github/workflows/*.yml` 共同决定；操作规程见 [SOP](stable-release-sop.md)。
+本页是 One Person Lab App 的发布入口索引，不保存某次发布的状态账本。平台与产品边界由 [`app-release-channel.json`](../../../contracts/app-release-channel.json)、[`app-shell-adapter.json`](../../../contracts/app-shell-adapter.json)、[`.opl-release.json`](../../../.opl-release.json) 和 `.github/workflows/*.yml` 共同决定；操作规程见 [SOP](stable-release-sop.md)，面向引擎式更新与 `Stable / Canary` 通道演进的架构规范见 [`engine-update-and-release-channels.md`](engine-update-and-release-channels.md)。
 
 ## 工作流清单（4 个扁平入口）
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | [`ci.yml`](../../../.github/workflows/ci.yml) | `pull_request`、`push(main)`、`workflow_dispatch` | 源码单测、TypeScript 类型检查、Workflow 校验与发布边界测试（`test:release:ci`） |
 | [`release-stable.yml`](../../../.github/workflows/release-stable.yml) | `workflow_dispatch` | 按需低频执行 Stable macOS Standard / Clean-VM / macOS Full / Clean-VM / Windows x64 / Linux x64 / Docker WebUI / Homebrew Cask 与 `opl-release` 回执 |
-| [`release-nightly.yml`](../../../.github/workflows/release-nightly.yml) | 每日 `schedule` 或 `workflow_dispatch` | 带壳层指纹门控（`oplShellFingerprint` + 首装引导输入未变时回传 `unchanged` 免构建）；发生壳层/引导变更或 `force_build=true` 时发布 macOS arm64 Nightly prerelease 与 `one-person-lab-nightly` Homebrew Cask |
+| [`release-nightly.yml`](../../../.github/workflows/release-nightly.yml) | 按需 `workflow_dispatch`（每日定时已退役，日常先行体验改由 `Canary` 清单流承载） | 带壳层指纹门控（`oplShellFingerprint` + 首装引导输入未变时回传 `unchanged` 免构建）；发生壳层/引导变更或 `force_build=true` 时发布 macOS arm64 Nightly prerelease 与 `one-person-lab-nightly` Homebrew Cask |
 | [`release-webui.yml`](../../../.github/workflows/release-webui.yml) | `workflow_dispatch` | 独立构建多架构 Docker WebUI（`linux/amd64` + `linux/arm64`）、推送 GHCR、生成构建溯源 attestation 并可选晋级 `:stable` / `:latest` |
 
 辅助 Composite Actions 仅保留两项：

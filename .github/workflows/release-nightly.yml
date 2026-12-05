@@ -6,9 +6,10 @@ run-name: >-
     || github.event_name == 'schedule' && 'OPL Standard Nightly (scheduled-production)'
     || 'OPL Standard Nightly (development-validation)' }}
 
+# Daily scheduled heavy Nightly DMG builds are retired; routine Canary updates
+# flow via /channels/canary/manifest.json. Keep on-demand workflow_dispatch only
+# for rare Electron/desktop shell prerelease validation.
 on:
-  schedule:
-    - cron: '17 19 * * *'
   workflow_dispatch:
     inputs:
       opl_release_control_run_id:
