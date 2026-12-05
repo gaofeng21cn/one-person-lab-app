@@ -543,7 +543,7 @@ jobs:
           OPL_CODEX_PREWARM_MANIFEST=vm-inputs/qualification-input-manifest.json \
             node scripts/prefetch-codex-package-install-assets.mjs
           codex_tarball="artifacts/opl-first-run-vm/codex-package-tarballs/openai-codex-darwin-arm64.tgz"
-          codex_version="$(jq -er .runtime_payloads.codex_cli.platform.version vm-inputs/qualification-input-manifest.json)"
+          codex_version="$(jq -er .runtime_payloads.codex_cli.version vm-inputs/qualification-input-manifest.json)"
 
           fw_archive="$RUNNER_TEMP/opl-framework.tar.gz"
           git -C one-person-lab archive --format=tar.gz --prefix=one-person-lab/ HEAD -o "$fw_archive"
@@ -1168,6 +1168,7 @@ jobs:
           export OPL_FULL_MAS_SCHOLAR_SKILLS_ROOT="$PWD/mas-scholar-skills"
           export OPL_FULL_MAS_SCHOLAR_SKILLS_REF='${{ steps.full_inputs.outputs.mas-scholar-skills }}'
           export OPL_FULL_MAC_ROOT="$PWD/med-autocast"
+          export OPL_FULL_MAC_MEDIA_ASSETS_ROOT="$PWD/mac-media-assets"
           export OPL_FULL_MAG_ROOT="$PWD/med-autogrant"
           export OPL_FULL_MAG_REF='${{ steps.full_inputs.outputs.mag }}'
           export OPL_FULL_RCA_ROOT="$PWD/redcube-ai"
@@ -1300,7 +1301,7 @@ jobs:
           OPL_CODEX_PREWARM_MANIFEST=vm-inputs/qualification-input-manifest.json \
             node scripts/prefetch-codex-package-install-assets.mjs
           codex_tarball="artifacts/opl-first-run-vm/codex-package-tarballs/openai-codex-darwin-arm64.tgz"
-          codex_version="$(jq -er .runtime_payloads.codex_cli.platform.version vm-inputs/qualification-input-manifest.json)"
+          codex_version="$(jq -er .runtime_payloads.codex_cli.version vm-inputs/qualification-input-manifest.json)"
 
           dmg="vm-inputs/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-mac-arm64.dmg"
           dmg_sha="$(shasum -a 256 "$dmg" | awk '{print $1}')"
