@@ -1001,17 +1001,17 @@ jobs:
       - name: Checkout frozen Full sibling repositories
         env:
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          REFS_JSON: ${{ toJSON(steps.full_inputs.outputs) }}
         run: |
           set -euo pipefail
           checkout_repo() {
             local org_repo="$1" dest="$2" ref="$3"
+            : "${ref:?Missing resolved source ref for $org_repo}"
             git init -q "$dest"
             git -C "$dest" remote add origin "https://github.com/${org_repo}.git"
             git -C "$dest" fetch --quiet --depth 1 origin "$ref"
             git -C "$dest" checkout -q FETCH_HEAD
           }
-          checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.med-autoscience }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.mas }}'
           checkout_repo "${OPL_FAMILY_OWNER}/mas-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}'
           checkout_repo "${OPL_FAMILY_OWNER}/med-autocast" med-autocast '${{ steps.full_inputs.outputs.med-autocast }}'
           git init -q mac-media-assets
@@ -1021,10 +1021,10 @@ jobs:
           git -C mac-media-assets fetch --quiet --depth 1 --filter=blob:none origin '${{ steps.full_inputs.outputs.mac-media-assets }}'
           git -C mac-media-assets checkout -q FETCH_HEAD
           node --experimental-strip-types one-person-lab-app/scripts/prepare-catalog-media-seed.ts --root mac-media-assets
-          checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.med-autogrant }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/redcube-ai" redcube-ai '${{ steps.full_inputs.outputs.redcube-ai }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/opl-meta-agent" opl-meta-agent '${{ steps.full_inputs.outputs.opl-meta-agent }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/opl-bookforge" opl-bookforge '${{ steps.full_inputs.outputs.opl-bookforge }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.mag }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/redcube-ai" redcube-ai '${{ steps.full_inputs.outputs.rca }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-meta-agent" opl-meta-agent '${{ steps.full_inputs.outputs.oma }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-bookforge" opl-bookforge '${{ steps.full_inputs.outputs.obf }}'
           checkout_repo "${OPL_FAMILY_OWNER}/opl-flow" opl-flow '${{ steps.full_inputs.outputs.opl-flow }}'
           checkout_repo "iOfficeAI/OfficeCLI" OfficeCLI '${{ steps.full_inputs.outputs.officecli_ref }}'
           checkout_repo "opendatalab/MinerU-Ecosystem" MinerU-Ecosystem '${{ steps.full_inputs.outputs.mineru_ref }}'
@@ -1164,18 +1164,18 @@ jobs:
           export OPL_FULL_FRAMEWORK_REF='${{ needs.prepare.outputs.framework_ref }}'
           export OPL_FULL_INCLUDE_BUN_RUNTIME="${OPL_FULL_INCLUDE_BUN_RUNTIME:-0}"
           export OPL_FULL_MAS_ROOT="$PWD/med-autoscience"
-          export OPL_FULL_MAS_REF='${{ steps.full_inputs.outputs.med-autoscience }}'
+          export OPL_FULL_MAS_REF='${{ steps.full_inputs.outputs.mas }}'
           export OPL_FULL_MAS_SCHOLAR_SKILLS_ROOT="$PWD/mas-scholar-skills"
           export OPL_FULL_MAS_SCHOLAR_SKILLS_REF='${{ steps.full_inputs.outputs.mas-scholar-skills }}'
           export OPL_FULL_MAC_ROOT="$PWD/med-autocast"
           export OPL_FULL_MAG_ROOT="$PWD/med-autogrant"
-          export OPL_FULL_MAG_REF='${{ steps.full_inputs.outputs.med-autogrant }}'
+          export OPL_FULL_MAG_REF='${{ steps.full_inputs.outputs.mag }}'
           export OPL_FULL_RCA_ROOT="$PWD/redcube-ai"
-          export OPL_FULL_RCA_REF='${{ steps.full_inputs.outputs.redcube-ai }}'
+          export OPL_FULL_RCA_REF='${{ steps.full_inputs.outputs.rca }}'
           export OPL_FULL_META_AGENT_ROOT="$PWD/opl-meta-agent"
-          export OPL_FULL_META_AGENT_REF='${{ steps.full_inputs.outputs.opl-meta-agent }}'
+          export OPL_FULL_META_AGENT_REF='${{ steps.full_inputs.outputs.oma }}'
           export OPL_FULL_BOOKFORGE_ROOT="$PWD/opl-bookforge"
-          export OPL_FULL_BOOKFORGE_REF='${{ steps.full_inputs.outputs.opl-bookforge }}'
+          export OPL_FULL_BOOKFORGE_REF='${{ steps.full_inputs.outputs.obf }}'
           export OPL_FULL_OPL_FLOW_ROOT="$PWD/opl-flow"
           export OPL_FULL_OPL_FLOW_REF='${{ steps.full_inputs.outputs.opl-flow }}'
           export OPL_FULL_OFFICECLI_ROOT="$PWD/OfficeCLI"
@@ -1400,9 +1400,10 @@ jobs:
     needs: [prepare, publish-standard, publish-full]
     if: >-
       ${{ !cancelled()
-        && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'full' || inputs.targets == 'homebrew')
-        && (needs['publish-standard'].result == 'success' || needs['publish-standard'].result == 'skipped')
-        && (needs['publish-full'].result == 'success' || needs['publish-full'].result == 'skipped') }}
+        && needs.prepare.result == 'success'
+        && (inputs.targets == 'homebrew'
+          || ((inputs.targets == 'all' || inputs.targets == 'standard') && needs['publish-standard'].result == 'success')
+          || ((inputs.targets == 'all' || inputs.targets == 'full') && needs['publish-full'].result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release-stable
@@ -1423,6 +1424,8 @@ jobs:
 
       - name: Sync Homebrew Casks from published GitHub Release
         env:
+          SYNC_STANDARD: ${{ inputs.targets == 'homebrew' || needs['publish-standard'].result == 'success' }}
+          SYNC_FULL: ${{ inputs.targets == 'homebrew' || needs['publish-full'].result == 'success' }}
           GH_TOKEN: ${{ github.token }}
           OPL_HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.OPL_HOMEBREW_TAP_DEPLOY_KEY }}
         run: |
@@ -1432,7 +1435,7 @@ jobs:
           updater_version='${{ needs.prepare.outputs.updater_version }}'
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets > release-assets.json
 
-          if [ '${{ inputs.targets }}' = 'all' ] || [ '${{ inputs.targets }}' = 'standard' ] || [ '${{ inputs.targets }}' = 'homebrew' ]; then
+          if [ "$SYNC_STANDARD" = true ]; then
             std_name="One-Person-Lab-${version}-mac-arm64.dmg"
             std_sha="$(jq -er --arg n "$std_name" '.assets[] | select(.name == $n) | .digest' release-assets.json)"
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern opl-app-component-manifest.json --clobber
@@ -1450,7 +1453,7 @@ jobs:
 
           full_name="One-Person-Lab-Full-${version}-mac-arm64.dmg"
           full_sha="$(jq -r --arg n "$full_name" '.assets[] | select(.name == $n) | .digest // empty' release-assets.json)"
-          if [ -n "$full_sha" ] && ([ '${{ inputs.targets }}' = 'all' ] || [ '${{ inputs.targets }}' = 'full' ] || [ '${{ inputs.targets }}' = 'homebrew' ]); then
+          if [ "$SYNC_FULL" = true ] && [ -n "$full_sha" ]; then
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern opl-app-component-manifest.json --clobber
             node scripts/push-homebrew-cask.mjs \
               --channel stable \
@@ -1467,7 +1470,9 @@ jobs:
   webui:
     name: Build and publish multi-arch WebUI
     needs: [prepare, publish-standard]
-    if: ${{ !cancelled() && (inputs.targets == 'all' || inputs.targets == 'webui') && (needs['publish-standard'].result == 'success' || needs['publish-standard'].result == 'skipped') }}
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success'
+        && (inputs.targets == 'webui' || (inputs.targets == 'all' && needs['publish-standard'].result == 'success')) }}
     permissions:
       contents: read
       packages: write
