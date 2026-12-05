@@ -56,6 +56,7 @@ test('Full release job verifies embedded signatures and outer Gatekeeper trust c
     (step: any) => step.name === 'Build, notarize, and verify Full macOS DMG',
   );
   assert.ok(verification);
+  assert.equal(verification.env.OPL_MAC_STRICT_SIGNING_CHECKS, 'true');
   const nativeCall = verification.run.match(/node --experimental-strip-types [^\n]*verify-full-runtime-native-trust\.ts[\s\S]*?--output [^\n]+/);
   assert.ok(nativeCall);
   assert.match(nativeCall[0], /--expected-team-id/);

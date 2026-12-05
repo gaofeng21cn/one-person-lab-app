@@ -1140,6 +1140,7 @@ jobs:
           OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
           OPL_SHELL_FINGERPRINT: ${{ needs.prepare.outputs.shell_fingerprint }}
           OPL_REQUIRE_MACOS_GATEKEEPER: 'true'
+          OPL_MAC_STRICT_SIGNING_CHECKS: 'true'
           CSC_NAME: ${{ secrets.IDENTITY }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           APP_ID: ${{ secrets.APP_ID }}
