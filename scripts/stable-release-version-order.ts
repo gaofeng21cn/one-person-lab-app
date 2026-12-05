@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import {
   assertReleaseVersionNotFuture,
   matchesCanonicalReleaseVersion,
+  parseStandardGaSemver,
   releaseCalendarParts,
   stableReleaseRevision,
 } from './release-version.ts';
@@ -22,16 +23,22 @@ export type PublishedRelease = {
   prerelease?: boolean;
 };
 
-function stableVersionTuple(value: string): [number, number, number, number] {
+function stableVersionTuple(value: string): [number, number, number, number, number] {
   const normalized = value.trim().replace(/^v/, '');
   if (!matchesCanonicalReleaseVersion('stable', normalized)) {
-    throw new Error(`Stable version must use YY.M.D or YY.M.D-r1 through r9, got ${value || '<empty>'}.`);
+    throw new Error(
+      `Stable version must use SemVer (for example 1.0.0) or YY.M.D[-r1..r9], got ${value || '<empty>'}.`,
+    );
+  }
+  const semver = parseStandardGaSemver('stable', normalized);
+  if (semver) {
+    return [1, semver.major, semver.minor, semver.patch, 0];
   }
   const calendar = releaseCalendarParts('stable', normalized);
   if (!calendar) {
     throw new Error(`Stable version is not a valid calendar date: ${value}.`);
   }
-  return [calendar.year - 2000, calendar.month, calendar.day, stableReleaseRevision(normalized)];
+  return [0, calendar.year - 2000, calendar.month, calendar.day, stableReleaseRevision(normalized)];
 }
 
 export function compareStableReleaseVersions(left: string, right: string): number {

@@ -1,6 +1,6 @@
 {
   "name": "one-person-lab-app",
-  "version": "1.9.25",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "devDependencies": {
@@ -33,7 +33,7 @@
     "i18n:types": "node --experimental-strip-types scripts/run-active-shell-command.ts bun run i18n:types",
     "i18n:check": "node --experimental-strip-types scripts/run-active-shell-command.ts node scripts/check-i18n.js",
     "test": "npm run test:source",
-    "test:source": "npm run test:ownership && npm run typecheck && npm run codex:model-policy:check && npm run validate:app-root-boundary && node --experimental-strip-types --test tests/optional/ensure-active-shell.test.ts tests/optional/dual-backend-routing-contract.test.ts tests/optional/agy-offline-seed.test.ts",
+    "test:source": "npm run test:ownership && npm run typecheck && npm run codex:model-policy:check && npm run validate:app-root-boundary && node --experimental-strip-types --test tests/optional/ensure-active-shell.test.ts tests/optional/dual-backend-routing-contract.test.ts tests/optional/agy-offline-seed.test.ts tests/optional/semver-v1-epoch-and-purge.test.ts",
     "test:full": "node --experimental-strip-types scripts/run-active-shell-tests.ts",
     "test:coverage": "node --experimental-strip-types scripts/run-active-shell-command.ts bun run test:coverage",
     "test:contract": "node --experimental-strip-types scripts/run-active-shell-command.ts bun run test:contract",
@@ -78,6 +78,7 @@
     "prepare-release-assets": "node --experimental-strip-types scripts/prepare-release-assets.ts",
     "verify:full-runtime-native-trust": "node --experimental-strip-types scripts/verify-full-runtime-native-trust.ts",
     "release:cleanup-webui-ghcr": "node --experimental-strip-types scripts/cleanup-webui-ghcr-versions.ts",
+    "release:purge-pre-v1": "node scripts/purge-pre-v1-releases.mjs",
     "release:notes": "node --experimental-strip-types scripts/generate-release-notes.ts",
     "release:notes:prepare": "node --experimental-strip-types scripts/release-notes-ai-writer.ts",
     "release:notes:probe-ai": "node --experimental-strip-types scripts/release-notes-ai-writer.ts --probe-openai-compatible",

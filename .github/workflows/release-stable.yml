@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Stable display version (for example 26.12.4); empty auto-allocates next daily revision
+        description: Stable display version (for example 1.0.0); empty resolves from package.json SemVer
         required: false
         type: string
       targets:
@@ -124,14 +124,21 @@ jobs:
 
           version='${{ inputs.version }}'
           if [ -z "$version" ]; then
-            base="$(TZ=Asia/Shanghai date '+%y.%-m.%-d')"
-            existing_tags="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --json tagName --jq '.[].tagName' || true)"
-            version="$base"
-            if printf '%s\n' "$existing_tags" | grep -Fx "v${base}" >/dev/null; then
-              rev=1
-              while printf '%s\n' "$existing_tags" | grep -Fx "v${base}-r${rev}" >/dev/null; do rev=$((rev + 1)); done
-              version="${base}-r${rev}"
-            fi
+            existing_tags="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' || true)"
+            pkg_version="$(node -p "require('./package.json').version || ''" | tr -d '[:space:]')"
+            version="$(EXISTING_TAGS="$existing_tags" PKG_VERSION="$pkg_version" node --experimental-strip-types --input-type=module -e "
+              import { matchesCanonicalReleaseVersion, resolveStableReleaseVersion } from './scripts/release-version.ts';
+              const pkg = process.env.PKG_VERSION || '';
+              const refs = (process.env.EXISTING_TAGS || '').split(/\r?\n/).filter(Boolean);
+              const base = matchesCanonicalReleaseVersion('stable', pkg)
+                ? pkg
+                : (() => {
+                    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: '2-digit', month: 'numeric', day: 'numeric' }).formatToParts(new Date());
+                    const pick = (t) => parts.find((p) => p.type === t)?.value;
+                    return pick('year') + '.' + pick('month') + '.' + pick('day');
+                  })();
+              process.stdout.write(resolveStableReleaseVersion(base, refs).version);
+            ")"
           fi
           identity_json="$(node --experimental-strip-types scripts/release-version.ts --channel stable --version "$version" --json)"
           updater_version="$(jq -er .updater_version <<<"$identity_json")"

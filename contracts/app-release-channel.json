@@ -895,10 +895,11 @@
   },
   "github_release_name": {
     "format": "One Person Lab v<version>",
-    "stable_example": "One Person Lab v26.6.5",
-    "nightly_example": "One Person Lab v26.6.5-nightly",
-    "stable_version_pattern": "^[0-9]{2}\\.(?:[1-9]|1[0-2])\\.(?:[1-9]|[12][0-9]|3[01])(?:-r[1-9])?$",
-    "nightly_version_pattern": "^[0-9]{2}\\.(?:[1-9]|1[0-2])\\.(?:[1-9]|[12][0-9]|3[01])-nightly(?:\\.r[1-9])?$",
+    "stable_example": "One Person Lab v1.0.0",
+    "nightly_example": "One Person Lab v1.0.0-nightly",
+    "stable_version_pattern": "^(?:(?:[1-9]|1[0-9])\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)|[0-9]{2}\\.(?:[1-9]|1[0-2])\\.(?:[1-9]|[12][0-9]|3[01])(?:-r[1-9])?)$",
+    "nightly_version_pattern": "^(?:(?:[1-9]|1[0-9])\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)-nightly(?:\\.r[1-9])?|[0-9]{2}\\.(?:[1-9]|1[0-2])\\.(?:[1-9]|[12][0-9]|3[01])-nightly(?:\\.r[1-9])?)$",
+    "preview_version_pattern": "^(?:(?:[1-9]|1[0-9])\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)-preview\\.r[1-9]|[0-9]{2}\\.(?:[1-9]|1[0-2])\\.(?:[1-9]|[12][0-9]|3[01])-preview\\.r[1-9])$",
     "tag_pattern": "v<version>",
     "stable_revision": {
       "enabled": true,

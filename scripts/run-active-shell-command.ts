@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readActiveShellBuildProfile } from './active-shell-build-profile.ts';
@@ -9,6 +10,7 @@ import { resolveActiveShellPaths } from './app-shell-adapter.ts';
 import {
   type AppReleaseChannel,
   assertUpdaterVersionMatchesDisplay,
+  matchesCanonicalReleaseVersion,
   resolveReleaseVersionIdentity,
 } from './release-version.ts';
 
@@ -16,6 +18,15 @@ const OPL_RELEASE_VERSION_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function defaultOplReleaseVersion(date = new Date()): string {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version?: string };
+    const candidate = typeof pkg.version === 'string' ? pkg.version.trim() : '';
+    if (candidate && matchesCanonicalReleaseVersion('stable', candidate)) {
+      return candidate;
+    }
+  } catch {
+    // Fall back to calendar version when package.json cannot be read.
+  }
   const year = String(date.getUTCFullYear()).slice(-2);
   return `${year}.${date.getUTCMonth() + 1}.${date.getUTCDate()}`;
 }

@@ -82,6 +82,8 @@
       "^opl\\/.*\\/\\.venv(?:\\/|$)",
       "^opl\\/(?:build|playwright-report|test-results)(?:\\/|$)",
       "^opl\\/(?:cache|logs?|tmp|temp)(?:\\/|$)",
+      "^vendor\\/temporal(?:\\/|$)",
+      "^bin\\/temporal$",
       "^python\\/[^/]+\\/lib\\/python\\d+\\.\\d+\\/(?:test|idlelib\\/idle_test|tkinter\\/test|unittest\\/test|ctypes\\/test|distutils\\/tests|lib2to3\\/tests)(?:\\/|$)",
       "^python\\/[^/]+\\/(?:lib\\/python\\d+\\.\\d+|frameworks\\/python\\.framework\\/versions\\/\\d+\\.\\d+\\/lib\\/python\\d+\\.\\d+)\\/site-packages\\/pip\\/_vendor\\/distlib\\/[^/]+\\.exe$"
     ],
@@ -168,7 +170,9 @@
     "expected_absent_paths": [
       "bin/codex",
       "bin/rg",
+      "bin/temporal",
       "vendor/codex",
+      "vendor/temporal",
       ".runtime-cache/codex-cli",
       "node/include",
       "node/share",
@@ -214,6 +218,8 @@
     "runtime_tree": {
       "excluded": [
         "opl/packages/daemon/src/cli/bin-opld.ts",
+        "vendor/temporal/bin/temporal",
+        "bin/temporal",
         "modules/mas/.venv/lib/python3.12/site-packages/numpy/core.so",
         "modules/med-autocast/.local/first-run-acceptance/.venv/lib/python3.12/site-packages/PIL/.dylibs/libjpeg.62.4.0.dylib",
         "modules/med-autocast/.local/overview-update/.venv/lib/python3.12/site-packages/PIL/.dylibs/libjpeg.62.4.0.dylib",

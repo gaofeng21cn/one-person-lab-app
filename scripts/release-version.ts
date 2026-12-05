@@ -53,6 +53,17 @@ export type ReleaseVersionIdentity = {
   legacyMachineVersion: boolean;
 };
 
+export type StandardGaSemverParts = {
+  major: number;
+  minor: number;
+  patch: number;
+  revision: number;
+};
+
+export function isStandardGaSemverMajor(major: number): boolean {
+  return Number.isInteger(major) && major >= 1 && major <= 19;
+}
+
 const updaterVersionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$/;
 
 function comparePrereleaseIdentifiers(left: string, right: string): number {
@@ -85,6 +96,9 @@ export function compareUpdaterMachineVersions(left: string, right: string): numb
   if (!leftMatch || !rightMatch) {
     throw new Error(`Updater versions must be valid SemVer values: ${left || '<empty>'}, ${right || '<empty>'}.`);
   }
+  const leftEpoch = isStandardGaSemverMajor(Number(leftMatch[1])) ? 1 : 0;
+  const rightEpoch = isStandardGaSemverMajor(Number(rightMatch[1])) ? 1 : 0;
+  if (leftEpoch !== rightEpoch) return leftEpoch - rightEpoch;
   for (let index = 1; index <= 3; index += 1) {
     const difference = Number(leftMatch[index]) - Number(rightMatch[index]);
     if (difference !== 0) return difference;
@@ -288,12 +302,45 @@ export function matchesCanonicalReleaseVersion(channel: AppReleaseChannel, versi
   return releaseVersionPattern(channel).test(version);
 }
 
+export function parseStandardGaSemver(
+  channel: AppReleaseChannel,
+  version: string,
+): StandardGaSemverParts | null {
+  if (!matchesCanonicalReleaseVersion(channel, version)) return null;
+  let core = version;
+  let revision = 0;
+  if (channel === 'nightly') {
+    const match = /^(\d+\.\d+\.\d+)-nightly(?:\.r([1-9][0-9]*))?$/.exec(version);
+    if (!match) return null;
+    core = match[1]!;
+    revision = match[2] ? Number(match[2]) : 0;
+  } else if (channel === 'preview') {
+    const match = /^(\d+\.\d+\.\d+)-preview\.r([1-9][0-9]*)$/.exec(version);
+    if (!match) return null;
+    core = match[1]!;
+    revision = Number(match[2]);
+  } else if (version.includes('-r')) {
+    return null;
+  }
+  const coreMatch = /^([1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(core);
+  if (!coreMatch) return null;
+  const major = Number(coreMatch[1]);
+  if (!isStandardGaSemverMajor(major)) return null;
+  return {
+    major,
+    minor: Number(coreMatch[2]),
+    patch: Number(coreMatch[3]),
+    revision,
+  };
+}
+
 export function releaseCalendarParts(channel: AppReleaseChannel, version: string): {
   year: number;
   month: number;
   day: number;
 } | null {
   if (!matchesCanonicalReleaseVersion(channel, version)) return null;
+  if (parseStandardGaSemver(channel, version)) return null;
   const datePart = channel === 'nightly'
     ? version.slice(0, version.indexOf('-nightly'))
     : channel === 'preview'
@@ -356,6 +403,9 @@ function nightlyMachineLaneRevision(displayBaseVersion: string, nightlyDisplayRe
 
 export function encodeStableMachineVersion(displayVersion: string): string {
   assertCanonicalReleaseVersion('stable', displayVersion);
+  if (parseStandardGaSemver('stable', displayVersion)) {
+    return displayVersion;
+  }
   const calendar = releaseCalendarParts('stable', displayVersion)!;
   const revision = stableReleaseRevision(displayVersion);
   const baseDisplayVersion = `${calendar.year - 2000}.${calendar.month}.${calendar.day}`;
@@ -379,6 +429,47 @@ export function resolveReleaseVersionIdentity(
   displayVersion: string,
 ): ReleaseVersionIdentity {
   assertCanonicalReleaseVersion(channel, displayVersion);
+  const standardSemver = parseStandardGaSemver(channel, displayVersion);
+  if (standardSemver) {
+    const core = `${standardSemver.major}.${standardSemver.minor}.${standardSemver.patch}`;
+    if (channel === 'stable') {
+      return {
+        channel,
+        displayVersion,
+        updaterVersion: core,
+        tag: `v${displayVersion}`,
+        revision: 0,
+        legacyMachineVersion: false,
+      };
+    }
+    if (channel === 'preview') {
+      if (standardSemver.revision < 1 || standardSemver.revision > stableMaximumRevision) {
+        throw new Error(`Preview revision r${standardSemver.revision} must be between r1 and r${stableMaximumRevision}.`);
+      }
+      return {
+        channel,
+        displayVersion,
+        updaterVersion: `${core}-preview.${standardSemver.revision}`,
+        tag: `v${displayVersion}`,
+        revision: standardSemver.revision,
+        legacyMachineVersion: false,
+      };
+    }
+    if (standardSemver.revision > nightlyMaximumRebuildRevision) {
+      throw new Error(
+        `Nightly revision r${standardSemver.revision} exceeds r${nightlyMaximumRebuildRevision}.`,
+      );
+    }
+    return {
+      channel,
+      displayVersion,
+      updaterVersion: `${core}-nightly.${standardSemver.revision + 1}`,
+      tag: `v${displayVersion}`,
+      revision: standardSemver.revision,
+      legacyMachineVersion: false,
+    };
+  }
+
   const calendar = releaseCalendarParts(channel, displayVersion)!;
   const year = calendar.year - 2000;
   const baseDisplayVersion = `${year}.${calendar.month}.${calendar.day}`;
@@ -481,6 +572,7 @@ export function assertCanonicalReleaseVersion(channel: AppReleaseChannel, versio
       `Invalid ${channel} App release version ${version}; expected canonical regex ${releaseVersionPatternSource(channel)}.`,
     );
   }
+  if (parseStandardGaSemver(channel, version)) return;
   if (!releaseCalendarParts(channel, version)) {
     throw new Error(`Invalid ${channel} App release calendar date in version ${version}.`);
   }
@@ -510,7 +602,6 @@ export function assertReleaseVersionNotFuture(
   currentDate = currentReleaseCalendarDate(),
 ): void {
   assertCanonicalReleaseVersion(channel, version);
-  const releaseParts = releaseCalendarParts(channel, version)!;
   const currentMatch = currentDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!currentMatch) throw new Error(`Current release date must use YYYY-MM-DD, got ${currentDate || '<empty>'}.`);
   const current = new Date(Date.UTC(
@@ -523,7 +614,9 @@ export function assertReleaseVersionNotFuture(
     || current.getUTCMonth() + 1 !== Number(currentMatch[2])
     || current.getUTCDate() !== Number(currentMatch[3])
   ) throw new Error(`Current release date is not a valid calendar date: ${currentDate}.`);
+  if (parseStandardGaSemver(channel, version)) return;
 
+  const releaseParts = releaseCalendarParts(channel, version)!;
   const releaseOrdinal = releaseParts.year * 10_000 + releaseParts.month * 100 + releaseParts.day;
   const currentOrdinal = current.getUTCFullYear() * 10_000
     + (current.getUTCMonth() + 1) * 100
@@ -575,11 +668,16 @@ export function resolveNightlyReleaseVersion(
   const canonicalPattern = new RegExp(`^${escapedBase}(?:\\.r([1-9][0-9]*))?$`);
   const legacyRunIdentityPattern = new RegExp(`^${escapedBase}\\.[1-9][0-9]*\\.[1-9][0-9]*$`);
   const stableBase = baseVersion.slice(0, -'-nightly'.length);
-  const sharedPreviewLane = compareCalendarVersions(
-    stableBase,
-    sharedPreviewLaneCutoverDisplayVersion,
-  ) >= 0;
-  const independentNightlyRevision = usesIndependentNightlyMachineIdentity(stableBase);
+  const standardSemver = parseStandardGaSemver('stable', stableBase);
+  const sharedPreviewLane = standardSemver
+    ? true
+    : compareCalendarVersions(
+      stableBase,
+      sharedPreviewLaneCutoverDisplayVersion,
+    ) >= 0;
+  const independentNightlyRevision = standardSemver
+    ? true
+    : usesIndependentNightlyMachineIdentity(stableBase);
   const escapedStableBase = stableBase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const stablePattern = new RegExp(`^${escapedStableBase}(?:-r([1-9][0-9]*))?$`);
   const previewPattern = new RegExp(`^${escapedStableBase}-preview\\.r([1-9][0-9]*)$`);
@@ -646,6 +744,36 @@ export function resolveStableReleaseVersion(
   assertReleaseVersionNotFuture('stable', baseVersion, currentDate);
   if (stableReleaseRevision(baseVersion) !== 0) {
     throw new Error(`Stable base version must not include a revision suffix: ${baseVersion}.`);
+  }
+
+  const standardSemver = parseStandardGaSemver('stable', baseVersion);
+  if (standardSemver) {
+    const seriesPattern = new RegExp(`^${standardSemver.major}\\.${standardSemver.minor}\\.(0|[1-9]\\d*)$`);
+    const observed = new Set<string>();
+    let highestPatch = -1;
+    for (const rawRef of existingRefs) {
+      const candidate = normalizeReleaseRef(rawRef);
+      const match = seriesPattern.exec(candidate);
+      if (!match) continue;
+      const candidatePatch = Number(match[1]);
+      if (candidatePatch < standardSemver.patch) continue;
+      observed.add(candidate);
+      highestPatch = Math.max(highestPatch, candidatePatch);
+    }
+    const allocatedPatch = highestPatch < 0 ? standardSemver.patch : highestPatch + 1;
+    const allocatedVersion = `${standardSemver.major}.${standardSemver.minor}.${allocatedPatch}`;
+    const identity = resolveReleaseVersionIdentity('stable', allocatedVersion);
+    assertStableUpdaterVersionSupersedesPublishedNightly(
+      identity.updaterVersion,
+      publishedNightlyUpdaterVersions,
+    );
+    return {
+      baseVersion,
+      version: allocatedVersion,
+      revision: allocatedPatch - standardSemver.patch,
+      updaterVersion: identity.updaterVersion,
+      observedSameDayVersions: [...observed].sort(),
+    };
   }
 
   const escapedBase = baseVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -732,15 +860,20 @@ export function resolvePreviewReleaseVersion(
     throw new Error(`Preview base version must not include a revision suffix: ${baseVersion}.`);
   }
 
+  const standardSemver = parseStandardGaSemver('stable', baseVersion);
   const escapedBase = baseVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const stablePattern = new RegExp(`^${escapedBase}(?:-r([1-9][0-9]*))?$`);
   const previewPattern = new RegExp(`^${escapedBase}-preview\\.r([1-9][0-9]*)$`);
   const nightlyPattern = new RegExp(`^${escapedBase}-nightly(?:\\.r([1-9][0-9]*))?$`);
-  const sharedPreviewLane = compareCalendarVersions(
-    baseVersion,
-    sharedPreviewLaneCutoverDisplayVersion,
-  ) >= 0;
-  const independentStableNamespace = usesIndependentStableRevisionNamespace(baseVersion);
+  const sharedPreviewLane = standardSemver
+    ? true
+    : compareCalendarVersions(
+      baseVersion,
+      sharedPreviewLaneCutoverDisplayVersion,
+    ) >= 0;
+  const independentStableNamespace = standardSemver
+    ? true
+    : usesIndependentStableRevisionNamespace(baseVersion);
   const observed = new Set<string>();
   let highestRevision = 0;
   for (const rawRef of existingRefs) {
