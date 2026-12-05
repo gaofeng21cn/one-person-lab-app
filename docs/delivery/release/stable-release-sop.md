@@ -1,23 +1,25 @@
-# OPL App 发布 SOP
+# OPL App 发布与晋升 SOP
 
-本文件是 One Person Lab App 发布的精简操作规程。所有 CI/CD 均由 4 个扁平工作流（[`ci.yml`](../../../.github/workflows/ci.yml)、[`release-stable.yml`](../../../.github/workflows/release-stable.yml)、[`release-nightly.yml`](../../../.github/workflows/release-nightly.yml)、[`release-webui.yml`](../../../.github/workflows/release-webui.yml)）直接执行；入口索引见 [发布路径与矩阵](release-paths.md)。
+本文件是 One Person Lab App 的发布与稳定版晋升操作规程。完整架构真值、同源周度晋升协议、三道稳定版验收门禁（净室 VM + 全页面 UI 巡检 + 认知签收）及 `v1.0.0` 标准 SemVer 纪元规则见权威规范 [`engine-update-and-release-channels.md`](engine-update-and-release-channels.md)；入口索引见 [发布路径与矩阵](release-paths.md)。所有 CI/CD 均由 4 个扁平工作流（[`ci.yml`](../../../.github/workflows/ci.yml)、[`release-stable.yml`](../../../.github/workflows/release-stable.yml)、[`release-nightly.yml`](../../../.github/workflows/release-nightly.yml)、[`release-webui.yml`](../../../.github/workflows/release-webui.yml)）与 `gaofeng21cn/opl-release` 通道晋升工具协同执行。
 
-## 1. 先选入口与发版通道（四轨解耦原则）
+## 1. 先选入口与发版节奏（每日自动 Canary + 每周同源升 Stable）
 
-OPL App 采用**四条独立在线更新通道 + 按需低频桌面壳层发版**（架构真值见 [`managed-update-three-layer.md`](../../product/managed-update-three-layer.md)）：
+OPL App 严格执行**“同源构建、同摘要晋升（Build Once, Promote Same Digest）”**：日常子模块与双引擎更新自动进入 `Canary` 先行流，每周固定班车（或紧急热修手动触发）直接针对当前 `Canary` 快照跑完三道稳定版质量门禁，通过后**零重编原地切换指针晋升为 `Stable`**（架构详见 [`engine-update-and-release-channels.md`](engine-update-and-release-channels.md) 与 [`managed-update-three-layer.md`](../../product/managed-update-three-layer.md)）：
 
-| 改动范围 | 应走通道（无需发整包 App） | 老用户如何获更 | 何时才需要跑 `release-stable.yml` |
+| 改动范围 | 平日自动 `Canary` 准入通道（无需重打 DMG） | 每周同版本转 `Stable` 方式 | 何时才需要跑 `release-stable.yml` |
 | --- | --- | --- | --- |
-| **领域能力包**（`med-*`、`opl-flow` 等 21 个包） | 各包独立发布 GHCR `latest-stable` / Git | `opl packages update`（KB–MB 级，免重启） | 仅在重大里程碑需刷新 Full DMG 离线种子时按需触发 |
-| **DSH 插件与前端界面**（`opl-studio/plugins/*`，含 `opl-studio-client`） | `opl-studio` `npm run dsh:plugins:bump` → 合并 `main` 自动跑 Track 1/2（`dsh-plugins-latest`） | 内置 `pnpm` 增量拉取 `.tgz`（前端 `renderer_reload` 热刷新，后端秒级重启） | **日常迭代不触发**；仅在里程碑需为新首装用户刷新 DMG 内置基线时可选触发（传 `composition_run_id`，老用户凭 `oplShellFingerprint` 自动 `0 B` 跳过整包下载） |
-| **OPL Base 框架运行时**（`one-person-lab`） | `one-person-lab` 独立发布通道 | `opl update apply` 后台暂存，下次冷启动激活 | 仅在首装引导脚本 `install.sh` 发生不兼容调整时按需触发 |
-| **Electron 桌面壳层核心**（Electron 版本、锁定 DSH cohort、`desktop/` 主进程、`AppWebEntry` 启动壳） | **桌面壳层发版通道**：派发 `release-stable.yml` | `oplShellFingerprint` 变化，客户端走 `.blockmap` 二进制差分下载（约 20–60 MB） | **必须触发** `release-stable.yml` |
+| **领域能力包**（`med-*`、`opl-flow` 等） | 各包独立发布 GHCR / Git → 更新目录快照入 `Canary` | 周度全检通过后 `promote-channel` 原子切流，`opl packages update` 获更 | 仅在按月刷新 Full DMG 离线首装种子时触发 |
+| **DSH 插件与前端界面**（`opl-studio/plugins/*`） | `opl-studio` 递增版本合入 `main` → 自动发布 `dsh-plugins-latest` 并入 `Canary` | 跑通净室 VM + 全页面 7 域 UI 巡检无坏点后，同摘要直推 `Stable`（客户端 `renderer_reload` 热刷） | **日常迭代绝不触发** |
+| **双 CLI 执行引擎**（`codex`、`agy`） | 边缘镜像 `/runtime-deps/*` 聚合 + 协议烟测通过后写入 `Canary` 快照 | 跑通双引擎真对话与无权限账号 Fail-Open 验收后，同摘要直推 `Stable`（PID 租约保护下空闲切软链） | **绝不触发主仓打 Tag** |
+| **OPL Base 框架运行时**（`one-person-lab`） | 推送附注标签 `framework-vX.Y.Z` → 发布 OCI 与归档入 `Canary` | 净室 VM 冷启动与升级保留数据验收通过后，同摘要直推 `Stable` | 仅在首装引导契约发生破坏性调整时触发 |
+| **Electron 桌面薄壳核心**（Electron、`desktop/` 原生桥接、`min_shell_abi`） | 一次性构建已完成签名公证的候选壳 Release（标 `prerelease`）并入 `Canary` | 对**同一份 SHA-256 安装包**跑完净室 VM + 全页面 UI 验收后，原地取消 `prerelease`、切 `Latest` 与 `Stable` 清单 | **必须触发**（全程只编一次，转正零二次重编） |
 
 具体操作入口：
 - **只查状态**：使用只读 `gh release view` / `gh run view`，不触发构建或资产写入。
 - **日常插件 / 前端快更（默认高频路径）**：在 `opl-studio` 走插件快更通道（`npm run dsh:plugins:bump` → Track 1/2 CI）；本机开发验证走 `npm run manual:plugins:apply`。
-- **低频桌面 Stable 发版（壳层真变更或里程碑首装快照）**：手动派发 `release-stable.yml`，默认 `targets=all`（若仅补全部分产物，传 `targets=standard|full|windows|linux|homebrew|webui` 与已分配的 `version`；纯快照刷新可传 `composition_run_id`）。
-- **日常 Nightly（带壳层指纹门控）**：每日定时或由 `opl-release` 集中调度 `release-nightly.yml`（传入 `opl_release_control_run_id`）。`prepare` 阶段自动比对 `oplShellFingerprint` 与首装引导输入：若相对最新已发布 Nightly 未发生壳层/引导变更（且未显式传 `force_build=true`），直接回传 `stage=unchanged` 回执并跳过构建，避免每日重复打包与无谓客户端下载。
+- **每周 / 按需 `Canary → Stable` 同版本晋升**：对目标 `<snapshot_id>` 完成净室 VM 首装登录与全页面 UI 走查并产出 `opl.channel-qualification-receipt.v1`（`status: "passed"`）后，在 `opl-release` 执行 `promote-channel --qualification-receipt <receipt.json> --target-channel stable`。
+- **低频桌面薄壳基线发版（`Standard` + `Full`）**：手动派发 `release-stable.yml`，默认 `targets=all`（若仅补全部分产物，传 `targets=standard|full|windows|linux|homebrew|webui` 与已分配的 `version`；纯快照刷新可传 `composition_run_id`）。
+- **按需壳层预发布（`release-nightly.yml`）**：每日定时已退役；仅在桌面壳层重构需跨机预验时手动 `workflow_dispatch`（若 `oplShellFingerprint` 与引导指纹未变且未传 `force_build=true`，直接回传 `stage=unchanged` 免构建）。
 - **独立 Docker WebUI**：使用 `release-webui.yml` 构建并推送多架构镜像（`linux/amd64`、`linux/arm64`），生成构建溯源 attestation。
 
 ## 2. 发布前本地校验

@@ -1,198 +1,131 @@
-# OPL 引擎式更新与 GitHub 发版通道演进规范（SSOT）
+# OPL 引擎式更新、同源周度晋升与 v1.0.0 发版规范（SSOT）
 
 Owner: `one-person-lab-app`
 Purpose: `engine_update_and_release_channels_ssot`
 State: `active`
+Version: `2.0`
 Effective Date: `2026-12-05`
-Machine boundary: 本文定义 One Person Lab App 在“四通道正交在线更新 + 香港边缘缓存节点（`opl-dl-cache`）+ 双后端引擎（Codex CLI / AGY CLI）”架构下的 Git Tag 发版体系、`Canary` / `Stable` 通道清单晋升协议、多版本引擎槽位结构及 `Standard` / `Full` 双安装器同构演进规范。机器可校验字段以 `contracts/app-release-channel.json`、`.opl-release.json` 及 `one-person-lab` Framework 运行时实现为准。
+Machine boundary: 本文是 One Person Lab App 在“薄壳桌面载体 + 多版本双引擎槽位（Codex CLI / AGY CLI）+ 正交热更新能力包 + 香港边缘缓存节点（`opl-dl-cache`）”架构下的最高发版与晋升权威规范（SSOT），统领日常自动 `Canary` 发布、每周同源自动验收晋升 `Stable`、三道稳定版质量门禁（净室 VM + 全页面 UI 巡检 + 认知签收）以及 `v1.0.0` 标准 SemVer 纪元演进。机器可校验契约以 `opl-release/schemas/opl-channel-manifest.v1.schema.json`、`opl-release/schemas/opl-channel-qualification-receipt.v1.schema.json`、`contracts/app-release-channel.json` 及 `one-person-lab` 运行时实现为准。
 
-## 1. 设计目标与核心不变量
+## 1. 核心设计哲学与五大不变量
 
-在 OPL App 已完成四正交通道解耦（领域能力包、DSH 插件、OPL Base、Desktop 载体壳）并落地香港边缘缓存加速节点的基础上，发版与更新体系全面向 **“桌面载体壳 + 可插拔引擎槽 + 热更新能力包”** 的引擎式模型演进（对标 LM Studio Runtime Extension Packs，并吸收社区冷启动断层与热更断连教训）。
+1. **同源构建、同摘要晋升（Build Once, Promote Same Digest）**：
+   - **`Stable` 稳定版绝不单独从头重编！**
+   - 无论是日常高频模块/双引擎快照，还是极低频的桌面薄壳安装包，均严格遵循 **“候选阶段一次性构建并锁定 SHA-256 → 自动化全检通过 → 原地切换指针/标签直接转正为 `Stable`”**。彻底杜绝因二次重编引入依赖漂移、签名差异与重复耗时。
+2. **每日自动 `Canary` + 每周自动全检转正 `Stable`（Weekly Release Train）**：
+   - 日常合入 `main` 或上游引擎更新时，系统自动完成烟测并推入 `Canary` 先行流；每周固定窗口（或紧急热修手动触发时），系统直接锁定当前 `Canary` 快照自动跑完**全量净室 VM 首装登录 + 全页面 UI 交互走查**，全部通过后**同版本零重编直接晋升为 `Stable`**；任一门禁不过则自动阻断，`Stable` 保持上一周健康快照不动。
+3. **公开发布安装器唯一保留两款：`Standard` 与 `Full`（装后 100% 同构）**：
+   - `Standard`（约 `420 MiB`，轻量在线版）与 `Full`（单文件离线完整版，内嵌 `Codex` + `AGY` 双离线种子及工具链/六大智能体）在首次启动后收敛至**完全一致的用户态多版本受管目录**。`Full` 用户装好后在有网环境下与 `Standard` 共享同一套 MB 级增量热更，终身无需重复下载 GB 级大包；纯内网环境通过 `.oplpack` 单引擎包离线升级。
+4. **退役重型每日 Nightly DMG，统一为单一公证壳内 `Stable / Canary` 清单切换**：
+   - 所有用户统一安装经过完整 Developer ID 签名与 Apple 公证的正式版桌面壳，通过“设置 → 运行时与维护 → 更新通道”在 `稳定版（Stable，默认）` 与 `先行版（Canary）` 之间无损切换。
+5. **会话租约保护与双层无感兜底（Fail-Open & Zero-Disruption）**：
+   - 引擎升级写入不可变版本目录槽位，受 `active-leases/` PID 租约保护，绝不中断正在执行的对话轮次；网关账号无 `gemini` 分组权限时严格静默隐藏且零报错；`agy` 二进制未就绪或极端受限网络下自动回落内置 `L2 EmbeddedGeminiHarness`。
 
-本规范确立四条不可动摇的产品与工程不变量：
+## 2. `v1.0.0` 标准 SemVer 纪元与历史版本归零规则
 
-1. **公开发布安装器唯一保留两款：`Standard` 与 `Full`**：
-   - `Standard`（轻量在线安装版）：面向常规网络用户，体积最小，首次启动经边缘镜像节点按需流式拉取双引擎与默认能力包。
-   - `Full`（单文件离线完整版）：面向受限网络、政企内网与科研离线交付场景，单文件内嵌 `codex` + `agy` 双离线种子及默认能力包种子，冷启动零外网请求即可完成安装并投入工作。
-2. **首装分流、装后 100% 同构（Convergent Runtime Layout）**：
-   - `Full` 安装包在首次启动时将双引擎离线种子解压激活至与 `Standard` **完全一致的用户态受管槽位**，而不是将运行时锁死在只读 App Bundle 中。
-   - 激活完成后，`Full` 用户在有网环境下与 `Standard` 用户共享同一套增量热更与引擎升级通道，**终身无需为升级引擎、前端或智能体而重复下载 GB 级 `Full` 大包**；纯离线内网用户则通过 `.oplpack` 单引擎离线包按需升级。
-3. **退役“安装包级 Nightly”，升级为“App 内置双通道清单流（`Stable` / `Canary`）”**：
-   - 对外只分发经过完整签名与 Apple 公证的唯一桌面壳；尝鲜与灰度验证通过切换客户端订阅的通道清单指针（`Canary` vs `Stable`）实现秒级热更，而非维护未公证的独立 `Nightly` 安装包。
-4. **保下限、无感切流与零断连（Fail-Open & Zero-Disruption）**：
-   - 引擎升级采用多版本不可变目录槽位与会话租约（Lease）保护，绝不在活跃对话轮次中强杀或覆盖正在运行的二进制；极端网络故障或新引擎暂未落盘时，Gemini 侧由内置 `L2 EmbeddedGeminiHarness` 无缝托底，Codex 侧保留上一可用代际。
+当四正交模块、双引擎槽位与边缘缓存基线全面成型后，OPL App 桌面载体正式告别早期高频内测阶段的 `vYY.M.D`（及 `26.12.591` 机器偏移编码）日历版本号，切换进入 **`v1.0.0` 标准 SemVer 正式纪元**：
 
-## 2. 三速解耦模型与 Git Tag 发版体系
+| 版本维度 | `v1.0.0` 纪元标准规则 | 递增触发条件 |
+| --- | --- | --- |
+| **桌面载体壳版本（`one-person-lab-app`）** | 标准 SemVer：`vMAJOR.MINOR.PATCH`（起点 `v1.0.0`，展示版本号、应用包 `CFBundleShortVersionString`、`updaterVersion` 与 Git Tag 四位一体严格相等） | **极低频**：`PATCH`（`1.0.1`）用于原生主进程小修或按月刷新 `Full` 离线首装种子；`MINOR`（`1.1.0`）用于 Electron 升级、新增原生系统桥接或提升 `min_shell_abi`；`MAJOR`（`2.0.0`）仅用于重大架构代际跃迁 |
+| **DSH 工作台与宿主插件（`opl-studio`）** | 各插件独立 SemVer（如 `@gaofeng21cn/opl-studio-client@0.1.32`、`@gaofeng21cn/opl-agy-native@0.1.6`），聚合锚点 `dsh-plugins-latest` | **日级高频**：UI 页面、模型路由策略、设置交互等每次变更递增对应插件 SemVer 合入 `main`，**绝不触发桌面壳打 Tag** |
+| **OPL Base 框架底座（`one-person-lab`）** | 独立 SemVer + 附注标签 `framework-vX.Y.Z`（如 `framework-v0.3.37`） | **周/双周级**：守护进程 `opld`、网关配钥、Runway 引擎槽调度与状态机变更时独立发版 |
+| **双 CLI 执行引擎（`codex` / `agy`）** | 沿用上游原生 SemVer（如 `codex 0.174.0`、`agy 1.5.24`）+ SHA-256 强锁 | **按上游节奏**：经边缘镜像 `/runtime-deps/*` 聚合与协议烟测后写入通道快照，**不触发任何主仓 Git Tag** |
+| **领域智能体与软件中心包** | 各领域仓独立 `opl.package.v2` SemVer + GHCR OCI Digest | **按需独立发布**：各智能体在各自仓库独立演进，由 `opl-catalog` 索引分发 |
 
-90% 以上的日常迭代（工作台 UI、双后端路由、OPL Gateway 逻辑、Codex/AGY CLI 升级、智能体与软件中心程序更新）不再触发耗时 1～2 小时的桌面壳全量签名公证与 DMG 构建。各分发平面按变更频率分为 **低频基线层、中频引擎层、高频能力层**，各自持有清晰的版本标识与 Tag 规则：
+### 2.1 `v1.0.0` 立元与历史旧版清理安全边界
 
-| 速率层级 | 分发平面 | 权威仓库 / 载体 | Tag / 版本命名规范 | 发版触发条件 | 客户端生效方式 |
-| --- | --- | --- | --- | --- | --- |
-| **低频基线层** | **桌面载体壳与首装基线**（`Standard` + `Full`） | `one-person-lab-app`（GitHub Release） | `vYY.M.D`（同日修订 `vYY.M.D-rN`）；机器版本号 `YY.M.<D*100+offset+rev>` | 仅当 Electron 版本、原生主进程桥接、签名配置变更（`oplShellFingerprint` 变化），或按月刷新 `Full` 离线基线快照时触发 | 壳指纹变化时走 `.blockmap` 差分更新；仅刷新首装基线且壳指纹不变时，存量用户 `0 B` 跳过 |
-| **低频基线层** | **Docker WebUI 载体** | `one-person-lab-app` → GHCR `one-person-lab-webui` | 跟随 `vYY.M.D` 不可变镜像标签 + `:stable` / `:latest` 指针 | 与桌面基线同步或独立 `release-webui.yml` 触发 | 容器拉取或云端按不可变 Digest 滚动 |
-| **高频能力层** | **DSH Host / Client 插件**（含工作台前端与双后端插件） | `opl-studio`（`plugins/core/*`） | 插件独立 SemVer（`package.json`），发布锚点 `dsh-plugins-vYY.M.D-N` 与 `dsh-plugins-latest` | 界面交互、路由插件、设置页等任意合并 `main` 且触发版本递增时 | 增量拉取 KB～MB 级包至 `~/.dsh/profiles/opl-studio/`；纯前端改动直接 `renderer_reload` 热刷，宿主插件在下次重启或空闲期生效 |
-| **高频能力层** | **OPL Base 框架底座**（`opld` 守护进程） | `one-person-lab` | Framework SemVer（如 `v0.3.x` / `base-v0.3.x`） | 网关配钥、状态机、载体同步、Runway 调度逻辑更新时 | 后台暂存新代际，守护进程在空闲期平滑重启切换 |
-| **中频引擎层** | **双 CLI 执行引擎**（`codex`、`agy` 及未来扩展引擎） | `opl-dl-cache` `/runtime-deps/*`（香港边缘缓存 + 上游官方源） | **不触发主仓 Git Tag**；沿用上游原生 SemVer（如 `codex 0.140.0`、`agy 1.5.24`）+ SHA-256 锁定 | 上游新版本发布并通过自动烟测（`--version` + 最小协议握手）后写入通道清单 | 后台静默下载至多版本引擎槽位，空闲轮次原子切换 `current` 软链 |
-| **高频能力层** | **智能体与软件中心程序**（MAS/MAG/RCA/OMA/OBF/OfficeCLI 等） | 各领域仓 + `opl-catalog` 账本 | 各包独立 `opl.package.v2` SemVer + GHCR OCI / Git 不可变提交 | 单个智能体、Skill 或伴生工具升级时独立发版 | 软件中心按需/后台增量更新，与 App 主版本完全零耦合 |
+1. **纪元切换方式**：以通过全套三道门禁验收的干净基线正式发布 `One Person Lab v1.0.0`（同时挂载 `Standard` 全平台安装包与 `Full` 单文件离线包），移除旧日历版本号偏移兼容逻辑，全员进入标准 SemVer 单调递增轨道（若需兼顾极少量 `26.*` 存量测试包在线过渡，仅在 `desktop/updater.mjs` 保留一条 `major === 26` 视作 Pre-1.0 的单向升级白名单）。
+2. **历史 Release 清空范围与保留红线**：
+   - **可彻底清空**：`one-person-lab-app` 仓库下 `v1.0.0` 之前的所有 `v26.*`、`v26.*-nightly`、`v26.*-preview` GitHub Releases 与对应 Git Tags；同步移除 `homebrew-tap` 中的 `one-person-lab-nightly.rb`，并清理边缘节点 `/var/cache/opl-dl-cache/app-releases/` 下的历史 `v26.*` 缓存目录。
+   - **严禁误删的两个在线热更数据源**：必须保留 `opl-studio` 仓库下的 `dsh-plugins-latest` Release，以及 `one-person-lab` 仓库下的最新 `framework-v*` Release。
 
-### 2.1 主仓 `one-person-lab-app` Tag 约束细则
+## 3. 全链路运转流程：日常自动 `Canary` → 每周同源晋升 `Stable`
 
-1. **保留现有日历展示版 + 单调递增机器版双轨制**：继续由 `scripts/release-version.ts` 生成 `vYY.M.D[-rN]` 展示标签与严格递增的 `updater_version`，保证现有 Electron `autoUpdater` 升级链零破坏。
-2. **禁止为非壳层改动强行打主仓 Tag**：若本次迭代仅涉及 DSH 插件、OPL Base、引擎版本或智能体能力包，严禁为了“让用户拿到更新”而在 `one-person-lab-app` 打新 `vYY.M.D` Tag，应直接发布对应模块并更新通道清单指针。
-3. **`Standard` 与 `Full` 资产挂载规则**：
-   - 同一个 `vYY.M.D` GitHub Release 下，始终只呈现 `Standard`（macOS arm64 DMG/ZIP、Windows x64 NSIS EXE、Linux x64 DEB、统一安装脚本 `opl-install.sh`）与 `Full`（macOS arm64 Full DMG 与 `opl-release-manifest.json`）两套安装产品。
-   - 若某次壳层小修补未改变离线大包基线，允许先发 `Standard` 并沿用 `targets=full` 按双周/按月节奏刷新 `Full` 离线种子快照；一旦触发 `Full` 构建，必须在 `full-package-manifest.json` 中同时锁定最新已验证的 `codex_offline_seed` 与 `agy_offline_seed`。
+整套研发与发版节奏按 **“平日自动入轨 `Canary`、周末自动全检同包升 `Stable`、紧急热修一键直通”** 闭环运行：
 
-## 3. `Canary` / `Stable` 通道清单晋升协议（替代安装包级 Nightly）
+### 3.1 平日自动化先行轨道（Daily Auto-Canary，无需人工发版）
 
-### 3.1 退役重型安装包级 Nightly 的边界
+1. **模块合并即产物就绪**：
+   - 改动工作台 UI 或宿主插件 → 在 `opl-studio` 执行版本递增合并 `main` → `release-dsh-plugins.yml` 在 **2～4 分钟**内编译校验并更新 `dsh-plugins-latest`。
+   - 改动 OPL Base 框架 → 在 `one-person-lab` 推送附注标签 `framework-vX.Y.Z` → `publish-framework.yml` 产出带 SLSA 溯源的 OCI 镜像与 `.tar.gz` 归档（约 `1.2 MiB`）。
+   - 上游发布新版 `Codex CLI` 或 `AGY CLI` → 定时探测任务通过边缘镜像拉取二进制并执行冷启动协议烟测（`--version` + 最小握手 + 禁用内置自更新）。
+2. **若检测到薄壳原生指纹（`oplShellFingerprint`）变化**：
+   - 仅当 Electron 版本或 `desktop/` 原生代码变更时，自动或手动触发一次候选壳构建，一次性产出**已完成 Developer ID 签名与 Apple 公证装订**的 `v1.x.y` 候选资产（GitHub Release 标记 `prerelease: true`，不动 `Latest` 指针）。
+3. **自动生成不可变快照并推进 `Canary`**：
+   - `opl-release` 将最新通过单元与协议烟测的模块版本及 SHA-256 摘要组装为不可变快照 `channels/snapshots/<snapshot_id>.json`，调用 `publish-channel-snapshot` 原子更新 `channels/canary/manifest.json`。
+   - 开启 `Canary` 通道的开发机与内部测试设备在 2 分钟 TTL 内自动增量热更到该快照。
 
-- **退役对象**：每日定时构建的未公证 macOS Nightly DMG、独立 `One Person Lab Nightly` 产物命名与 Homebrew `one-person-lab-nightly` Cask。
-- **保留的按需预发布能力**：仅当 Electron 主版本升级或 `desktop/` 原生壳层发生破坏性重构需要跨机实测时，由维护者手动触发一次性 `prerelease` 构建（`vYY.M.D-preview.rN`），不再每日定时空跑。
-- **用户侧统一入口**：所有用户统一安装经过签名与公证的正式版 OPL App，在“设置 - 应用与更新”中通过单选开关选择更新通道：
-  - **`稳定版（Stable，默认）`**：仅订阅通过完整验证并正式晋升的通道清单。
-  - **`先行版（Canary）`**：订阅每日最新通过自动化烟测的插件、Base、引擎与目录快照；切回 `Stable` 时，系统自动对齐至最近一次稳定的受管槽位。
+### 3.2 每周固定班车：全量验收与同版本零重编转正（Weekly Stable Train）
 
-### 3.2 统一通道清单 Schema（`opl_channel_manifest.v1`）
+每周固定时间窗口（默认每周日凌晨定时触发，同时支持维护者随时手动 `workflow_dispatch` 触发紧急热修转正）执行 `qualify-and-promote-stable` 流水线：
 
-由 `opl-release` 控制面生成，经香港边缘节点 `opl-dl-cache` 缓存分发（`Canary` TTL `120s`，`Stable` TTL `300s`，支持 `ETag` / `If-None-Match` 304 零流量轮询与 `STALE` 断网兜底）：
+1. **步骤一：锁定待晋升 `Canary` 快照（零重新构建）**：
+   - 读取 `channels/canary/manifest.json` 当前指向的 `<snapshot_id>` 与 `snapshot_digest`。
+   - 若该 `<snapshot_id>` 已等于当前 `channels/stable/manifest.json` 的 `snapshot_id`，直接输出 `unchanged` 并结束（零算力消耗）。
+2. **步骤二：针对同一份快照执行“三道稳定版硬门禁”（见第 4 节）**：
+   - 测试对象严格锁定该 `<snapshot_id>` 声明的精确二进制与插件摘要，**绝不重新拉取 `main` 最新未测代码或重新打包**。
+3. **步骤三：同摘要直接晋升 `Stable`（或自动阻断保留上周稳定版）**：
+   - **全部通过**：自动签发绑定 `snapshot_id` 与 `snapshot_digest` 的 `opl.channel-qualification-receipt.v1`（`status: "passed"`），调用 `opl-release promote-channel --snapshot-id <snapshot_id> --qualification-receipt <receipt.json> --target-channel stable`：
+     - 纯热模块/引擎周（占 95%）：仅原子更新 `channels/stable/manifest.json` 指针，5 分钟 TTL 内全网稳定版用户静默增量获更。
+     - 含新薄壳候选 `v1.x.y` 的周：除更新 `channels/stable/manifest.json` 外，直接将该**已公证同 SHA-256** 的 GitHub Release 原地取消 `prerelease`、设为 `Latest` 并同步 Homebrew `one-person-lab` / `one-person-lab-full` Cask，**全程零二次编译、零二次公证**。
+   - **任一门禁未通过（Fail-Closed）**：拒绝修改 `channels/stable/manifest.json`，稳定版用户 100% 不受影响；自动归档失败日志与异常页面 UI 截图供修复，修复合入下一版 `Canary` 后重跑验收即可晋升。
 
-- 稳定通道路由：`/channels/stable/manifest.json`
-- 先行通道路由：`/channels/canary/manifest.json`
-- 历史不可变快照路由：`/channels/snapshots/<snapshot_id>.json`
+## 4. 稳定版三道晋升质量门禁规范（Stable Qualification Gates）
 
-标准结构示例：
+任何 `Canary` 快照想要晋升为 `Stable`，不论是否改动桌面薄壳，都必须完整通过以下三道贴合真实用户视角的验收门禁，并生成机器可校验回执：
 
-```json
-{
-  "schema": "opl_channel_manifest.v1",
-  "channel": "stable",
-  "snapshot_id": "2026-12-05T06-00-00Z-a1b2c3d4",
-  "published_at": "2026-12-05T06:00:00Z",
-  "promoted_from": "2026-12-05T02-00-00Z-canary",
-  "min_shell_abi": 2,
-  "desktop_carrier": {
-    "display_version": "26.12.5",
-    "updater_version": "26.12.590",
-    "shell_fingerprint": "sha256:...",
-    "standard_release_tag": "v26.12.5",
-    "full_baseline_tag": "v26.12.5",
-    "mirror_base_path": "/releases/one-person-lab-app/v26.12.5"
-  },
-  "opl_base": {
-    "version": "0.3.37",
-    "commit": "17d63e8b1...",
-    "archive_path": "/base/opl-framework-0.3.37.tar.zst",
-    "sha256": "...",
-    "min_shell_abi": 2
-  },
-  "dsh_plugins": {
-    "composition_id": "dsh-26.12.5-3",
-    "manifest_path": "/dsh-plugins/dsh-26.12.5-3/index.json",
-    "sha256": "...",
-    "reload_mode": "renderer_reload"
-  },
-  "runtime_engines": {
-    "codex_cli": {
-      "version": "0.140.0",
-      "min_base_version": "0.3.35",
-      "platforms": {
-        "darwin-arm64": {
-          "path": "/runtime-deps/codex/codex-0.140.0-darwin-arm64.tgz",
-          "sha256": "...",
-          "integrity": "sha512-..."
-        }
-      }
-    },
-    "agy_cli": {
-      "version": "1.5.24",
-      "min_base_version": "0.3.36",
-      "fallback_harness": "embedded_gemini_l2",
-      "platforms": {
-        "darwin-arm64": {
-          "path": "/runtime-deps/agy/darwin-arm64/<sha256>/agy-darwin-arm64.tar.gz",
-          "sha256": "..."
-        }
-      }
-    }
-  },
-  "catalog_snapshot": {
-    "commit": "...",
-    "index_path": "/catalog/official-software-catalog.json",
-    "sha256": "..."
-  }
-}
-```
+### Gate 1：Tart 净室虚拟机全新首装、登录与双引擎真测（`clean_vm_install_login`）
 
-### 3.3 零重编晋升（Promote）与秒级回滚（Rollback）协议
+在自有 `opl-cert-mac-tart` 空白 macOS 虚拟机快照上自动化执行：
 
-1. **Canary 准入（自动）**：任一子模块（DSH 插件、OPL Base、Codex/AGY 引擎或目录索引）通过自身单元与烟测门禁后，`opl-release` 生成新的不可变快照文件 `<snapshot_id>.json`，先更新 `/channels/canary/manifest.json` 指针并校验 `min_shell_abi` 兼容约束。
-2. **Stable 晋升（原子指针切换，无需重新构建）**：当某个 `Canary` 快照经过内部实机或 Tart Clean-VM 回归验证无异常，维护者执行单一晋升动作，将 `/channels/stable/manifest.json` 原子指向同一份已校验的 `<snapshot_id>.json`（记录 `promoted_from` 与审批回执），存量 `Stable` 客户端在下次心跳即开始按需增量更新。
-3. **秒级回滚（Rollback）**：若上线后发现某子模块回归，只需将 `/channels/stable/manifest.json` 中对应模块的条目回指上一个不可变版本或整体回指前一个 `<snapshot_id>.json`，客户端即可在本地槽位中秒级回切 `previous` 指针，无需重新发版或重签安装包。
-4. **壳层 ABI 兼容防线**：当某次新插件或新 Base 依赖更新的桌面原生桥接能力时，必须在清单中提升 `min_shell_abi`。旧壳客户端读取清单后若发现 `local_shell_abi < target.min_shell_abi`，自动暂缓拉取不兼容的热模块，先提示或静默完成低频桌面壳升级，再自动接续热模块更新，杜绝“半更新白屏”。
+1. **全新首装与系统信任**：挂载当前正式壳（或本轮候选新壳），验证 Developer ID 签名、Apple Stapler 票据与 Gatekeeper `spctl` 零弹窗放行；`Full` 基线更新周同步在断网态验证 `Codex` + `AGY` 双离线种子零外网解压入槽。
+2. **冷启动对账与热快照拉取**：启动应用，指向待验收 `<snapshot_id>` 清单，验证 DSH 插件、OPL Base 与双引擎多版本槽位（`engines/codex/current`、`engines/agy/current`）激活成功且版本与快照完全一致。
+3. **真实账号登录与双后端对话闭环**：
+   - 使用测试网关账号完成 OPL Gateway 登录，验证具备双组权限时 `gpt-*`（Codex 引擎）与动态下发的 `gemini-*`（AGY 引擎，`gemini-4-neon` 置顶 + `xhigh`）各跑通至少 1 轮真实流式响应；
+   - 验证无 `gemini` 分组权限账号登录零报错、自动清理残留凭据且界面不展示不可用 `gemini-*` 模型；
+   - 覆盖升级测试：在预置旧版用户会话与工作区数据的 VM 上升级至目标快照，确认历史会话、设置与产出物 100% 完好保留。
 
-## 4. 多版本引擎槽位结构与无感热切协议
+### Gate 2：全页面 UI 逐页自动化走查与零坏点断言（`ui_all_pages_walkthrough`）
 
-借鉴 LM Studio 的 `runtime` 独立包目录模型，Framework（`one-person-lab` `runway`）对所有受管外部引擎（`codex`、`agy`，以及未来纳入的轻量工具引擎）实行统一的多版本不可变槽位管理。
+通过 Electron CDP 自动化驱动真实渲染窗口，逐一打开、操作并高清截图以下 **7 大必检界面域（全覆盖用户可见表面）**：
 
-### 4.1 标准化目录布局（`Standard` 与 `Full` 激活后完全一致）
+| 巡检编号 | 必检页面 / 视图域 | 自动化交互动作与核心断言 |
+| --- | --- | --- |
+| **UI-01** | **首启欢迎与网关登录卡** | 检查未登录态引导文案、网关登录表单交互、已连接账号配额/状态展示，无术语生造或原始错误栈 |
+| **UI-02** | **对话主工作台与模型选择器** | 打开模型下拉框与思考强度选择器、发送消息、检查代码块与内联卡片渲染、附件按钮可点击且无遮挡 |
+| **UI-03** | **左侧项目目录与会话树** | 新建项目会话、切换会话、重命名与归档菜单弹出正常，长标题省略号截断自然无横向溢出 |
+| **UI-04** | **设置中心全部 7 个分区逐页遍历** | 依次点击进入 `概览`、`账号与模型`、`连接与部署`、`工作区`、`能力与指令`、`运行时与维护`、`偏好设置` 七页，验证所有开关/下拉框响应正常 |
+| **UI-05** | **软件中心与领域能力包页** | 检查六大核心智能体及扩展能力卡片状态徽章、详情视图、安装/更新操作按钮可用性 |
+| **UI-06** | **更新维护、引擎槽位与存储盘点页** | 验证 `稳定版 / 先行版` 通道切换器、当前/上一代引擎槽版本展示、`.oplpack` 导入入口及存储目录扫描读数正常 |
+| **UI-07** | **亮色/暗色双主题与中英双语切换** | 在 `Light` / `Dark` 主题及 `简体中文` / `English` 语言下复查关键主视图与设置页，确保对比度合规且无半截未翻译词条 |
 
-```text
-<OPL_RUNTIME_ROOT>/                      # macOS: ~/Library/Application Support/OPL/runtime
-├── engines/
-│   ├── codex/
-│   │   ├── versions/
-│   │   │   ├── 0.139.0/                 # 不可变版本目录（只读校验通过后才改名入槽）
-│   │   │   │   ├── bin/codex
-│   │   │   │   └── engine-receipt.json  # version, sha256, source, installed_at, verified_at
-│   │   │   └── 0.140.0/
-│   │   │       ├── bin/codex
-│   │   │       └── engine-receipt.json
-│   │   ├── current -> versions/0.140.0  # 原子切换的当前生效软链
-│   │   └── previous -> versions/0.139.0 # 一键回滚软链
-│   └── agy/
-│       ├── versions/
-│       │   ├── 1.5.17/
-│       │   └── 1.5.24/
-│       │       ├── bin/agy
-│       │       └── engine-receipt.json
-│       ├── current -> versions/1.5.24
-│       └── previous -> versions/1.5.17
-├── current/bin/                         # 兼容既有稳定入口薄垫片（转发至 engines/<id>/current/bin/<id>）
-│   ├── codex -> ../../engines/codex/current/bin/codex
-│   └── agy   -> ../../engines/agy/current/bin/agy
-├── staging/                             # 下载与解压临时区（按 PID + 随机后缀隔离，失败自动清理）
-└── active-leases/                       # 活跃进程租约文件（<engine>-<version>-<pid>.lease）
-```
+**一票否决硬指标（任一大于 0 即判定 `failed`）**：
+- 渲染进程未捕获异常、`UnhandledPromiseRejection` 或严重 `console.error` 数量必须为 `0`；
+- 死按钮（点击无响应、指向未注册 Action 或被透明层遮挡不可点）数量必须为 `0`；
+- 内部机器字段泄漏（如裸露 `:danger-full-access`、`__auto`、`undefined`、`NaN`、原始內部 ID 或未本地化 Key）数量必须为 `0`；
+- 白屏、无限骨架屏卡死（超过 5 秒未收敛）或容器可视区严重裁切数量必须为 `0`。
 
-### 4.2 四级来源解析与校验流
+### Gate 3：用户认知走查与晋升回执签章（`ux_cognitive_review`）
 
-引擎安装与升级统一经过 `ensureEngineRuntime(engineId, targetSpec)` 状态机，按以下严格顺序解析（全程强制 SHA-256 校验，拒绝未登记摘要）：
+1. **UI Atlas 拼图归档**：Gate 2 自动输出包含上述全部页面亮/暗色高清截图与 DOM 断言摘要的 `ui-walkthrough-atlas/` 证据包。
+2. **认知一致性审查**：由多模态视觉审查脚本（及重大界面改版时的人工抽检）核验页面层级是否符合直觉认知、提示文案是否清晰说人话、空状态是否有明确下一步引导。
+3. **签发强绑定晋升回执（`opl.channel-qualification-receipt.v1`）**：
+   - 回执必须绑定精确的 `snapshot_id`、`snapshot_digest`、三道门禁各自的 `status: "passed"` 与证据运行链接。
+   - `opl-release promote-channel --target-channel stable --qualification-receipt <path>` 在写入 `stable/manifest.json` 前强制核对回执签名摘要：若回执缺失、任一门禁非 `passed` 或 `snapshot_digest` 与快照文件不一致，直接拒绝晋升。
 
-1. **L0 离线种子直装（仅首装 / `Full` 包）**：检测 `OPL_FULL_RUNTIME_HOME` 下是否存在匹配的 `codex_offline_seed` / `agy_offline_seed`，零外网请求校验并原子解包入槽。
-2. **L1 香港边缘加速镜像（默认在线通道）**：请求边缘镜像 `/runtime-deps/*`（支持 HTTP `Range` 断点续传与 3 秒快速失败探测），流式校验摘要后落盘 `staging/`。
-3. **L2 上游官方源回退**：当边缘镜像不可达或用户显式禁用镜像（`OPL_DL_MIRROR_DISABLED=1`）时，自动回退上游官方注册表/发布源并校验同等摘要。
-4. **L3 本地 `.oplpack` 离线导入与内置回退核**：无外网环境支持用户通过设置页或 CLI 导入预校验的 `.oplpack` 单引擎包；在 `agy` 二进制暂未就绪期间，`opl-agy-native` 自动启用零外部二进制依赖的 `L2 EmbeddedGeminiHarness` 保障 Gemini 对话立即可用。
+## 5. 安装包体积基线与构建提效规范
 
-### 4.3 空闲期无感热切与租约保护（杜绝活跃任务断连）
+### 5.1 实测体积与长期预算守卫
 
-1. **后台静默预热（Stage & Verify）**：新版本引擎在后台下载至 `staging/`，解压后执行冷启动烟测（`--version` 返回预期 SemVer，且禁止触发自更新联网：`AGY_CLI_DISABLE_AUTO_UPDATE=true`、`NO_UPDATE_NOTIFIER=1`），校验通过后原子 `rename` 移入 `engines/<id>/versions/<new_ver>/`。
-2. **租约检查与原子切流（Lease-Safe Switch）**：
-   - 每次 `codex app-server` 或 `agy` 轮次进程启动时，在 `active-leases/` 写入带自身 PID 的租约文件；结束时删除（孤儿 PID 通过 `kill(pid, 0)` 自动清理）。
-   - 指针切换将 `previous` 指向旧 `current`，再通过临时软链 + `rename` 原子覆盖 `current` 指向 `<new_ver>`。
-   - **已启动的活跃会话继续在旧不可变目录中平稳跑完当前轮次**，绝不强杀子进程；下一个新轮次或新会话自然从 `current` 指针拉起新引擎，实现真正无感热切。
-3. **自动健康退避与 GC 清理**：
-   - 若新引擎入槽后的首次真实会话握手在 10 秒内连续异常退出 2 次，`opld` 自动将 `current` 原子回退至 `previous` 并标记该 `<new_ver>` 为 `quarantined`（避免反复重下损坏版本）。
-   - GC 策略固定保留 `current`、`previous` 以及任意仍持有存活 `active-leases` 的版本目录，自动清理其余更早版本以控制磁盘占用。
+- **`Standard` 桌面标准包（macOS arm64 DMG）**：基线约 `420 MiB`（目标控制在 `450 MiB` 以内；壳不变时存量用户 `0 B` 跳过，壳变时走 `.blockmap` 差分下载 `20～60 MiB`）。
+- **`Full` 单文件离线包（macOS arm64 DMG）**：
+  - 包含双引擎离线种子（`AGY tar.zst` `81.6 MiB` + `Codex` `26 MiB`）、离线工具链（`Python` `96.3 MiB`、`Node` `67.2 MiB`、`OfficeCLI` `32.4 MiB`、`uv` `26.6 MiB`、`MinerU` `7.7 MiB`）与六大领域智能体（`173.2 MiB`）。
+  - 持续执行显式非运行时裁剪策略（清理 `opl-runtime/node_modules` 冗余开发包与历史遗留 `vendor/temporal` 目录），将压缩后 `Full` DMG 稳定控制在 **`850～950 MiB`** 区间。
+- **日常热更单包参考体积**：OPL Base 框架归档约 `1.2 MiB`，工作台前端插件包约 `6.8 MiB`，宿主桥接插件 `80～140 KiB`。
 
-## 5. 分阶段演进路线图与验收门禁
+### 5.2 CI 构建提效标准动作
 
-为确保存量用户零中断平滑过渡，建议按四个独立阶段推进落地：
-
-| 阶段 | 核心改造内容 | 涉及仓库 | 关键验收门禁 |
-| --- | --- | --- | --- |
-| **Phase 1：通道清单与边缘路由** | 在 `opl-dl-cache` 新增 `/channels/{stable,canary}/manifest.json` 与 `/channels/snapshots/*` 路由；在 `opl-release` 增加 `promote-channel` 原子晋升动作 | `opl-instance-gaofeng`、`opl-release` | 单元测试覆盖 304 ETag、STALE 兜底、`min_shell_abi` 校验及零重编 Promote / Rollback 回执 |
-| **Phase 2：多版本引擎槽位与租约切流** | 升级 `one-person-lab` `runway` 为 `engines/<id>/versions/<ver>/` 槽位布局，接入 `active-leases/` 租约、自动健康回退与两代 GC | `one-person-lab` | 模拟活跃会话并发升级：旧轮次零中断完成、新轮次命中新版本、注入故障二进制 2 次失败自动回滚 `previous` |
-| **Phase 3：工作台通道开关与引擎视图** | 在 `opl-studio` 设置页增加 `Stable / Canary` 更新通道切换器、双引擎槽位版本展示与一键导入 `.oplpack` 入口 | `opl-studio` | `build:plugins` + 前端单测验证通道切换即时重载清单、ABI 不兼容时自动优先引导更新壳层 |
-| **Phase 4：退役每日重型 Nightly 构建** | 关闭 `release-nightly.yml` 每日 cron 重型 DMG 构建与 `one-person-lab-nightly` Cask，仅保留按需 `workflow_dispatch` 壳层预发布能力；同步更新 `release-paths.md` 与 `stable-release-sop.md` | `one-person-lab-app` | `npm run test:source`、`npm run validate:workflows` 与 `release-stable.yml` `Standard` / `Full` 双资产交付校验全绿 |
+1. **持久化四层 `Full` 组装缓存**：在自托管 macOS 构建节点将 `--runtime-cache-dir` 挂载至持久化 SSD 目录，对未变更的 `toolchain`、`domain-runtime`、`opl-runtime`、`skills` 层直接命中 `tar.zst` 缓存，跳过重复 `uv sync` 与 `go install`。
+2. **单次前端与插件产物跨端复用**：跨平台壳构建统一消费 `opl-studio` 已通过校验的不可变插件组合包（`composition_run_id`），不在 macOS、Windows、Linux、Full 四个任务中重复编译同一份前端源码。
+3. **壳层等价零构建门控**：任何定时或按需候选任务首先比对 `oplShellFingerprint` 与首装引导指纹；指纹未变时严禁触发重型 DMG 编译与 Apple 公证。
