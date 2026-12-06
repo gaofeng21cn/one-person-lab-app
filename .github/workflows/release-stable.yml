@@ -21,6 +21,7 @@ on:
           - linux
           - homebrew
           - webui
+          - qualify-snapshot
       studio_ref:
         description: OPL Studio ref to build (defaults to main)
         required: false
@@ -53,6 +54,16 @@ on:
         description: Optional custom summary prepended to generated release notes
         required: false
         type: string
+      snapshot_id:
+        description: Channel snapshot ID to qualify in clean VM when targets=qualify-snapshot
+        required: false
+        default: ''
+        type: string
+      opl_release_ref:
+        description: opl-release git ref supplying channels/snapshots when targets=qualify-snapshot
+        required: false
+        default: main
+        type: string
 
 permissions:
   contents: read
@@ -69,6 +80,7 @@ env:
 jobs:
   prepare:
     name: Resolve version and frozen source refs
+    if: ${{ inputs.targets != 'qualify-snapshot' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release-stable
@@ -594,19 +606,14 @@ jobs:
             --framework-ref '${{ needs.prepare.outputs.framework_ref }}' \
             "${ssh_args[@]}"
 
-      - name: Run 7-Surface All-Pages UI Walkthrough gate (Standard)
-        env:
-          UI_CDP_PORT: ${{ vars.OPL_QUALIFICATION_CDP_PORT || '' }}
+      - name: Verify live in-VM 7-Surface UI Walkthrough Atlas (Standard)
         run: |
           set -euo pipefail
-          mkdir -p artifacts/opl-first-run-vm/ui-walkthrough-atlas
-          if [ -n "$UI_CDP_PORT" ]; then
-            node '${{ needs.prepare.outputs.shell_root }}/scripts/desktop/ui-all-pages-walkthrough.mjs' \
-              --port "$UI_CDP_PORT" \
-              --output-dir artifacts/opl-first-run-vm/ui-walkthrough-atlas
-          else
-            node --test '${{ needs.prepare.outputs.shell_root }}/scripts/desktop/ui-all-pages-walkthrough.test.mjs'
-          fi
+          report="artifacts/opl-first-run-vm/ui-walkthrough-atlas/ui-walkthrough-report.json"
+          test -f "$report"
+          jq -e '.status == "passed" and (.violationCount // 0) == 0 and ((.surfaces | length) >= 7)' "$report" >/dev/null
+          shot_count="$(find artifacts/opl-first-run-vm/ui-walkthrough-atlas/screenshots -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
+          [ "$shot_count" -ge 7 ]
 
       - name: Upload Standard clean-VM & UI Walkthrough logs
         if: ${{ always() }}
@@ -1389,6 +1396,15 @@ jobs:
             --require-gatekeeper \
             "${ssh_args[@]}"
 
+      - name: Verify live in-VM 7-Surface UI Walkthrough Atlas (Full)
+        run: |
+          set -euo pipefail
+          report="artifacts/opl-first-run-vm/ui-walkthrough-atlas/ui-walkthrough-report.json"
+          test -f "$report"
+          jq -e '.status == "passed" and (.violationCount // 0) == 0 and ((.surfaces | length) >= 7)' "$report" >/dev/null
+          shot_count="$(find artifacts/opl-first-run-vm/ui-walkthrough-atlas/screenshots -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
+          [ "$shot_count" -ge 7 ]
+
       - name: Upload Full clean-VM smoke logs
         if: ${{ always() }}
         continue-on-error: true
@@ -1606,3 +1622,177 @@ jobs:
       qualification_status: ${{ needs['publish-full'].result == 'success' && 'passed' || 'failed' }}
       blocker_code: ${{ needs['publish-full'].result != 'success' && 'stable_full_append_failed' || '' }}
       blocker_message: ${{ needs['publish-full'].result != 'success' && 'OPL Stable Full append did not complete publication' || '' }}
+
+  qualify-channel-snapshot:
+    name: Qualify Canary Snapshot in Clean VM & 7-Surface UI Atlas
+    if: ${{ inputs.targets == 'qualify-snapshot' }}
+    runs-on: [self-hosted, macOS, ARM64, opl-cert-mac-tart]
+    environment: release-stable
+    timeout-minutes: 90
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout opl-release snapshot authority
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/opl-release
+          ref: ${{ inputs.opl_release_ref || 'main' }}
+          path: .opl-release
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Setup Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+
+      - name: Resolve candidate snapshot metadata
+        id: snap
+        env:
+          INPUT_SNAPSHOT_ID: ${{ inputs.snapshot_id }}
+          PYTHONPATH: .opl-release/src
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PY'
+          import os
+          from pathlib import Path
+          from opl_release.channels import validate_channel_manifest
+          from opl_release.common import read_json
+
+          snap_id = os.environ.get('INPUT_SNAPSHOT_ID', '').strip()
+          if not snap_id:
+              canary = validate_channel_manifest(read_json('.opl-release/channels/canary/manifest.json'), expected_channel='canary')
+              snap_id = canary['snapshot_id']
+          snap_path = Path('.opl-release/channels/snapshots') / f'{snap_id}.json'
+          if not snap_path.exists():
+              raise SystemExit(f'Snapshot not found: {snap_path}')
+          doc = validate_channel_manifest(read_json(snap_path), expected_channel='snapshot')
+          carrier = doc['desktop_carrier']
+          base = doc['opl_base']
+          codex = doc['runtime_engines']['codex_cli']
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as fh:
+              fh.write(f"snapshot_id={snap_id}\n")
+              fh.write(f"carrier_tag={carrier['standard_release_tag']}\n")
+              fh.write(f"carrier_version={carrier['display_version']}\n")
+              fh.write(f"framework_commit={base['commit']}\n")
+              fh.write(f"codex_version={codex['version']}\n")
+          PY
+
+      - name: Checkout Studio shell & qualification harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/opl-studio
+          ref: main
+          path: studio
+          persist-credentials: false
+
+      - name: Checkout candidate Framework commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
+          ref: ${{ steps.snap.outputs.framework_commit }}
+          path: one-person-lab
+          persist-credentials: false
+
+      - name: Install Studio dependencies for Tart & CDP qualification
+        run: npm --prefix studio ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run Tart Clean-VM install, Gateway login, and live 7-Surface UI Walkthrough
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_ID: ${{ steps.snap.outputs.snapshot_id }}
+          CARRIER_TAG: ${{ steps.snap.outputs.carrier_tag }}
+          CARRIER_VERSION: ${{ steps.snap.outputs.carrier_version }}
+          FRAMEWORK_COMMIT: ${{ steps.snap.outputs.framework_commit }}
+          CODEX_VERSION: ${{ steps.snap.outputs.codex_version }}
+          OPL_FIRST_RUN_TART_SOURCE: ${{ vars.OPL_FIRST_RUN_TART_SOURCE }}
+          OPL_FIRST_RUN_GUEST_USER: ${{ vars.OPL_FIRST_RUN_GUEST_USER || 'runner' }}
+          OPL_FIRST_RUN_GUEST_SSH_KEY: ${{ vars.OPL_FIRST_RUN_GUEST_SSH_KEY }}
+          GATEWAY_EMAIL: ${{ vars.OPL_GATEWAY_RELEASE_TEST_ACCOUNT_EMAIL }}
+          GATEWAY_PASSWORD: ${{ secrets.OPL_GATEWAY_RELEASE_TEST_ACCOUNT_PASSWORD }}
+          EXPECTED_TEAM_ID: ${{ secrets.TEAM_ID }}
+          PYTHONPATH: .opl-release/src
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/vm-creds" "$RUNNER_TEMP/qual" artifacts/opl-first-run-vm
+          printf '%s' "$GATEWAY_EMAIL" > "$RUNNER_TEMP/vm-creds/email.txt"
+          printf '%s' "$GATEWAY_PASSWORD" > "$RUNNER_TEMP/vm-creds/password.txt"
+          chmod 600 "$RUNNER_TEMP/vm-creds/"*
+          node --use-system-ca --experimental-strip-types scripts/verify-release-gateway-test-account.ts \
+            --email-file "$RUNNER_TEMP/vm-creds/email.txt" \
+            --password-file "$RUNNER_TEMP/vm-creds/password.txt" \
+            --output artifacts/opl-first-run-vm/gateway-account.json
+
+          dmg_name="One-Person-Lab-${CARRIER_VERSION}-mac-arm64.dmg"
+          gh release download "$CARRIER_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "$dmg_name" \
+            --pattern "opl-app-component-manifest.json" \
+            --dir "$RUNNER_TEMP/qual" --clobber
+          dmg="$RUNNER_TEMP/qual/${dmg_name}"
+          dmg_sha="$(shasum -a 256 "$dmg" | awk '{print $1}')"
+          updater_version="$(jq -er '.updater_version // .version' "$RUNNER_TEMP/qual/opl-app-component-manifest.json")"
+
+          jq -n --arg ver "$CODEX_VERSION" '{runtime_payloads:{codex_cli:{version:$ver}}}' > "$RUNNER_TEMP/qual/prewarm-manifest.json"
+          OPL_CODEX_PREWARM_MANIFEST="$RUNNER_TEMP/qual/prewarm-manifest.json" \
+            node scripts/prefetch-codex-package-install-assets.mjs
+          codex_tarball="artifacts/opl-first-run-vm/codex-package-tarballs/openai-codex-darwin-arm64.tgz"
+
+          fw_archive="$RUNNER_TEMP/opl-framework.tar.gz"
+          git -C one-person-lab archive --format=tar.gz --prefix=one-person-lab/ HEAD -o "$fw_archive"
+
+          ssh_args=()
+          if [ -n "${OPL_FIRST_RUN_GUEST_SSH_KEY:-}" ]; then ssh_args=(--ssh-key "$OPL_FIRST_RUN_GUEST_SSH_KEY"); fi
+
+          node --use-system-ca studio/scripts/desktop/stable-clean-vm.mjs \
+            --source-vm "$OPL_FIRST_RUN_TART_SOURCE" \
+            --vm-name "opl-snap-qual-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --guest-user "$OPL_FIRST_RUN_GUEST_USER" \
+            --artifacts artifacts/opl-first-run-vm \
+            --timeout-ms 3600000 \
+            --runtime-profile standard \
+            --product-profile contracts/app-product-profile.json \
+            --dmg "$dmg" \
+            --expected-sha256 "$dmg_sha" \
+            --expected-version "$updater_version" \
+            --expected-team-id "$EXPECTED_TEAM_ID" \
+            --codex-platform-package-tarball "$codex_tarball" \
+            --codex-version "$CODEX_VERSION" \
+            --gateway-account-email-file "$RUNNER_TEMP/vm-creds/email.txt" \
+            --gateway-account-password-file "$RUNNER_TEMP/vm-creds/password.txt" \
+            --require-gatekeeper \
+            --framework-source-archive "$fw_archive" \
+            --framework-ref "$FRAMEWORK_COMMIT" \
+            "${ssh_args[@]}"
+
+          report="artifacts/opl-first-run-vm/ui-walkthrough-atlas/ui-walkthrough-report.json"
+          test -f "$report"
+          jq -e '.status == "passed" and (.violationCount // 0) == 0 and ((.surfaces | length) >= 7)' "$report" >/dev/null
+          shot_count="$(find artifacts/opl-first-run-vm/ui-walkthrough-atlas/screenshots -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
+          [ "$shot_count" -ge 7 ]
+
+          python3 -B -m opl_release emit-channel-qualification \
+            --channels-dir .opl-release/channels \
+            --snapshot-id "$SNAPSHOT_ID" \
+            --clean-vm-install-login passed \
+            --ui-all-pages-walkthrough passed \
+            --ux-cognitive-review optional \
+            --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --ui-atlas-ref "opl-channel-qualification-${SNAPSHOT_ID}-${GITHUB_RUN_ID}" \
+            --output "$RUNNER_TEMP/qualification-receipt.json"
+
+      - name: Upload bound channel qualification receipt and UI Atlas
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opl-channel-qualification-${{ steps.snap.outputs.snapshot_id }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/qualification-receipt.json
+            artifacts/opl-first-run-vm/ui-walkthrough-atlas
+          if-no-files-found: error
+          retention-days: 14

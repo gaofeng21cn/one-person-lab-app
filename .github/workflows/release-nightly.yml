@@ -73,7 +73,7 @@ jobs:
 
       - name: Verify centralized Nightly dispatch
         if: inputs.opl_release_control_run_id != ''
-        uses: gaofeng21cn/opl-release/.github/actions/verify-dispatch@9047db04fd429dbff3855575398bc151ff3626f5
+        uses: gaofeng21cn/opl-release/.github/actions/verify-dispatch@v1
         with:
           control_run_id: ${{ inputs.opl_release_control_run_id }}
           workflow: release-nightly.yml
@@ -403,7 +403,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/opl-release
-          ref: 9047db04fd429dbff3855575398bc151ff3626f5
+          ref: v1
           path: .opl-release-emitter
           persist-credentials: false
 
