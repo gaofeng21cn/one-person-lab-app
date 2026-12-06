@@ -11,9 +11,10 @@ One Person Lab App 将 **Codex CLI（`codex`）** 与 **AGY CLI（`agy`，Antigr
 
 1. **界面继续隐藏后端选择器**：首页与会话内均不展示 CLI / Backend 切换控件（`home_executor_selector_visible: false`、`conversation_backend_selector_visible: false`）。用户只需选择模型与推理强度。
 2. **按模型族无感自动路由**：
-   - 选择 **GPT 系列模型**（如 `gpt-6.2-astra`、`gpt-6.2-sol` 等）或保持默认 `Auto`（解析至当前默认前沿模型 `gpt-6.2-astra + max`）时，自动路由至 **Codex CLI**（`opl-codex-native`，`codex app-server`）。
+   - 选择 **GPT 系列模型**（如 `gpt-6.2-astra`、`gpt-6.2-sol` 等）或保持默认 `Auto`（在 Codex 可用时解析至当前默认前沿模型 `gpt-6.2-astra + max`；当 Codex 未配置、无 `codex` 分组权限或 CLI 不可用且 AGY 侧存在可用 Gemini 模型时，自动回退解析至 **`gemini-4-neon + xhigh`**）时，无感路由至对应的原生后端。
+   - 接入 OPL Gateway 或自定义兼容网关时，Codex 侧与 AGY 侧均按上游真实模型目录收敛（Codex 侧请求上游 `/v1/models` 与 CLI `model/list` 取交集；AGY 侧直连 `/v1beta/models`），确保不出现“菜单可选但网关不可用”的漂移；网关离线、超时或非 OPL 代理异常时严格 Fail-Open，不阻塞启动或已有对话。
    - 选择 **Gemini 系列模型**——首发旗舰为 OPL Gateway 提供的 **`gemini-4-neon`**（默认锁定最高推理强度 **`xhigh`**，用户可在推理菜单手动覆写；后续 Gateway 上架的新 `gemini-*` 模型动态归入同一家族并默认取最高支持强度）——自动路由至 **AGY CLI**（`opl-agy-native`，`agy --input-format stream-json --output-format stream-json`）。
-3. **OPL Gateway 首次登录双分组自动配钥**：用户使用 OPL Gateway 账号登录并确认“设为模型访问方式”时，Framework 自动并行对账 **`codex` 分组** 与 **`gemini` 分组** 两把托管 API Key，分别完成 `$CODEX_HOME/config.toml` 绑定与受保护本地凭据落盘（`0600`），用户无需手工申请或粘贴第二把密钥。
+3. **OPL Gateway 首次登录双分组自动配钥（并兼容仅 Gemini 分组账号）**：用户使用 OPL Gateway 账号登录并确认“设为模型访问方式”时，Framework 自动并行对账 **`codex` 分组** 与 **`gemini` 分组** 两把托管 API Key，分别完成 `$CODEX_HOME/config.toml` 绑定与受保护本地凭据落盘（`0600`），用户无需手工申请或粘贴第二把密钥；若账号仅开通 `gemini` 分组（无 `codex` 分组），直接跳过 Codex 绑定并激活 Gemini 凭据，保持 `connected` 状态且由 `Auto` 自动接管至 `gemini-4-neon + xhigh`。
 4. **保下限、争上限、弹性开放**：
    - **保下限（L0）**：任一后端 CLI 缺失或某一 Gateway 分组暂未开通时，绝不阻塞 App 启动或另一健康后端的正常对话；仅在用户显式选择缺失后端对应的模型族时给出单行就地引导。
    - **争上限（L1/L2）**：自动探测受管运行时与本机已安装的 `codex` / `agy`（含环境变量覆盖、OPL 受管目录、Antigravity.app 内置二进制、`~/.local/bin/agy` 与 Homebrew），并实时合并 OPL Gateway `/v1beta/models` 动态目录。
@@ -36,7 +37,8 @@ One Person Lab App 将 **Codex CLI（`codex`）** 与 **AGY CLI（`agy`，Antigr
   - 其余 App 准入 GPT 模型及 `codex` 目录模型 → 路由至 `codex`。
 - **`gemini-4-neon` 与上游动态准入策略（`upstream_dynamic_fail_open`）**：
   - 静态契约（`visible_models` 与 `frontier_model_preference_order`）仅持有 Codex 内置 `gpt-*` 家族列表，**严禁静态硬编码 `gemini-*` 保底项**，确保无 `gemini` 分组权限或未配置 Gemini 渠道的账号**不报错、不展示任何不可用的 `gemini-*` 模型（严格 Fail-Open）**。
-  - 可用 `gemini-*` 模型完全由上游实时返回决定（OPL Gateway `/v1beta/models` 与 `/v1/models`，或本机原生已登录 `agy models`）；前端 `resolveCodexModelOptions` 自动放行上游实时返回的全部非隐藏 `gemini-*` 模型而无需开启自定义模型开关。
+  - 可用 `gemini-*` 模型完全由上游实时返回决定（OPL Gateway `/v1beta/models` 与 `/v1/models`，或本机原生已登录 `agy models`，其中原生 `agy models` 解析兼容制表符分隔及 `-low`/`-medium`/`-high`/`-xhigh` 后缀聚合与真实推理档位推导，并排除 `orchestrator` 等非对话入口）；前端 `resolveCodexModelOptions` 自动放行上游实时返回的全部非隐藏 `gemini-*` 模型而无需开启自定义模型开关。
+  - Codex 侧在接入 OPL Gateway 或自定义兼容网关时，实时请求上游 `/v1/models` 与 Codex CLI `model/list` 取交集（网络异常或非 OPL 代理报错时严格 Fail-Open；OPL Gateway 明确返回空列表或 `401`/`403` 时视为无可用 Codex 模型）；当 Codex 侧无可用凭据、无 `codex` 分组权限或 CLI 不可用而 AGY 侧已有可用模型时，抑制未就绪的 Codex 内置条目，使 `Auto` 自动收敛至 `gemini-4-neon + xhigh`。
   - 在 `known_model_reasoning_effort_overrides` 中固定 `gemini-4-neon` 默认推理强度为 `"xhigh"`（且在 Gemini 家族中置顶排序）；其余上游新增 `gemini-*` 模型自动继承最高支持推理强度（`xhigh`）。
 - **原生 `agy` 订阅与网关平滑覆盖**：
   - 用户本机若已预先安装并登录原生 `agy`（Google 订阅 OAuth 或本机 `GEMINI_API_KEY`），无需强制登录 OPL Gateway 即可直接发现并调用本机 `gemini-*` 模型（与 Codex CLI 原生登录体验完全对齐）。
