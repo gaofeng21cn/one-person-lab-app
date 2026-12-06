@@ -1763,7 +1763,7 @@ copy_app_from_dmg() {
 
 install_fleet_bridge() (
   local version='v1.0.0'
-  local sha256='9b01b1f2057d6cfdda142ff0ac64367e57e1f325c1f685e73fa8d811d8b3b8f7'
+  local sha256='7cb78830eb51646ba34426d9b6de91bf862a1bce725e86e23e6f90cf39d02386'
   local base="$STABLE_MACOS_WORK_DIR/fleet-bridge"
   local mount_dir="$base/mount"
   local dmg="$base/OPL-Fleet-Bridge.dmg"
