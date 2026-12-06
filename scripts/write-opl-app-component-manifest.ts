@@ -7,6 +7,8 @@ import { parseArgs } from 'node:util';
 import {
   assertUpdaterVersionMatchesDisplay,
   derivePreviewKind,
+  matchesCanonicalReleaseVersion,
+  type AppReleaseChannel,
   type ReleaseBuildTrigger,
   type ReleaseQualityStatus,
 } from './release-version.ts';
@@ -121,7 +123,12 @@ function options(argv: string[]) {
   const frameworkCommit = values['framework-commit']?.trim() ?? '';
   const shellFingerprint = values['shell-fingerprint']?.trim() || undefined;
   const bootstrapFingerprint = values['bootstrap-fingerprint']?.trim() || undefined;
-  if (!/^\d{2}\.\d{1,2}\.\d{1,2}(?:(?:-r[1-9][0-9]*)|-nightly(?:\.r[1-9][0-9]*)?|-preview\.r[1-9][0-9]*)?$/.test(version)
+  const versionChannel: AppReleaseChannel = version.includes('-nightly')
+    ? 'nightly'
+    : version.includes('-preview.')
+      ? 'preview'
+      : 'stable';
+  if (!matchesCanonicalReleaseVersion(versionChannel, version)
     || !updaterVersion
     || !/^[0-9a-f]{40}$/.test(sourceCommit)
     || !/^[0-9a-f]{40}$/.test(shellCommit)

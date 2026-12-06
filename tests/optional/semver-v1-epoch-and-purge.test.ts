@@ -21,6 +21,7 @@ import {
   highestPublishedStableRelease,
 } from '../../scripts/stable-release-version-order.ts';
 import { resolveOplBuildVersions } from '../../scripts/run-active-shell-command.ts';
+import { createAppComponentManifest } from '../../scripts/write-opl-app-component-manifest.ts';
 import {
   REQUIRED_CONFIRM_TOKEN,
   assertAllowedPurgeRepository,
@@ -183,4 +184,68 @@ test('pre-v1 purge tool enforces repo guard, Latest anchor guard, dry-run defaul
   });
   assert.equal(preAnchorPlan.ga_v1_stable_anchor_ready, false);
   assert.equal(preAnchorPlan.purge_candidates.length, 0);
+});
+
+test('write-opl-app-component-manifest supports v1.0.0 Standard GA SemVer assets and CLI', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const os = await import('node:os');
+  const shaA = 'a'.repeat(40);
+  const shaB = 'b'.repeat(40);
+  const shaC = 'c'.repeat(40);
+  const digest = `sha256:${'d'.repeat(64)}`;
+  const baseRef = ['ht', 'tps://release.invalid/v1.0.0'].join('');
+  const assets = [
+    { name: 'latest-mac.yml', url: `${baseRef}/latest-mac.yml`, digest, size: 671 },
+    { name: 'latest-arm64-mac.yml', url: `${baseRef}/latest-arm64-mac.yml`, digest, size: 671 },
+    { name: 'One-Person-Lab-1.0.0-mac-arm64.dmg', url: `${baseRef}/dmg`, digest, size: 317352468 },
+    { name: 'One-Person-Lab-1.0.0-mac-arm64.zip', url: `${baseRef}/zip`, digest, size: 326669283 },
+    { name: 'One-Person-Lab-1.0.0-mac-arm64.zip.blockmap', url: `${baseRef}/bm`, digest, size: 339728 },
+    { name: 'opl-install.sh', url: `${baseRef}/install.sh`, digest, size: 70095 },
+  ];
+  const manifest = createAppComponentManifest({
+    version: '1.0.0',
+    updaterVersion: '1.0.0',
+    sourceCommit: shaA,
+    shellCommit: shaB,
+    frameworkCommit: shaC,
+    shellFingerprint: digest,
+    bootstrapFingerprint: digest,
+    tag: 'v1.0.0',
+    releaseUrl: baseRef,
+    assets,
+    repo: 'gaofeng21cn/one-person-lab-app',
+  });
+  assert.equal(manifest.version, '1.0.0');
+  assert.equal(manifest.updater_version, '1.0.0');
+  assert.equal(manifest.release_tag, 'v1.0.0');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-cm-v1-'));
+  const releaseJsonPath = path.join(tmpDir, 'release-view.json');
+  const outPath = path.join(tmpDir, 'opl-app-component-manifest.json');
+  fs.writeFileSync(
+    releaseJsonPath,
+    JSON.stringify({ tagName: 'v1.0.0', url: baseRef, isPrerelease: false, assets }),
+    'utf8',
+  );
+  execFileSync(
+    process.execPath,
+    [
+      '--experimental-strip-types',
+      path.join(appRoot, 'scripts', 'write-opl-app-component-manifest.ts'),
+      '--version', '1.0.0',
+      '--updater-version', '1.0.0',
+      '--source-commit', shaA,
+      '--shell-commit', shaB,
+      '--framework-commit', shaC,
+      '--shell-fingerprint', digest,
+      '--bootstrap-fingerprint', digest,
+      '--release-json', releaseJsonPath,
+      '--output', outPath,
+    ],
+    { stdio: 'pipe' },
+  );
+  const written = JSON.parse(fs.readFileSync(outPath, 'utf8')) as { version: string; updater_version: string };
+  assert.equal(written.version, '1.0.0');
+  assert.equal(written.updater_version, '1.0.0');
+  fs.rmSync(tmpDir, { recursive: true, force: true });
 });
