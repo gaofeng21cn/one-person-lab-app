@@ -1,4 +1,4 @@
-/** Optional public-source transport; provider policy and execution belong to Framework. */
+/** Optional public-source transport; provider policy and execution belong to opl-release. */
 import { mkdtemp, writeFile, appendFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { oplFamilyOwner } from './opl-family-owner.ts';
 
-const repository = `${oplFamilyOwner()}/one-person-lab`
+const repository = `${oplFamilyOwner()}/opl-release`
 export async function prepareSharedReleaseNoteWriter({
   request = fetch,
   ref = 'main',

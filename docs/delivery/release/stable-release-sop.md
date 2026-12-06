@@ -17,8 +17,8 @@ OPL App 严格执行**“同源构建、同摘要晋升（Build Once, Promote Sa
 具体操作入口：
 - **只查状态**：使用只读 `gh release view` / `gh run view`，不触发构建或资产写入。
 - **日常插件 / 前端快更（默认高频路径）**：在 `opl-studio` 走插件快更通道（`npm run dsh:plugins:bump` → Track 1/2 CI）；本机开发验证走 `npm run manual:plugins:apply`。
-- **每周 / 按需 `Canary → Stable` 同版本晋升**：对目标 `<snapshot_id>` 完成净室 VM 首装登录与全页面 UI 走查并产出 `opl.channel-qualification-receipt.v1`（`status: "passed"`）后，在 `opl-release` 执行 `promote-channel --qualification-receipt <receipt.json> --target-channel stable`。
-- **低频桌面薄壳基线发版（`Standard` + `Full`）**：手动派发 `release-stable.yml`，默认 `targets=all`（若仅补全部分产物，传 `targets=standard|full|windows|linux|homebrew|webui` 与已分配的 `version`；纯快照刷新可传 `composition_run_id`）。
+- **每周 / 按需 `Canary → Stable` 同版本晋升与首装包自动刷新**：在 `opl-release` 由 `weekly-promote-stable.yml` 对目标 `<snapshot_id>` 完成净室 VM 首装登录与 7 域全页面 UI 走查后，原子更新 `channels/stable/manifest.json`；若本周框架或领域包相比当前 `Latest` 安装包发生实质演进，自动派发 `release-stable.yml` 重封装 `Standard` + `Full` 首装包（`oplShellFingerprint` 不变时存量客户端自动跳过整包重装，新用户直接下载最新基线）。
+- **低频桌面薄壳基线手动发版（`Standard` + `Full`）**：壳层大/中版本变更时手动派发 `release-stable.yml`，默认 `targets=all`，强制跑完净室 VM 首装登录 + 7 域全页面 UI 走查门禁后直发正式稳定版（若仅补全部分产物，传 `targets=standard|full|windows|linux|homebrew|webui` 与已分配的 `version`；纯快照刷新可传 `composition_run_id`）。
 - **按需壳层预发布（`release-nightly.yml`）**：每日定时已退役；仅在桌面壳层重构需跨机预验时手动 `workflow_dispatch`（若 `oplShellFingerprint` 与引导指纹未变且未传 `force_build=true`，直接回传 `stage=unchanged` 免构建）。
 - **独立 Docker WebUI**：使用 `release-webui.yml` 构建并推送多架构镜像（`linux/amd64`、`linux/arm64`），生成构建溯源 attestation。
 

@@ -69,6 +69,9 @@ Machine boundary: 本文是 One Person Lab App 在“薄壳桌面载体 + 多版
    - **全部通过**：自动签发绑定 `snapshot_id` 与 `snapshot_digest` 的 `opl.channel-qualification-receipt.v1`（`status: "passed"`），调用 `opl-release promote-channel --snapshot-id <snapshot_id> --qualification-receipt <receipt.json> --target-channel stable`：
      - 纯热模块/引擎周（占 95%）：仅原子更新 `channels/stable/manifest.json` 指针，5 分钟 TTL 内全网稳定版用户静默增量获更。
      - 含新薄壳候选 `v1.x.y` 的周：除更新 `channels/stable/manifest.json` 外，直接将该**已公证同 SHA-256** 的 GitHub Release 原地取消 `prerelease`、设为 `Latest` 并同步 Homebrew `one-person-lab` / `one-person-lab-full` Cask，**全程零二次编译、零二次公证**。
+4. **步骤四：条件式新用户首装基线重封装（Weekly Slipstreamed Installer Refresh，`ENABLE_WEEKLY_INSTALLER_REFRESH=true`）**：
+   - 当每周 `promote-stable` 成功且模块/框架/智能体目录快照相比当前 GitHub `Latest` 安装包内置种子存在实质更新时（无更新则自动 `unchanged` 跳过，绝不空刷版本），`weekly-promote-stable.yml` 自动递增 `PATCH`（如 `1.0.1`）派发 `release-stable.yml`（含净室 VM + 7 域全页面 UI 走查），刷新公开 `Standard` / `Full` / Windows / Linux 首装包与 Homebrew Cask。
+   - **新老用户双层解耦**：首次下载的新用户（含离线 `Full` 包用户）永远直接装上本周最新稳定版全家桶，无需装老版本再二次升级；已安装的老客户端通过 `desktop/updater.mjs` 比对 `oplShellFingerprint` 发现壳层未变，自动 `0 B` 静默跳过整包客户端重装，仅通过 `channels/stable/manifest.json` 后台无感热更模块。
    - **任一门禁未通过（Fail-Closed）**：拒绝修改 `channels/stable/manifest.json`，稳定版用户 100% 不受影响；自动归档失败日志与异常页面 UI 截图供修复，修复合入下一版 `Canary` 后重跑验收即可晋升。
 
 ## 4. 稳定版三道晋升质量门禁规范（Stable Qualification Gates）

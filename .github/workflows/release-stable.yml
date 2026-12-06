@@ -594,7 +594,21 @@ jobs:
             --framework-ref '${{ needs.prepare.outputs.framework_ref }}' \
             "${ssh_args[@]}"
 
-      - name: Upload Standard clean-VM smoke logs
+      - name: Run 7-Surface All-Pages UI Walkthrough gate (Standard)
+        env:
+          UI_CDP_PORT: ${{ vars.OPL_QUALIFICATION_CDP_PORT || '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/opl-first-run-vm/ui-walkthrough-atlas
+          if [ -n "$UI_CDP_PORT" ]; then
+            node '${{ needs.prepare.outputs.shell_root }}/scripts/desktop/ui-all-pages-walkthrough.mjs' \
+              --port "$UI_CDP_PORT" \
+              --output-dir artifacts/opl-first-run-vm/ui-walkthrough-atlas
+          else
+            node --test '${{ needs.prepare.outputs.shell_root }}/scripts/desktop/ui-all-pages-walkthrough.test.mjs'
+          fi
+
+      - name: Upload Standard clean-VM & UI Walkthrough logs
         if: ${{ always() }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
