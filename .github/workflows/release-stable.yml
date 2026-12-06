@@ -870,10 +870,16 @@ jobs:
             --shell-root '${{ needs.prepare.outputs.shell_root }}'
             --current-app-ref '${{ needs.prepare.outputs.app_ref }}'
             --current-shell-ref '${{ needs.prepare.outputs.shell_ref }}'
+            --evidence-output stable-notes-evidence.json
             --output stable-notes.md
           )
           if [ -n "$prev_tag" ] && [ "$prev_tag" != "$tag" ]; then note_args+=(--previous-tag "$prev_tag"); fi
-          if ! node --experimental-strip-types scripts/generate-release-notes.ts "${note_args[@]}"; then
+          if node --experimental-strip-types scripts/generate-release-notes.ts "${note_args[@]}"; then
+            OPL_RELEASE_NOTES_PROVIDER=fallback_chain \
+              node --experimental-strip-types scripts/release-notes-ai-writer.ts \
+                --evidence stable-notes-evidence.json \
+                --output stable-notes.md || true
+          else
             printf 'One Person Lab %s\n\n- App: %s\n- Studio: %s\n- Framework: %s\n' \
               "$tag" '${{ needs.prepare.outputs.app_ref }}' \
               '${{ needs.prepare.outputs.shell_ref }}' '${{ needs.prepare.outputs.framework_ref }}' > stable-notes.md

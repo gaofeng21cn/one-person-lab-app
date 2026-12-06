@@ -114,7 +114,12 @@ jobs:
           framework_ref="$(resolve_sha "${OPL_FAMILY_OWNER}/one-person-lab" '${{ inputs.framework_ref || 'main' }}')"
           [[ "$shell_ref" =~ ^[0-9a-f]{40}$ ]] && [[ "$framework_ref" =~ ^[0-9a-f]{40}$ ]]
 
-          base_version="$(TZ=Asia/Shanghai date '+%y.%-m.%-d')-nightly"
+          pkg_version="$(node -p "require('./package.json').version || ''" | tr -d '[:space:]')"
+          if [[ "$pkg_version" =~ ^([1-9]|1[0-9])\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            base_version="${pkg_version}-nightly"
+          else
+            base_version="$(TZ=Asia/Shanghai date '+%y.%-m.%-d')-nightly"
+          fi
           existing_refs="$RUNNER_TEMP/nightly-refs.txt"
           {
             git ls-remote --tags origin "refs/tags/v${base_version}" "refs/tags/v${base_version}.r*" | awk '{print $2}'

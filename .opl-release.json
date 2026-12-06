@@ -10,7 +10,6 @@
       "lane": "nightly",
       "workflow": "release-nightly.yml",
       "primary": true,
-      "daily_dispatch": true,
       "channel": {
         "kind": "github_prerelease",
         "tag_pattern": "v[0-9]+\\.[0-9]+\\.[0-9]+-nightly(\\.r[0-9]+)?"
