@@ -36,6 +36,8 @@ release. It includes offline seed bytes; Standard is suitable for upgrades or
 well-connected installations. Full and Standard use the same Official Profile.
 Model service access still requires the selected account/provider connection.
 
+The official Stable macOS arm64 [shell installer](install.sh) also downloads and verifies the pinned [OPL Fleet Bridge](https://github.com/gaofeng21cn/opl-fleet-bridge) release and installs it alongside One Person Lab to provide the OPL Link computer-side host. The desktop updater bridges legacy `26.*` calendar versions to the `v1.0.0` SemVer epoch.
+
 | Platform or deployment | Install carrier | Guide |
 | --- | --- | --- |
 | macOS arm64 desktop | Full / Standard `.dmg`, or Homebrew cask | [Illustrated installation](https://gaofeng21cn.github.io/one-person-lab-app/latest/macos-app-install/macos-app-install.html) |
@@ -69,6 +71,8 @@ organization metadata; ordinary work can start without selecting a directory.
 Runtime presents owner-projected business progress and execution state, while
 Settings handles software, connections and maintenance.
 
+Studio probes upstream gateway model availability and intersects it with the Codex catalog when gateway access is configured. Auto falls back to Gemini when Codex has no usable access and AGY models are available.
+
 The desktop product supports Standard and Full payload densities. macOS/Linux
 Desktop also exposes its built-in browser mode, including on headless hosts.
 Docker WebUI is an independently published container product. Cloud capabilities
@@ -95,6 +99,8 @@ with native Codex conversations across Desktop and Docker WebUI.
 `Stable` and `Nightly` are desktop release channels. `Standard` and `Full`
 are installation choices. The Docker release is
 qualified independently on native amd64 and arm64 runners.
+
+The weekly release train promotes the same qualified Canary digest to Stable. Desktop Stable qualification includes a clean-VM first run and the seven-surface UI Walkthrough. [Stable release SOP](docs/delivery/release/stable-release-sop.md)
 
 The [App whitepaper](https://gaofeng21cn.github.io/one-person-lab/latest/whitepapers/opl-app-whitepaper.html)
 explains the product rationale. Maintainers start at the
