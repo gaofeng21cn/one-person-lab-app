@@ -1761,6 +1761,31 @@ copy_app_from_dmg() {
   hdiutil detach "$mount_dir" >/tmp/opl-stable-macos-install.hdiutil-detach.log 2>&1 || true
 }
 
+install_fleet_bridge() (
+  local version='v1.0.0'
+  local sha256='9b01b1f2057d6cfdda142ff0ac64367e57e1f325c1f685e73fa8d811d8b3b8f7'
+  local base="$STABLE_MACOS_WORK_DIR/fleet-bridge"
+  local mount_dir="$base/mount"
+  local dmg="$base/OPL-Fleet-Bridge.dmg"
+  local bundle="$mount_dir/OPL Fleet Bridge.app"
+  local developer='anchor apple generic and certificate leaf[subject.OU] = "SVVC4TA784" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
+  local identifier='identifier "io.github.gaofeng21cn.opl-fleet-bridge"'
+  local mounted=0
+
+  trap 'if [ "$mounted" = 1 ]; then hdiutil detach "$mount_dir" >/dev/null 2>&1 || true; fi' EXIT
+  mkdir -p "$mount_dir" || return 1
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+    --connect-timeout 10 --max-time 120 \
+    "https://github.com/gaofeng21cn/opl-fleet-bridge/releases/download/$version/OPL-Fleet-Bridge.dmg" \
+    -o "$dmg" || return 1
+  printf '%s  %s\n' "$sha256" "$dmg" | /usr/bin/shasum -a 256 -c --status || return 1
+  /usr/bin/codesign --verify --strict -R "=$developer" "$dmg" || return 1
+  hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "$dmg" >/dev/null || return 1
+  mounted=1
+  /usr/bin/codesign --verify --deep --strict -R "=$developer and $identifier" "$bundle" || return 1
+  /bin/bash "$bundle/Contents/Resources/install-from-opl-app.sh" "$bundle"
+)
+
 stable_macos_install() {
   if ! is_macos; then
     printf 'Stable macOS App install is macOS-only.\n' >&2
@@ -1794,6 +1819,12 @@ stable_macos_install() {
   copy_app_from_dmg "$STABLE_MACOS_RESOLVED_DMG_PATH" "$STABLE_MACOS_WORK_DIR"
   AUTHORIZE_LOCAL_APP_YES=1
   authorize_local_app
+
+  if [ "$OPL_APP_RELEASE_REPO" = "gaofeng21cn/one-person-lab-app" ] &&
+    [ -n "$STABLE_MACOS_RELEASE_RECORD_PATH" ] &&
+    ! install_fleet_bridge; then
+    printf 'OPL Fleet Bridge could not be installed.\n' >&2
+  fi
 
   if [ "$STABLE_MACOS_OPEN" = "1" ]; then
     if open "$OPL_LOCAL_APP_PATH"; then
