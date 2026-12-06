@@ -22,21 +22,18 @@ test('bundled refresh adds new official models, removes stale entries and exclud
     row(configuredDefault, 'GPT-6.2-Astra'),
     row('internal-preview', 'Internal Preview', 'hide'),
   ] }));
-  const agyIds = (before.agy?.admitted_models ?? []).map((m: { id: string }) => m.id);
-  const agyVisible = (before.agy?.admitted_models ?? []).map((m: { id: string; label_zh: string; label_en: string }) => ({
-    id: m.id,
-    label_zh: m.label_zh,
-    label_en: m.label_en,
-  }));
-  assert.deepEqual(next.codex.auto_model_policy.frontier_model_preference_order, [configuredDefault, 'codex-future', ...agyIds]);
+  const defaultAgyModel = before.agy?.default_model || 'gemini-4-neon';
+  const defaultAgyEffort = before.agy?.default_reasoning_effort || 'xhigh';
+  assert.deepEqual(next.codex.auto_model_policy.frontier_model_preference_order, [configuredDefault, 'codex-future']);
   assert.deepEqual(next.gui.home.codex_model_display_options.visible_models, [
     { id: configuredDefault, label_zh: '6.2 Astra', label_en: '6.2 Astra' },
     { id: 'codex-future', label_zh: 'Future Official', label_en: 'Future Official' },
-    ...agyVisible,
   ]);
   assert.deepEqual(next.codex.auto_model_policy.configured_default, before.codex.auto_model_policy.configured_default);
-  assert.deepEqual(next.codex.auto_model_policy.known_model_reasoning_effort_overrides,
-    before.codex.auto_model_policy.known_model_reasoning_effort_overrides);
+  assert.deepEqual(next.codex.auto_model_policy.known_model_reasoning_effort_overrides, {
+    ...before.codex.auto_model_policy.known_model_reasoning_effort_overrides,
+    [defaultAgyModel]: defaultAgyEffort,
+  });
   assert.deepEqual(next.codex.auto_model_policy.custom_model_access_policy,
     before.codex.auto_model_policy.custom_model_access_policy);
   assert.deepEqual(source, before);
