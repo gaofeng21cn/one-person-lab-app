@@ -3,9 +3,9 @@
 Owner: `one-person-lab-app`
 Purpose: `engine_update_and_release_channels_ssot`
 State: `active`
-Version: `2.0`
-Effective Date: `2026-12-05`
-Machine boundary: 本文是 One Person Lab App 在“薄壳桌面载体 + 多版本双引擎槽位（Codex CLI / AGY CLI）+ 正交热更新能力包 + 香港边缘缓存节点（`opl-dl-cache`）”架构下的最高发版与晋升权威规范（SSOT），统领日常自动 `Canary` 发布、每周同源自动验收晋升 `Stable`、三道稳定版质量门禁（净室 VM + 全页面 UI 巡检 + 认知签收）以及 `v1.0.0` 标准 SemVer 纪元演进。机器可校验契约以 `opl-release/schemas/opl-channel-manifest.v1.schema.json`、`opl-release/schemas/opl-channel-qualification-receipt.v1.schema.json`、`contracts/app-release-channel.json` 及 `one-person-lab` 运行时实现为准。
+Version: `2.1`
+Effective Date: `2026-12-07`
+Machine boundary: 本文是 One Person Lab App 在“薄壳桌面载体 + 多版本双引擎槽位（Codex CLI / AGY CLI）+ 微内核按需分层工具链 + OPL Fleet Bridge 伴侣协同 + 香港边缘缓存节点（`opl-dl-cache`）”架构下的最高发版与晋升权威规范（SSOT），统领日常自动 `Canary` 发布、每周同源自动验收晋升 `Stable`、三道稳定版质量门禁（净室 VM + 全页面 UI 巡检 + 认知签收）以及 `v1.0.0+` 标准 SemVer 纪元演进。机器可校验契约以 `opl-release/schemas/opl-channel-manifest.v1.schema.json`、`opl-release/schemas/opl-channel-qualification-receipt.v1.schema.json`、`contracts/app-release-channel.json` 及 `one-person-lab` 运行时实现为准。
 
 ## 1. 核心设计哲学与五大不变量
 
@@ -15,11 +15,11 @@ Machine boundary: 本文是 One Person Lab App 在“薄壳桌面载体 + 多版
 2. **每日自动 `Canary` + 每周自动全检转正 `Stable`（Weekly Release Train）**：
    - 日常合入 `main` 或上游引擎更新时，系统自动完成烟测并推入 `Canary` 先行流；每周固定窗口（或紧急热修手动触发时），系统直接锁定当前 `Canary` 快照自动跑完**全量净室 VM 首装登录 + 全页面 UI 交互走查**，全部通过后**同版本零重编直接晋升为 `Stable`**；任一门禁不过则自动阻断，`Stable` 保持上一周健康快照不动。
 3. **公开发布安装器唯一保留两款：`Standard` 与 `Full`（装后 100% 同构）**：
-   - `Standard`（约 `420 MiB`，轻量在线版）与 `Full`（单文件离线完整版，内嵌 `Codex` + `AGY` 双离线种子及工具链/六大智能体）在首次启动后收敛至**完全一致的用户态多版本受管目录**。`Full` 用户装好后在有网环境下与 `Standard` 共享同一套 MB 级增量热更，终身无需重复下载 GB 级大包；纯内网环境通过 `.oplpack` 单引擎包离线升级。
+   - `Standard`（轻量在线版）与 `Full`（单文件离线完整版，内嵌 `Codex` + `AGY` 双离线种子及工具链/六大智能体）在首次启动后收敛至**完全一致的用户态多版本受管目录**，并在桌面端随包静默配齐 `OPL Fleet Bridge` 伴侣底座。`Full` 用户装好后在有网环境下与 `Standard` 共享同一套 MB 级增量热更，终身无需重复下载 GB 级大包；纯内网环境通过 `.oplpack` 单引擎包离线升级。
 4. **退役重型每日 Nightly DMG，统一为单一公证壳内 `Stable / Canary` 清单切换**：
    - 所有用户统一安装经过完整 Developer ID 签名与 Apple 公证的正式版桌面壳，通过“设置 → 运行时与维护 → 更新通道”在 `稳定版（Stable，默认）` 与 `先行版（Canary）` 之间无损切换。
 5. **会话租约保护与双层无感兜底（Fail-Open & Zero-Disruption）**：
-   - 引擎升级写入不可变版本目录槽位，受 `active-leases/` PID 租约保护，绝不中断正在执行的对话轮次；网关账号无 `gemini` 分组权限时严格静默隐藏且零报错；`agy` 二进制未就绪或极端受限网络下自动回落内置 `L2 EmbeddedGeminiHarness`。
+   - 引擎升级写入不可变版本目录槽位，受 `active-leases/` PID 租约保护，绝不中断正在执行的对话轮次；网关账号无 `gemini` 或无 `codex` 单边分组权限时严格静默隐藏/回退且零报错；`agy` 二进制未就绪或极端受限网络下自动回落内置 `L2 EmbeddedGeminiHarness`。
 
 ## 2. `v1.0.0` 标准 SemVer 纪元与历史版本归零规则
 
@@ -27,10 +27,11 @@ Machine boundary: 本文是 One Person Lab App 在“薄壳桌面载体 + 多版
 
 | 版本维度 | `v1.0.0` 纪元标准规则 | 递增触发条件 |
 | --- | --- | --- |
-| **桌面载体壳版本（`one-person-lab-app`）** | 标准 SemVer：`vMAJOR.MINOR.PATCH`（起点 `v1.0.0`，展示版本号、应用包 `CFBundleShortVersionString`、`updaterVersion` 与 Git Tag 四位一体严格相等） | **极低频**：`PATCH`（`1.0.1`）用于原生主进程小修或按月刷新 `Full` 离线首装种子；`MINOR`（`1.1.0`）用于 Electron 升级、新增原生系统桥接或提升 `min_shell_abi`；`MAJOR`（`2.0.0`）仅用于重大架构代际跃迁 |
+| **桌面载体壳版本（`one-person-lab-app`）** | 标准 SemVer：`vMAJOR.MINOR.PATCH`（起点 `v1.0.0`，展示版本号、应用包 `CFBundleShortVersionString`、`updaterVersion` 与 Git Tag 四位一体严格相等） | **极低频**：`PATCH`（`1.0.1`）用于原生主进程小修或按月刷新首装种子/随附伴侣保底构建；`MINOR`（`1.1.0`）用于新增原生伴侣随包自动安装、微内核运行时分层切换、Electron 升级或提升 `min_shell_abi`；`MAJOR`（`2.0.0`）仅用于重大架构代际跃迁 |
+| **舰队伴侣底座（`opl-fleet-bridge`）** | 独立标准 SemVer（`product-version.json` 如 `v1.0.4`）+ 单一 Sparkle 2 `appcast.xml` | **独立按需发版（与桌面壳解耦）**：日常功能与四大内置插件（`pulse_fuel / fleet_link / gateway / fleet_host`）走自身 Sparkle 通道原子自更新；OPL App 仅随包提供首装保底版本（`CFBundleVersion` 高覆盖低、绝不反向降级） |
 | **DSH 工作台与宿主插件（`opl-studio`）** | 各插件独立 SemVer（如 `@gaofeng21cn/opl-studio-client@0.1.32`、`@gaofeng21cn/opl-agy-native@0.1.6`），聚合锚点 `dsh-plugins-latest` | **日级高频**：UI 页面、模型路由策略、设置交互等每次变更递增对应插件 SemVer 合入 `main`，**绝不触发桌面壳打 Tag** |
 | **OPL Base 框架底座（`one-person-lab`）** | 独立 SemVer + 附注标签 `framework-vX.Y.Z`（如 `framework-v0.3.37`） | **周/双周级**：守护进程 `opld`、网关配钥、Runway 引擎槽调度与状态机变更时独立发版 |
-| **双 CLI 执行引擎（`codex` / `agy`）** | 沿用上游原生 SemVer（如 `codex 0.174.0`、`agy 1.5.24`）+ SHA-256 强锁 | **按上游节奏**：经边缘镜像 `/runtime-deps/*` 聚合与协议烟测后写入通道快照，**不触发任何主仓 Git Tag** |
+| **双 CLI 执行引擎（`codex` / `agy`）** | 沿用上游原生 SemVer（如 `codex 0.175.0`、`agy 1.5.25`）+ SHA-512/SHA-256 强锁 | **直通快车道（脱离周度壳门禁）**：默认采用 `Managed-First`（受管优先 + 共享 `$CODEX_HOME`/`~/.gemini`，高级设置保留“使用本机外部 CLI”免重启热切换开关），并发比对边缘镜像与官方上游（npm / Homebrew Cask）取 SemVer 更高者，切换前执行本地真机协议冒烟，健康转正后自动清理 `previous`（稳态磁盘仅留 1 份）；通道快照中的引擎版本在 `auto_update_engines=true` 时作为 **Minimum Verified Floor**（绝不反向降级本地已升级的更高受管版本） |
 | **领域智能体与软件中心包** | 各领域仓独立 `opl.package.v2` SemVer + GHCR OCI Digest | **按需独立发布**：各智能体在各自仓库独立演进，由 `opl-catalog` 索引分发 |
 
 ### 2.1 `v1.0.0` 立元与历史旧版清理安全边界
@@ -119,12 +120,15 @@ Machine boundary: 本文是 One Person Lab App 在“薄壳桌面载体 + 多版
 
 ## 5. 安装包体积基线与构建提效规范
 
-### 5.1 实测体积与长期预算守卫
+### 5.1 `v1.0.0` 实测基线与 `v1.1.0` 微内核瘦身预算守卫
 
-- **`Standard` 桌面标准包（macOS arm64 DMG）**：基线约 `420 MiB`（目标控制在 `450 MiB` 以内；壳不变时存量用户 `0 B` 跳过，壳变时走 `.blockmap` 差分下载 `20～60 MiB`）。
-- **`Full` 单文件离线包（macOS arm64 DMG）**：
-  - 包含双引擎离线种子（`AGY tar.zst` `81.6 MiB` + `Codex` `26 MiB`）、离线工具链（`Python` `96.3 MiB`、`Node` `67.2 MiB`、`OfficeCLI` `32.4 MiB`、`uv` `26.6 MiB`、`MinerU` `7.7 MiB`）与六大领域智能体（`173.2 MiB`）。
-  - 持续执行显式非运行时裁剪策略（清理 `opl-runtime/node_modules` 冗余开发包与历史遗留 `vendor/temporal` 目录），将压缩后 `Full` DMG 稳定控制在 **`850～950 MiB`** 区间。
+- **当前 `v1.0.0` 实测体积基线**：
+  - `Standard` 桌面标准包（macOS arm64 DMG）：约 `420 MiB`（红线 `<= 450 MiB`；壳不变时存量用户 `0 B` 跳过，壳变时走 `.blockmap` 差分下载 `20～60 MiB`）。
+  - `Full` 单文件离线包（macOS arm64 DMG）：控制在 **`850～950 MiB`** 区间（含 `AGY` + `Codex` 双引擎种子、Python/Node/OfficeCLI/uv 工具链与六大智能体）。
+- **`v1.1.0` 微内核单二进制瘦身与舰桥随附收敛目标**（执行蓝图见 [`v1.1` 收敛计划](../../active/v1.1-microkernel-dual-engine-and-fleet-bridge-plan.md)）：
+  - **L0 微内核单二进制打底**：随核心内置 `uv`、`officecli`（.NET AOT）、`xberg`（日常百种文档毫秒转 Markdown）及 `rg / fd / jq / rtk` 微工具集；运行期统一复用宿主 Node，**移除运行期 `Bun`（省 `90～100 MiB`）**；`Standard` 与容器剥离预装 Python 解释器（脚本走 PEP 723 按需拉取，省 `120～200 MiB`，仅离线 `Full` 包保留精简 Python 3.12 种子）。
+  - **L1 按需边缘加速与 L2 重模型卸载**：`typst`、`ffmpeg`、`pandoc` 纳入香港 `opl-dl-cache`（`/runtime-deps/`）摘要锁白名单按需秒拉；**彻底将本地 `MinerU` 重依赖与模型移出客户端打包**，复杂双栏论文/公式解析统一经 `mineru-open-api` 路由至 OPL Gateway 或舰队 GPU 算力池。
+  - **共享 Node 轻量随附 `OPL Fleet Bridge`**：随 `Standard` / `Full` 内嵌的 `OPL Fleet Bridge` 通过 `OPL_FLEET_BRIDGE_NODE_BIN` 共享受管 Node（剔除独立 `Helpers/node` 重复拷贝），随附压缩载荷预算为 **`12～16 MiB`**。macOS Developer ID 签名的 `1.0.5` / `1000500` 实测为 **`14.91 MB`**（`14,908,743` 字节，约 `14.22 MiB`）。正式 `v1.1.0` Release 候选待打标。
 - **日常热更单包参考体积**：OPL Base 框架归档约 `1.2 MiB`，工作台前端插件包约 `6.8 MiB`，宿主桥接插件 `80～140 KiB`。
 
 ### 5.2 CI 构建提效标准动作
@@ -132,3 +136,18 @@ Machine boundary: 本文是 One Person Lab App 在“薄壳桌面载体 + 多版
 1. **持久化四层 `Full` 组装缓存**：在自托管 macOS 构建节点将 `--runtime-cache-dir` 挂载至持久化 SSD 目录，对未变更的 `toolchain`、`domain-runtime`、`opl-runtime`、`skills` 层直接命中 `tar.zst` 缓存，跳过重复 `uv sync` 与 `go install`。
 2. **单次前端与插件产物跨端复用**：跨平台壳构建统一消费 `opl-studio` 已通过校验的不可变插件组合包（`composition_run_id`），不在 macOS、Windows、Linux、Full 四个任务中重复编译同一份前端源码。
 3. **壳层等价零构建门控**：任何定时或按需候选任务首先比对 `oplShellFingerprint` 与首装引导指纹；指纹未变时严禁触发重型 DMG 编译与 Apple 公证。
+
+## 6. Managed-First 双引擎直通快车道、老用户网关自动补齐与存储空间治理
+
+1. **受管优先 + 免重启热切换 + 100% 配置共享（Managed-First & External CLI Escape Hatch）**：
+   - 状态目录 `${stateDir}/engine-preferences.json` 统一持久化 `engine_source: "managed" | "external"`（默认 `"managed"`）与 `auto_update_engines: true`。
+   - 受管优先模式下，桌面宿主、DSH 原生桥接与 `opld` Runway 统一优先解析 `runtime/current/bin/{codex,agy}`（首次冷启动受管槽未就绪前可临时借用外部 `PATH` 保下限，就绪后自动切入受管槽）；高级设置开启「使用本机外部 CLI」时显式剔除 `runtime/current/bin` 防自环后优先调用外部 `PATH` CLI，并支持运行期空闲时免重启热重载生效。两种模式 100% 共享复用用户的 `$CODEX_HOME`、`~/.gemini` 与 OPL Gateway 凭据。
+2. **双源择新直通快车道与防死循环（Mirror + Upstream Newest-Wins）**：
+   - `Codex CLI`（边缘镜像 vs 官方 `registry.npmjs.org`）与 `AGY CLI`（边缘镜像 `manifest.json` vs 官方 Homebrew Cask API）通过短超时并发探测元数据，取 SemVer 更高者（同版本优先走边缘镜像加速，上游刚发新版即直连官方源秒级拉取，强制校验 `sha512`/`sha256`）。
+   - `Full` 离线包内置种子遵循 **Seed-Once**：仅在受管 `current` 槽位为空的首次冷启动时零外网秒级入槽；入槽后在线检查直通上游，不再被静态种子版本锁死。命中 `quarantined_versions` 的异常版本自动跳过后台重下，杜绝反复下载回滚死循环。
+3. **统一 `engine-slots.ts` 与两段式自动清理（稳态单本留存）**：
+   - `Codex` 与 `AGY` 统一收敛至 `runtime/engines/{codex,agy}/versions/<ver>/`。切换当场清理 `current`/`previous`/活跃 PID 租约之外的历史槽位、历史遗留 `generations/codex-*` 与孤儿 `staging/*`；新 `current` 完成首轮真实健康运行（写入 `verified_healthy`）且 `previous` 无存活 PID 租约后，原子移除 `previous` 软链与版本目录，确保稳态磁盘仅保留 **1 份**当前引擎。
+4. **存量老用户升级时的 OPL Gateway `gemini` 分组静默对账**：
+   - 已登录 OPL Gateway 的老用户升级启动时，若本地快照已过期或尚无 `gemini-credentials.json`，`opld` 后台自动静默执行一次 `refreshOplGatewayAccount()`：若服务端账号拥有（或新开通了）`gemini` 分组权限，自动向网关幂等创建/绑定 `<canonical_key_name>-gemini` 并落盘 `gemini-credentials.json`，随即唤醒 AGY 引擎预检并刷新 Studio 模型列表，全程零重登；若服务端账号无 `gemini` 分组权限，严格 `Fail-Open` 保持静默隐藏，绝不报错打扰 Codex 使用。
+5. **类微信本地存储空间统计与安全清理**：
+   - 设置中心「存储空间」采用异步流式扫描 + `(dev, ino)` 硬链接去重统计，顶部展示总占用、五维分色占比条与「一键清理」主入口；支持按类或展开明细清理 `engine_old_versions`（自动跳过活跃 PID 租约）、`package_cache`、`app_cache` 与非活跃运行日志，同时清晰列出当前活跃双引擎、已装智能体、`$CODEX_HOME` 对话记忆与核心状态数据，杜绝误删。

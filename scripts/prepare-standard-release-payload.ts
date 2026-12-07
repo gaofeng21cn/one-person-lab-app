@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { materializeStudioOfficialProfileResources } from './studio-official-profile-resources.ts';
+import { prepareFleetBridgePayload, verifyFleetBridgePayload } from './prepare-fleet-bridge-payload.ts';
+import { findForbiddenClientRuntimePaths } from './build-full-first-install-package/precompression.ts';
 import { oplFamilyOwner } from './opl-family-owner.ts';
 
 import crypto from 'node:crypto';
@@ -175,12 +177,22 @@ export function prepareStandardReleasePayload(env: NodeJS.ProcessEnv = process.e
     contract: shellPaths.contract,
     shellRoot: shellPaths.shellRoot,
   });
+  const fleetBridgePayload = process.platform === 'darwin' || env.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD === 'true'
+    ? prepareFleetBridgePayload(shellPaths.shellRoot, env)
+    : null;
   if (resolveShellAdapterIdentity(shellPaths.contract) === 'opl-studio') {
     if (!frameworkPin) throw new Error('Studio Standard packaging requires an exact Framework bootstrap ref.');
     const manifest = materializeStudioStandardBootstrapPayload({ targetRoot: shellPaths.shellRoot, frameworkPin });
     const profileSync = syncAppProductProfileToShell(shellPaths.shellRoot);
     assertAppRootBoundary({ phase: 'after Studio standard payload preparation' });
-    return { status: 'standard_release_payload_ready', shell_root: shellPaths.shellRootForDisplay, framework_bootstrap: manifest, product_profile_synced: profileSync.synced, desktop_release_carrier: releaseCarrier.carrierId };
+    return {
+      status: 'standard_release_payload_ready',
+      shell_root: shellPaths.shellRootForDisplay,
+      framework_bootstrap: manifest,
+      fleet_bridge_payload: fleetBridgePayload,
+      product_profile_synced: profileSync.synced,
+      desktop_release_carrier: releaseCarrier.carrierId,
+    };
   }
   fs.rmSync(path.join(runtimeRoot, 'runtime'), { recursive: true, force: true });
   fs.rmSync(path.join(runtimeRoot, 'manifest'), { recursive: true, force: true });
@@ -201,6 +213,7 @@ export function prepareStandardReleasePayload(env: NodeJS.ProcessEnv = process.e
     status: 'standard_release_payload_ready',
     removed_full_runtime_payload: true,
     standard_bootstrap_installer: shellBootstrapInstallerPath,
+    fleet_bridge_payload: fleetBridgePayload,
     framework_bootstrap: frameworkPin
       ? {
           framework_ref: frameworkPin.frameworkRef,
@@ -234,14 +247,34 @@ function main(): void {
     options: {
       'target-root': { type: 'string' },
       'framework-ref': { type: 'string' },
+      'verify-macos-app': { type: 'string' },
     },
   });
+  if (values['verify-macos-app']) {
+    const app = path.resolve(values['verify-macos-app']);
+    if (!fs.statSync(app, { throwIfNoEntry: false })?.isDirectory()) {
+      throw new Error(`Built Standard macOS App is missing: ${app}`);
+    }
+    const shell = resolveActiveShellPaths();
+    const required = process.env.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD === 'true';
+    const prepared = verifyFleetBridgePayload(path.join(shell.shellRoot, 'resources'), required);
+    const packaged = verifyFleetBridgePayload(path.join(app, 'Contents', 'Resources'), required || Boolean(prepared));
+    if (prepared && (!packaged || packaged.sha256 !== prepared.sha256
+      || !fs.readFileSync(packaged.manifest).equals(fs.readFileSync(prepared.manifest)))) {
+      throw new Error('Packaged Fleet Bridge payload differs from the prepared Standard payload.');
+    }
+    const forbiddenPaths = findForbiddenClientRuntimePaths(app);
+    if (forbiddenPaths.length) {
+      throw new Error(`Standard App contains Bun or local MinerU/model payloads:\n${forbiddenPaths.join('\n')}`);
+    }
+    return;
+  }
   if (positionals.length === 0) {
     console.log(JSON.stringify(prepareStandardReleasePayload(), null, 2));
     return;
   }
   if (positionals.length !== 1 || positionals[0] !== 'studio') {
-    throw new Error('Usage: prepare-standard-release-payload.ts [studio --target-root <path> --framework-ref <sha>]');
+    throw new Error('Usage: prepare-standard-release-payload.ts [--verify-macos-app <app> | studio --target-root <path> --framework-ref <sha>]');
   }
   const targetRoot = values['target-root']?.trim();
   const frameworkRef = values['framework-ref']?.trim();

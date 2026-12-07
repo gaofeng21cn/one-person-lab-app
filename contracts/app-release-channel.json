@@ -1981,25 +1981,15 @@
         "framework_managed_payload_in_full_runtime_allowed": false,
         "forbidden_framework_runtime_paths": [
           "bin/codex",
-          "bin/rg",
           "vendor/codex",
           ".runtime-cache/codex-cli"
         ],
-        "verification": "Full carries the operation-resolved stable Codex npm and macOS arm64 platform archives as a Studio first-install seed. Before starting the persistent App Server, Framework installs and verifies that seed without registry, Gateway or model access. Existing usable Codex is preserved; subsequent managed updates resolve current upstream stable versions. Framework duplicate bin/codex, bin/rg, vendor/codex and cache paths remain absent from the packaged payload.",
+        "verification": "Full carries the operation-resolved stable Codex npm and macOS arm64 platform archives as a Studio first-install seed. Framework verifies that seed offline and preserves existing usable Codex. Full admits bin/rg only as an independent Flow CLI selected by the Framework-compiled capability build lock.",
         "offline_seed_contract_ref": "contracts/app-release-qualification-input-manifest.json#runtime_payloads.codex_cli.full_offline_seed"
       },
       "framework_daemon_runtime": {
         "framework_api_version": "2.0",
         "verification": "Full runs the packaged built CLI and daemon, verifies their versions, SQLite migrations and Pack readback in an isolated state directory."
-      }
-    },
-    "optional_payloads": {
-      "bun_cli": {
-        "source": "Full workflow setup-bun resolved binary",
-        "runtime_path": "runtime/current/bin/bun",
-        "default_packaged": false,
-        "enable_env": "OPL_FULL_INCLUDE_BUN_RUNTIME=1",
-        "verification": "Full manifest optional_components.bun records packaged or not_packaged status"
       }
     },
     "size_budget": {

@@ -7,6 +7,7 @@ import { resolveActiveShellPaths } from '../app-shell-adapter.ts';
 import { requirePath } from './filesystem.ts';
 import { findExecutable } from './process.ts';
 import { assertFullRuntimeSourcePortable } from './precompression.ts';
+import { FULL_CARRIER_ADAPTERS } from './flow-capability-build-lock.ts';
 
 function existingFile(candidate) {
   return fs.existsSync(candidate) && fs.statSync(candidate).isFile();
@@ -30,24 +31,23 @@ function findCompanionBinary(input) {
   return found;
 }
 
-function findOfficeCliBinary(explicitBin) {
-  return findCompanionBinary({
-    name: 'officecli',
-    explicitBin,
-    envBin: process.env.OPL_OFFICECLI_BIN || '',
-    flagName: '--officecli-bin',
-    envName: 'OPL_FULL_OFFICECLI_BIN',
-  });
-}
-
-function findMineruOpenApiBinary(explicitBin) {
-  return findCompanionBinary({
-    name: 'mineru-open-api',
-    explicitBin,
-    envBin: process.env.OPL_MINERU_OPEN_API_BIN || '',
-    flagName: '--mineru-open-api-bin',
-    envName: 'OPL_FULL_MINERU_OPEN_API_BIN',
-  });
+export function resolveFlowRuntimeSources(options, selectedFlowCliIds) {
+  return Object.fromEntries(selectedFlowCliIds.map((name) => {
+    const ref = `cli:${name}`;
+    if (!Object.hasOwn(FULL_CARRIER_ADAPTERS, ref)) {
+      throw new Error(`Full runtime has no source adapter for selected Flow CLI: ${name}.`);
+    }
+    const { sourceKey } = FULL_CARRIER_ADAPTERS[ref];
+    const envSuffix = name.toUpperCase().replaceAll('-', '_');
+    const envName = `OPL_FULL_${envSuffix}_BIN`;
+    return [sourceKey, findCompanionBinary({
+      name,
+      explicitBin: options[sourceKey] || process.env[envName],
+      envBin: process.env[`OPL_${envSuffix}_BIN`],
+      flagName: `--${name}-bin`,
+      envName,
+    })];
+  }));
 }
 
 function requireNodeToolchainFile(nodeBinDir, name) {
@@ -107,19 +107,6 @@ export function findNodeToolchain(explicitNodeBin, guiRoot) {
   };
 }
 
-export function findBunBinary(explicitBunBin) {
-  const candidates = [
-    explicitBunBin,
-    findExecutable('bun') || '',
-    path.join(os.homedir(), '.bun', 'bin', 'bun'),
-  ];
-  const found = firstExistingFile(candidates);
-  if (!found) {
-    throw new Error('Bun binary not found. Pass --bun-bin or set OPL_FULL_BUN_BIN.');
-  }
-  return found;
-}
-
 function findPythonRoot(explicitPythonRoot) {
   if (explicitPythonRoot) {
     return requirePath(explicitPythonRoot, 'Python root');
@@ -144,27 +131,18 @@ export function resolveRuntimeSources(options, selectedFlowCliIds) {
   if (!Array.isArray(selectedFlowCliIds)) {
     throw new Error('Full runtime source resolution requires the Framework-generated Flow CLI selection.');
   }
-  const selected = new Set(selectedFlowCliIds);
-  const unsupported = [...selected].filter((id) => id !== 'officecli' && id !== 'mineru-open-api');
-  if (unsupported.length > 0) {
-    throw new Error(`Full runtime has no source adapter for selected Flow CLI: ${unsupported.join(', ')}.`);
+  if (options.includeBunRuntime) {
+    throw new Error('Bun is build-only and cannot be included in the Full runtime.');
   }
+  const flowSources = resolveFlowRuntimeSources(options, selectedFlowCliIds);
   const nodeToolchain = findNodeToolchain(options.nodeBin, options.guiRoot);
-  const bunBin = options.includeBunRuntime ? findBunBinary(options.bunBin) : null;
   const pythonRoot = findPythonRoot(options.pythonRoot);
   const uvBin = requirePath(options.uvBin, 'uv binary');
-  const officeCliBin = selected.has('officecli') ? findOfficeCliBinary(options.officeCliBin) : null;
-  const mineruOpenApiBin = selected.has('mineru-open-api')
-    ? findMineruOpenApiBinary(options.mineruOpenApiBin)
-    : null;
-
   return {
     nodeToolchain,
-    bunBin,
     pythonRoot,
     uvBin,
-    officeCliBin,
-    mineruOpenApiBin,
+    ...flowSources,
     mineruRepoRoot: fs.existsSync(path.join(options.mineruRoot, '.git')) ? options.mineruRoot : null,
   };
 }

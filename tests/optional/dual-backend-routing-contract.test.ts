@@ -50,6 +50,9 @@ test('app product profile enforces dual-backend model routing without exposing b
   ]);
   assert.equal(profile.agy.gateway_env_policy.base_url_strip_v1_suffix, true);
   assert.equal(profile.agy.gateway_env_policy.scrubbed_env_vars.length, 11);
+  assert.equal(profile.agy.app_runtime_home.baseline_profile_source, "opl-flow/templates/antigravity/GEMINI.md");
+  assert.deepEqual(profile.agy.app_runtime_home.managed_plugins, ["agy-fast", "codex-supervisor"]);
+  assert.equal(profile.agy.app_runtime_home.codex_delegation_fail_open_env, "OPL_CODEX_DELEGATION_UNAVAILABLE");
 });
 
 test("projectBundledCodexModels keeps static visible_models purely Codex while preserving gemini-4-neon xhigh override", () => {

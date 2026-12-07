@@ -85,7 +85,10 @@
       "^vendor\\/temporal(?:\\/|$)",
       "^bin\\/temporal$",
       "^python\\/[^/]+\\/lib\\/python\\d+\\.\\d+\\/(?:test|idlelib\\/idle_test|tkinter\\/test|unittest\\/test|ctypes\\/test|distutils\\/tests|lib2to3\\/tests)(?:\\/|$)",
-      "^python\\/[^/]+\\/(?:lib\\/python\\d+\\.\\d+|frameworks\\/python\\.framework\\/versions\\/\\d+\\.\\d+\\/lib\\/python\\d+\\.\\d+)\\/site-packages\\/pip\\/_vendor\\/distlib\\/[^/]+\\.exe$"
+      "^python\\/[^/]+\\/(?:lib\\/python\\d+\\.\\d+|frameworks\\/python\\.framework\\/versions\\/\\d+\\.\\d+\\/lib\\/python\\d+\\.\\d+)\\/site-packages\\/pip\\/_vendor\\/distlib\\/[^/]+\\.exe$",
+      "^python\\/[^/]+\\/lib\\/(?:tcl[^/]*|tk[^/]*|itcl[^/]*|tix[^/]*|libtcl[^/]*|libtk[^/]*)(?:\\/|$)",
+      "^python\\/[^/]+\\/lib\\/python\\d+\\.\\d+\\/(?:idlelib|tkinter|turtledemo|pydoc_data)(?:\\/|$)",
+      "^python\\/[^/]+\\/lib\\/python\\d+\\.\\d+\\/turtle\\.py$"
     ],
     "included_path_patterns": [
       "^modules\\/[^/]+\\/runtime(?:$|\\/authority_functions(?:$|\\/readme\\.md$))",
@@ -194,7 +197,11 @@
       "modules/*/sessions",
       "opl/logs",
       "opl/tmp",
-      "opl/cache"
+      "opl/cache",
+      "python/*/lib/python*/idlelib",
+      "python/*/lib/python*/tkinter",
+      "python/*/lib/python*/turtledemo",
+      "python/*/lib/python*/pydoc_data"
     ]
   },
   "required_built_exports": [
@@ -236,7 +243,14 @@
         "modules/med-autocast/runtime/workbench/package-lock.json",
         "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/test/test_os.py",
         "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/site-packages/pip/_vendor/distlib/t32.exe",
-        "python/cpython-3.12.12-macos-aarch64-none/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/pip/_vendor/distlib/w64-arm.exe"
+        "python/cpython-3.12.12-macos-aarch64-none/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/pip/_vendor/distlib/w64-arm.exe",
+        "python/cpython-3.12.12-macos-aarch64-none/lib/tcl9.0/init.tcl",
+        "python/cpython-3.12.12-macos-aarch64-none/lib/libtcl9.0.dylib",
+        "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/idlelib/idle.py",
+        "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/tkinter/__init__.py",
+        "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/turtledemo/__main__.py",
+        "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/turtle.py",
+        "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/pydoc_data/topics.py"
       ],
       "retained": [
         "opl/dist",

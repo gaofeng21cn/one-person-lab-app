@@ -11,7 +11,7 @@ export const FLOW_CAPABILITY_BUILD_LOCK_RELATIVE_PATH =
   'capability-locks/opl-flow-capability-build-lock.json';
 
 // Physical carrier support only; the Framework-compiled Flow plan owns selection.
-const FULL_CARRIER_ADAPTERS = {
+export const FULL_CARRIER_ADAPTERS = {
   'cli:officecli': {
     sourceKey: 'officeCliBin',
     runtimeRelativePath: 'bin/officecli',
@@ -22,6 +22,11 @@ const FULL_CARRIER_ADAPTERS = {
     runtimeRelativePath: 'bin/mineru-open-api',
     versionArgs: ['version'],
   },
+  'cli:xberg': { sourceKey: 'xbergBin', runtimeRelativePath: 'bin/xberg', versionArgs: ['--version'] },
+  'cli:rg': { sourceKey: 'rgBin', runtimeRelativePath: 'bin/rg', versionArgs: ['--version'] },
+  'cli:fd': { sourceKey: 'fdBin', runtimeRelativePath: 'bin/fd', versionArgs: ['--version'] },
+  'cli:jq': { sourceKey: 'jqBin', runtimeRelativePath: 'bin/jq', versionArgs: ['--version'] },
+  'cli:rtk': { sourceKey: 'rtkBin', runtimeRelativePath: 'bin/rtk', versionArgs: ['--version'] },
 } as const;
 
 type FullCapabilityRef = keyof typeof FULL_CARRIER_ADAPTERS;
@@ -55,7 +60,7 @@ function fullPlanItems(strategy: unknown) {
     if (typeof entry.capability_ref !== 'string' || !entry.capability_ref.trim()) {
       throw new Error(`Flow Full distribution plan item ${index} has no capability_ref.`);
     }
-    if (!(entry.capability_ref in FULL_CARRIER_ADAPTERS)) {
+    if (!Object.hasOwn(FULL_CARRIER_ADAPTERS, entry.capability_ref)) {
       throw new Error(`App Full carrier has no adapter for ${entry.capability_ref}.`);
     }
     return entry;
@@ -123,7 +128,7 @@ export function selectedFlowFullCapabilityRefs(strategy: unknown): FullCapabilit
 }
 
 export function selectedFlowFullCliIds(strategy: unknown) {
-  return fullPlanItems(strategy).map((item) => String(item.id));
+  return selectedFlowFullCapabilityRefs(strategy).map((ref) => ref.slice('cli:'.length));
 }
 
 function validateBuildLock(lock: unknown, strategy: unknown) {

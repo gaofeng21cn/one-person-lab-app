@@ -346,3 +346,9 @@ and invokes projected actions.
 
 Unverified integration and installed outcomes are tracked in
 [`../active/opl-package-platform-composition-migration.md`](../active/opl-package-platform-composition-migration.md).
+
+
+## 补充说明：CLI 执行引擎直通快车道与常态单本留存（2026-12）
+
+- **引擎独立快车道**：`Codex CLI` 与 `AGY CLI` 默认由 OPL 受管（`Managed-First`，高级设置可免重启热切换“使用本机外部 CLI”），与桌面壳周度 VM 门禁解耦，走“边缘镜像 + 官方上游（npm / Homebrew Cask）并发比对择新”快车道，依靠官方摘要校验、切换前本地协议冒烟与 PID 租约/崩溃回滚三道本地保险兜底安全。
+- **两段式零膨胀清理与类微信存储中心**：新引擎激活并完成首轮健康运行确认后，后台自动静默回收无活跃租约的 `previous` 回滚槽，稳态磁盘仅保留 1 份当前引擎；设置中心「存储空间」提供类微信分色占比条与一键清理旧引擎槽位、安装包归档缓存、App 缓存及历史日志能力。

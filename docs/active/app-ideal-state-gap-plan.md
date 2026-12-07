@@ -19,13 +19,9 @@ Release qualification belongs to the release operation and its exact artifacts.
 | Shared resource projection | Complete the live projection for authorized Obsidian/personal knowledge sources, connections, and readiness without copying knowledge bodies or credential secrets into App state. | Framework knowledge-source policy, Connect owner, and App Settings (`Libraries & Connections`, with status links from Software Center); source contract remains active until fresh cross-owner readback is available. |
 | Remote environment scope | Keep the first `/apps` release scoped to the current local host; add remote environments only after an explicit environment projection and selection contract exists. | Framework environment projection and App page-state contract; no inferred remote inventory or cross-host update action. |
 | Dynamic Runtime | Qualify the required core route with real dynamic producers and generic views for the current consumer cohort. | [Package integration acceptance](opl-package-platform-composition-migration.md) and [Runtime reference](../product/gui/runtime-overview-redesign.md); source status stays in conformance, with unknown producer/view degradation proved separately. |
+| v1.1 microkernel, dual-engine Flow & Fleet Bridge convergence | Unify dual-engine `OPL Flow` (`AGY` lead + `Codex` supervisor) across Desktop and Cloud WebUI, slim runtime payloads onto the `L0/L1/L2` single-binary architecture (`uv`, `officecli`, `xberg`, `rg/fd/jq/rtk` + `opl-dl-cache`, removing bundled local `MinerU` and runtime `Bun`), auto-install shared-Node `OPL Fleet Bridge` (signed macOS payload measured at `14.91 MB` for `1.0.5` / `1000500`, `Install-Once` + adaptive `fleet_host` + user opt-out), and retire desktop-embedded `linkInternet` and legacy `OPL Link.app` lookups. | [v1.1 convergence plan](v1.1-microkernel-dual-engine-and-fleet-bridge-plan.md); close only after `v1.1.0` passes clean-VM, full-UI walkthrough, Homebrew/release-plane cutover, and dual-engine + Fleet Bridge readback. |
 
-OPL Link is now an active native companion surface. The current implementation
-owns one desktop Settings entry, automatic transport recovery, pairing,
-connection diagnostics and the iPhone Duo path. Remaining work is limited to
-the owner-specific release and distribution gates recorded in
-[OPL Link](../product/opl-link.md); this index does not create a second Link
-state machine or a second connector surface.
+OPL Link is an active native companion surface, with desktop host duties converging onto the bundled `OPL Fleet Bridge` (`fleet_link` multi-harness plugin) tracked in [v1.1 convergence plan](v1.1-microkernel-dual-engine-and-fleet-bridge-plan.md) alongside owner-specific mobile distribution gates in [OPL Link](../product/opl-link.md); this index does not create a second Link state machine or a second connector surface.
 
 ## Evidence Work
 

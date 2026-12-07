@@ -85,8 +85,6 @@ export function buildRuntimeCacheKeyInputs(
       npm_package_version: packageJsonVersion(path.join(sources.nodeToolchain.npmRoot, 'package.json')),
         npm_package_fingerprint: directoryFingerprint(sources.nodeToolchain.npmRoot, 'node/lib/node_modules/npm'),
         node_runtime_fingerprint: directoryFingerprint(nodeRoot, 'node'),
-        bun_runtime_included: options.includeBunRuntime,
-        bun_sha256: sources.bunBin ? existingFileSha256(sources.bunBin) : null,
         uv_sha256: existingFileSha256(sources.uvBin),
         flow_capability_build_lock: flowCapabilityBuildLockCacheInput(flowCapabilityBuildLock),
         python_root_name: pythonRootName,

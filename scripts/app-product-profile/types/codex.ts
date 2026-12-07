@@ -108,6 +108,10 @@ export type AppAgyProfile = {
     default_path: string;
     override_env: string;
     instruction_mirror_files: string[];
+    baseline_profile_source?: string;
+    managed_plugins?: string[];
+    managed_hooks_file?: string;
+    codex_delegation_fail_open_env?: string;
   };
   gateway_env_policy: {
     base_url_env: 'GOOGLE_GEMINI_BASE_URL';

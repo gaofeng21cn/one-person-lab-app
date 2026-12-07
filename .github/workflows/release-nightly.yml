@@ -175,6 +175,8 @@ jobs:
     if: ${{ needs.prepare.outputs.build_required == 'true' }}
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_MACOS_RUNNER_LABELS || '["macos-15"]') }}
     timeout-minutes: 60
+    env:
+      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'false' }}
     steps:
       - name: Checkout App repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -237,6 +239,8 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/desktop/build-release.mjs --platform darwin --arch arm64
+          (cd "$OPL_APP_REPO_ROOT" && node --experimental-strip-types scripts/prepare-standard-release-payload.ts \
+            --verify-macos-app "${{ needs.prepare.outputs.shell_root }}/out/mac-arm64/One Person Lab.app")
           node scripts/validate-desktop-package.mjs --distribution --identity stable --version "$OPL_RELEASE_VERSION"
 
       - name: Save desktop renderer cache

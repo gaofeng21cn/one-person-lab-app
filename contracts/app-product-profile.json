@@ -2320,7 +2320,14 @@
       "instruction_mirror_files": [
         "GEMINI.md",
         "AGENTS.md"
-      ]
+      ],
+      "baseline_profile_source": "opl-flow/templates/antigravity/GEMINI.md",
+      "managed_plugins": [
+        "agy-fast",
+        "codex-supervisor"
+      ],
+      "managed_hooks_file": "config/hooks.json",
+      "codex_delegation_fail_open_env": "OPL_CODEX_DELEGATION_UNAVAILABLE"
     },
     "gateway_env_policy": {
       "base_url_env": "GOOGLE_GEMINI_BASE_URL",

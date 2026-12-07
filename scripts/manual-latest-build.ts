@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { resolveActiveShellPaths } from './app-shell-adapter.ts';
+import { forbiddenFrameworkCodexPaths } from './full-first-install-package.ts';
 import { resolveFullCarrierProfile, type FullCarrierProfile } from './build-full-first-install-package/carrier-profile.ts';
 import { findBuiltApp } from './build-full-first-install-package/archive-output.ts';
 import {
@@ -137,7 +138,7 @@ export function assertFullDmgCodexCarrierBoundary(manifest: any) {
     throw new Error('Studio Full must prove native Codex ownership without AionUI or AionCore.');
   }
   const forbidden = boundary.forbidden_framework_codex_paths;
-  const expected = ['bin/codex', 'bin/rg', 'vendor/codex', '.runtime-cache/codex-cli'];
+  const expected = forbiddenFrameworkCodexPaths(manifest.runtime_assertions);
   if (
     !Array.isArray(forbidden)
     || JSON.stringify(forbidden.map((entry) => entry?.path)) !== JSON.stringify(expected)

@@ -4,7 +4,7 @@ import path from 'node:path';
 import {
   buildFullPackageManifest,
   FULL_RUNTIME_CACHE_LAYER_TAXONOMY,
-  FULL_RUNTIME_FORBIDDEN_FRAMEWORK_CODEX_PATHS,
+  forbiddenFrameworkCodexPaths,
 } from '../full-first-install-package.ts';
 import { OFFICIAL_SOFTWARE_CATALOG } from '../official-software-catalog.mjs';
 import { directorySizeBytes } from './filesystem.ts';
@@ -515,7 +515,7 @@ function assertOfflineRequiredPayloadsPresent(runtimeAssertions) {
 function assertDeclaredPrunedPathsAbsent(runtimeAssertions) {
   const declarations = runtimeAssertions.declared_pruned_paths ?? [];
   const declarationByPath = new Map(declarations.map((entry) => [entry.path, entry]));
-  const invalidPaths = FULL_RUNTIME_FORBIDDEN_FRAMEWORK_CODEX_PATHS.filter((relativePath) => {
+  const invalidPaths = forbiddenFrameworkCodexPaths(runtimeAssertions).filter((relativePath) => {
     const declaration = declarationByPath.get(relativePath);
     return !declaration || declaration.expected !== 'absent' || declaration.present !== false;
   });
