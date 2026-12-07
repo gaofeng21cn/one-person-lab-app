@@ -45,7 +45,7 @@
       "lifecycle": "official_DSH_client_module_graph_with_native_profile_override_and_restart_activation",
       "user_role": "shared_navigation_settings_or_workbench_surface",
       "may_be_user_visible": true,
-      "examples": ["opl-studio-client", "opl-team-bots"]
+      "examples": ["opl-studio-client", "opl-team-bots", "opl-media-preview"]
     },
     "framework_capability_package": {
       "runtime_abi": "Framework_package_descriptor_native_carrier_and_app_contributions",
@@ -72,7 +72,7 @@
       "lifecycle": "pinned_DSH_cohort_or_upstream_release",
       "user_role": "reused_UI_primitive_or_host_capability",
       "may_be_user_visible": true,
-      "examples": ["dsh-client-modules", "dsh-settings-search"]
+      "examples": ["dsh-client-modules", "dsh-client-ui-sidebar-documentpreview", "dsh-settings-search"]
     }
   },
   "user_surface_routing": {

@@ -106,9 +106,17 @@ Host 入口导出 Cordis `apply`/服务依赖，客户端入口使用 `exports[.
 Host/Client 插件由 `build:plugins` 把实现及本地依赖打进各包生成的 `lib/`。安装产物与官方、社区 DSH 插件统一通过 `node_modules/<package-name>/` 解析。App、WebUI、Docker 使用同一组包和 profile。源码依赖方向和验收命令见 [插件组合与仓库边界](plugin-composition-map.md#源码所有权与依赖方向)。
 
 官方/社区插件保留原始 npm 包与来源；需要适配的插件同样在 `plugins/` 建立标准
-DSH 包。文档预览随固定 DSH cohort 携带官方源码和客户端载荷，当前文件面板只复用
-`MarkdownText` primitive，其他已支持格式由 OPL workspace/thread 适配器呈现。接入官方
-完整 runtime 后应删除被替代的呈现代码。普通 GUI 源码复用不冒充已装载的 DSH 插件。
+DSH 包。Studio `8d56ecd8` 已在 `src/host/dsh/cordis.yml` 启用
+`@deepseek-ai/dsh-client-ui-sidebar-documentpreview`，供会话工作区、MCP 应用产物和资料空间共用。
+打开对应格式时，DSH Client Modules 按需加载 `client.excel.js`、`client.pdf.js` 和
+`client.frontmatter-fields.js`。`@gaofeng21cn/opl-media-preview` 在官方文档槽位注册带时间戳的音视频片段预览。
+Studio 已删除 `DshPreviewAdapter.tsx`，授权文件的路径与字节读取继续由工作区桥处理。
+[Studio PR #216](https://github.com/gaofeng21cn/opl-studio/pull/216)
+
+用户可在「插件管理」或 Word、PowerPoint 预览中按需安装 `@deepseek-ai/libreoffice-kit`。
+`opl-host-core` 优先从 `dl.medopl.com` 镜像下载，按官方 npm 元数据的 SHA-512 校验后安装
+到 `${dshHome}/extensions/libreoffice-kit`，并在当前 Host 进程内启用。首装包随附 JavaScript
+调度库，原生引擎占用 `0` 字节。
 
 内置微信通道由 Studio 的 DSH Host 插件持有连接、绑定与轮询生命周期，通过 `opl-codex-native` 回调驱动现有 Codex 线程。客户端复用远程连接页的 `settings.section` 与 `channel_access` 视图。验证覆盖 Desktop、WebUI 和 Docker 上的设置挂载、状态回读、扫码、PIN、消息收发、服务重启与解绑，并确保已有线程绑定继续指向原线程、同一账号仅一个活动轮询实例。旧版 App 微信包与兼容路由已完成退场。
 
@@ -175,7 +183,7 @@ Cordis boot/profile、插件 metadata/inventory、Client Modules、SlotRegistry 
 
 下表中的 Studio 适配连接不同 owner，当前 DSH 官方包尚未覆盖这些职责，
 不等于七份重复的业务实现。本次任务页迁移到官方 TaskManagerPage/TaskDetail 组件，
-应用目录迁移到官方 PluginManagerPage；快捷键和文件预览中可由官方 renderer 完整承接的局部 view 继续作为删除候选。
+应用目录迁移到官方 PluginManagerPage，文件预览已切换到官方文档槽位。快捷键中可由官方 renderer 完整承接的局部 view 仍可迁移。
 服务适配只保留真实跨 owner 的部分。
 
 | OPL 插件/适配 | 保留的 owner 边界 | 可复用/可迁移部分；删除条件 |
@@ -188,7 +196,9 @@ Cordis boot/profile、插件 metadata/inventory、Client Modules、SlotRegistry 
 | `opl-web-routes` | OPL authenticated HTTP/SSE routes 和 renderer static delivery | 复用 DSH webserver 生命周期。只有标准 DSH route extension 能覆盖全部 OPL 认证、SSE、static asset 行为并完成 WebUI/Docker 回归后，才能删路由适配。 |
 | `opl-studio-client` | OPL Client Plugin：产品导航与 typed projection 到 DSH slots 的适配 | 已通过 `dsh.client` 进入官方 Client Module graph；继续把 Framework/Codex 数据接入 OPL panels。只有 OPL 产品 surfaces 已迁到可保持 owner 的官方扩展点并移除真实 imports/callers 后，才可删除剩余适配。 |
 | Framework 工作台服务（`opld` 贡献接口） | Framework Runway 计划与运行历史、Memory 纠错建议、受控存储清理（经 `opld` `app.contribution.read` / `app.action.execute`） | 任务页复用官方 TaskManagerPage/TaskDetail，OPL adapter 保留 Runway task owner、Codex executor、确认与 readback。服务由同等 owner API 接管且 Memory/Storage 调用者迁走后，才可收敛/简化接口。 |
-| DSH `ui-sidebar-documentpreview` 官方来源 | 官方载荷随 cohort 提供，但当前文件面板没有启用其 `apply()`；OPL 适配器处理 Markdown、图片、媒体、PDF 与文本 | 文件路径和字节读取继续由 canonical workspace bridge 校验。删除 OPL renderer 的条件是官方 Remote/Resource/Sidebar runtime 已通过同一 owner 读取授权文件，并在 App 面板完成格式与生命周期验收。 |
+| `@deepseek-ai/dsh-client-ui-sidebar-documentpreview` | 由 Cordis profile 启用的官方文档预览与格式分块 | 在会话工作区、MCP 应用产物和资料空间通过授权文件桥读取，按格式懒加载 Excel、PDF 与 Markdown Frontmatter。 |
+| `@gaofeng21cn/opl-media-preview` | 官方文档槽位中的音视频播放扩展 | 使用同一工作区文件访问边界，支持按时间戳播放片段。 |
+| `opl-host-core` 的 LibreOffice Kit 服务 | Word、PowerPoint 的按需原生转换引擎 | 经校验的镜像安装与当前 Host 进程内热激活，预览更新无需重启。 |
 | `@objectivex666/dsh-settings-search` 1.14.0（GPL-3.0 社区包） | 当前 OPL 实际加载的全局设置搜索、结果定位与键盘交互 | Studio 直接依赖该社区实现，并把搜索结果映射为 App 设置 projection；authenticated log route 也调用该包。所审 DSH 官方 Settings cohort 未发现等价的全局设置搜索插件。删除条件：官方提供等价可组合的搜索 owner/slot，并能迁移结果定位、当前语言与日志读写的真实调用者。 |
 
 计划任务由 Framework 的 **Runway** 调度与 SQLite（`opl.db`）运行历史持有，Studio 通过 `opld` 贡献接口（`app.contribution.read` / `app.action.execute`）及 `app_state.services.runway` 读取任务与历史、预览并确认管理操作，使用当前 canonical Codex App Server 执行。DSH `dsh-schedule` 是另一套 Host-wide durable schedule：它可投递到已有、新建一次或每次新建的 DSH Session，并保留 delivery history；其成功回执表示目标 Session 持久化收件箱已接收消息，不代表模型 turn 完成。官方 `schedule/resolve-agent` hook 返回 DSH Agent，并非通用 executor 注入点。OPL 页面保留只读/工作区权限、超时和 Codex thread/turn 结果。
