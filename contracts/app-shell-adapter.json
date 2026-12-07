@@ -170,7 +170,8 @@
       "opl-agy-native",
       "opl-framework-bridge",
       "opl-host-core",
-      "opl-web-routes"
+      "opl-web-routes",
+      "opl-media-preview"
     ],
     "codex_runtime_owner": "opl-codex-native",
     "codex_owned_state": [
