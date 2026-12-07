@@ -469,6 +469,12 @@ export function collectRuntimeAssertions(runtimeRoot) {
       ...declaredAuthorityFunctionPayloadStatuses(runtimeRoot),
       runtimePayloadStatus(runtimeRoot, 'modules/opl-flow/contracts/workflow-policy.json'),
       runtimePayloadStatus(runtimeRoot, 'modules/opl-flow/templates/AGENTS.md'),
+      ...(fs.existsSync(path.join(runtimeRoot, 'modules', 'opl-flow', 'templates', 'antigravity'))
+        ? [
+            runtimePayloadStatus(runtimeRoot, 'modules/opl-flow/templates/antigravity/GEMINI.md'),
+            runtimePayloadStatus(runtimeRoot, 'modules/opl-flow/templates/antigravity/baseline-manifest.json'),
+          ]
+        : []),
       ...masScholarSkillsPayloadStatuses(runtimeRoot),
       ...oplFlowPluginPayloadStatuses(runtimeRoot),
       ...domainPluginPayloadStatuses(runtimeRoot),
