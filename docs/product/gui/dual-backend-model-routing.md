@@ -70,7 +70,8 @@ One Person Lab App 将 **Codex CLI（`codex`）** 与 **AGY CLI（`agy`，Antigr
 | **Package / 全局 Skills** | `carriers/codex-sync` 投射至 `~/.opl/carriers/codex-marketplace` 并注册插件 | `carriers/agy-sync` 投射至 `~/.opl/carriers/agy-plugins`（支持 `agy plugin install`），且会话级 `--settings` 临时文件通过 `skillDirs` 强制兜底挂载启用包 `skills/` 与 `~/.opl/skills` |
 | **单轮显式点名 `@Skill`** | `turn/start` 传入 `{ type: "skill", name, path }` | `opl-agy-native` 将点名项编译为受控 `<opl_invoked_skills>` 指引块（附精确 `SKILL.md` 绝对路径），指示模型读取并执行对应规程 |
 | **OPL 标准智能体** | `threadDeveloperInstructions` + `additionalContext` | 升级路由快照为后端中立字段（保留 `codex_visible_entry` 兼容），向 AGY 首轮注入等价 `<opl_standard_agent_selection>` 路由快照（及可选 `--agent` 绑定），中途切智能体注入 `<opl_turn_agent_override>` |
-| **全局指令 `AGENTS.md` 与附加指令** | `$CODEX_HOME/AGENTS.md` + `developerInstructions` | 全局指令保存时双向镜像至 `$CODEX_HOME/AGENTS.md` 与受管 `~/.opl/carriers/agy-home/GEMINI.md`（配合 `--gemini-dir` 隔离加载，不污染用户个人全局配置）；会话附加指令注入首轮 `<opl_developer_instructions>` |
+| **全局双轨基线指令（`AGENTS.md` / `GEMINI.md`）** | `opl-flow` 的 `templates/AGENTS.md` 物化至 `$CODEX_HOME/AGENTS.md` | `opl-flow` 的 `templates/antigravity/GEMINI.md` 独立物化至受管 `~/.opl/state/carriers/agy-home/GEMINI.md`（带 `OPL_FLOW_AGY_BASELINE` 托管块，用户自定义指令追加在托管块下方，绝不用 Codex 模板覆盖 AGY 专属派单基线）；启动注入 `GEMINI_HOME` 隔离加载 |
+| **双引擎监工派活与加速插件** | 作为被委派执行核（`CODEX_BIN` + `CODEX_HOME`）承接非 UI 代码、测试与部署 | 受管 `agy-home/config/plugins` 自动投射内置 `agy-fast`（5 个 eager 批处理 MCP 工具）与 `codex-supervisor`（按 `GEMINI.md` 分工主动派单、`wait --timeout 0` + Hook 唤醒监工），以及 `agy-pretool-guard.mjs`；若账号仅开通 `gemini` 分组无 Codex 凭据，注入 `OPL_CODEX_DELEGATION_UNAVAILABLE=1` 自动 Fail-Open 回退本地完成 |
 | **宿主与扩展 MCP 工具桥** | `-c mcp_servers.<id>.*` 挂载 `opl_studio_dsh`、`sharedAppsMcp`、`dsh_cua` | `OplHostCore` 抽离公共 `HostMcpTopology`，写入会话临时 `--settings` 的 `mcpServers`（合并宿主三桥与已启用 Package MCP） |
 | **三档权限与执行模式** | `:danger-full-access` / `:workspace` / `:read-only` | 分别映射 `--dangerously-skip-permissions --mode auto`、`--mode accept-edits --add-dir <cwd>`、`--mode plan --sandbox`；`stream-json` 工具调用与流式文本块归一化为前端统一 `codex/*` 事件流 |
 
@@ -83,9 +84,10 @@ One Person Lab App 将 **Codex CLI（`codex`）** 与 **AGY CLI（`agy`，Antigr
 - **双种子对称封装**：在 `One-Person-Lab-Full-<version>-mac-arm64.dmg`（及可选独立离线补充包 `.oplpack`）的 `runtime-payloads/` 下并列封装 `codex_offline_seed`（`opl_full_codex_offline_seed.v1`）与 `agy_offline_seed`（`opl_full_agy_offline_seed.v1`，采用 `zstd` 压缩，绑定精确 SHA-256 与字节数）。
 - **冷启动零下载激活**：桌面端 `codex-offline-seed.mjs` 与 `agy-offline-seed.mjs` 在首次启动时校验离线种子摘要，通过 Framework `codex_install` 与 `agy_install` 动作将双 CLI 原子部署至受管运行时目录（`runtime/current/bin/{codex,agy}`），无需首启联网下载。
 
-### 6.2 第二层（边缘镜像与静默热更）：`opl-dl-cache` `/runtime-deps/*`
+### 6.2 第二层（统一按需能力底座与线上同构）：`opl-dl-cache` `/runtime-deps/*` 与容器预装
 
-边缘缓存服务 `opl-dl-cache`（部署于香港节点 `opl-hub-hk`）提供 `/runtime-deps/manifest.json`、`/runtime-deps/npm/@openai/codex/*`、`/runtime-deps/codex/*` 与 `/runtime-deps/agy/*` 白名单校验路由；Framework 默认优先请求镜像源（`OPL_DL_MIRROR_BASE_URL`，默认对应网关同域 `dl.*` 下载加速端点，3 秒连接超时），不可用时自动回退上游官方源，全程强制校验摘要。
+- **统一边缘按需能力底座（`opl-dl-cache`）**：部署于香港节点 `opl-hub-hk` 的 `opl-dl-cache` 在 `/runtime-deps/manifest.json` 中除 `codex_cli` 与 `agy_cli` 外，统一聚合按需工具目录 `tools`（涵盖 `uv`、`python-standalone`、`officecli`、`mineru-open-api`、`rg`、`fd`、`jq`、`rtk`、`xberg`、`typst`）及 `/runtime-deps/tools/<id>/<platform>/<sha256>/<asset>` 摘要白名单流式缓存路由。客户端保持轻量化（移除运行期冗余 Bun 与受管 Python 内置 Tcl/Tk/IDLE 桌面死重，不在客户端打包数 GB 的本地深度学习解析权重，日常文档走轻量本地提取、复杂科研论文走 `mineru-open-api` 远端解析）。
+- **线上 Docker / Cloud Workspace 原生同构**：`opl-studio/Dockerfile` 在构建期预装 `/opt/codex/bin/codex` 与 `/opt/agy/bin/agy`（`OPL_AGY_BIN`）、轻量 `uv`、`ripgrep`、`fd`、`jq` 并注入 `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`（保障 `.NET` AOT 单二进制 `officecli` 在 `bookworm-slim` 无 `libicu` 环境零报错运行），使线上工作空间默认运行于 L1 原生 `agy` 并完整打通 `GEMINI.md` → `codex-supervisor` → 同容器 `codex` 监工闭环。
 
 ### 6.3 第三层（确定性冷启动收敛）：受管更新与本地拓扑隔离
 
