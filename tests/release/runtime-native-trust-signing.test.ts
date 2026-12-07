@@ -77,7 +77,7 @@ test('Full runtime signing includes dereferenced Python launcher aliases', () =>
   try {
     const binRoot = path.join(runtimeRoot, 'python', 'cpython-3.12.12-macos-aarch64-none', 'bin');
     for (const name of ['python', 'python3', 'python3.12']) {
-      writeExecutable(path.join(binRoot, name), '#!/bin/sh\n');
+      writeExecutable(path.join(binRoot, name), Buffer.from('cffaedfe00000000', 'hex'));
     }
     assert.deepEqual(
       listFullRuntimeNativeExecutables(runtimeRoot).map((entry) => entry.relative_path),
@@ -99,7 +99,7 @@ test('Full runtime signing includes Framework esbuild executables', () => {
       'opl/node_modules/esbuild/bin/esbuild',
       'opl/node_modules/@esbuild/darwin-arm64/bin/esbuild',
     ]) {
-      writeExecutable(path.join(runtimeRoot, relativePath), '#!/bin/sh\n');
+      writeExecutable(path.join(runtimeRoot, relativePath), Buffer.from('cffaedfe00000000', 'hex'));
     }
     assert.deepEqual(
       listFullRuntimeNativeExecutables(runtimeRoot).map((entry) => entry.relative_path),
@@ -127,7 +127,7 @@ test('Full runtime signing skips the esbuild Node launcher and retains native ca
     writeExecutable(npmPath, Buffer.from('cffaedfe00000000', 'hex'));
     assert.equal(listFullRuntimeNativeExecutables(runtimeRoot).length, 2);
     writeExecutable(npmPath, '#!/usr/bin/env python\n');
-    assert.equal(listFullRuntimeNativeExecutables(runtimeRoot).length, 2);
+    assert.equal(listFullRuntimeNativeExecutables(runtimeRoot).length, 1);
   } finally {
     fs.rmSync(runtimeRoot, { recursive: true, force: true });
   }

@@ -55,6 +55,18 @@ export function projectResolvedBuildDependencies(resolved: Json, fullPolicy: Jso
     darwin_arm64_asset_sha256: archive('officecli').archive_sha256,
   };
   const qualification = structuredClone(qualificationPolicy);
+  if (byId.has('agy-cli')) {
+    const agy = archive('agy-cli');
+    qualification.runtime_payloads.agy_cli = {
+      ...qualification.runtime_payloads.agy_cli,
+      version: agy.version,
+      platform_id: `${agy.platform}-${agy.architecture}`,
+      format: agy.install_metadata?.format,
+      archive_url: agy.archive_url,
+      archive_sha256: agy.archive_sha256,
+      archive_size_bytes: agy.archive_size_bytes,
+    };
+  }
   if (byId.has('codex-cli')) {
     const codex = archive('codex-cli');
     const platform = codex.install_metadata?.npm_platform;
@@ -95,7 +107,7 @@ function main() {
   if (values['resolved-input']) resolved = JSON.parse(fs.readFileSync(path.resolve(values['resolved-input']), 'utf8'));
   else {
     if (!values['framework-root']) throw new Error('--framework-root or --resolved-input is required.');
-    const ids = new Set<string>(values.dependency ?? ['node', 'mineru-open-api', 'officecli', 'codex-cli', 'playwright-mcp']);
+    const ids = new Set<string>(values.dependency ?? ['node', 'mineru-open-api', 'officecli', 'codex-cli', 'playwright-mcp', 'agy-cli', 'xberg', 'rg', 'fd', 'jq', 'rtk']);
     if (!values.dependency) for (const [key, policy] of Object.entries<Json>(fullPolicy.toolchain ?? {})) ids.add(policy.dependency_id ?? key);
     const result = spawnSync(process.execPath, [path.resolve(values['framework-root'], 'scripts/resolve-dependency-releases.mjs'),
       ...[...ids].flatMap((id) => ['--dependency', id]), '--platform', values.platform, '--arch', values.arch,

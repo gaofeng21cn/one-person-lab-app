@@ -35,6 +35,23 @@ function sha256File(filePath: string) {
   return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
 }
 
+function copyDirectoryPreservingSymlinks(sourceRoot: string, targetRoot: string) {
+  fs.mkdirSync(targetRoot, { recursive: true });
+  for (const entry of fs.readdirSync(sourceRoot, { withFileTypes: true })) {
+    const source = path.join(sourceRoot, entry.name);
+    const target = path.join(targetRoot, entry.name);
+    if (entry.isSymbolicLink()) {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.symlinkSync(fs.readlinkSync(source), target);
+    } else if (entry.isDirectory()) {
+      copyDirectoryPreservingSymlinks(source, target);
+    } else if (entry.isFile()) {
+      fs.copyFileSync(source, target);
+      fs.chmodSync(target, fs.statSync(source).mode);
+    }
+  }
+}
+
 function objectValue(value: unknown, label: string): Record<string, any> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error(`${label} must be an object.`);
@@ -198,8 +215,32 @@ export function compileFlowCapabilityBuildLock(input: {
   return validateBuildLock(receipt.build_lock, input.strategy);
 }
 
-export function flowCapabilityBuildLockCacheInput(lock: unknown) {
+export function flowCapabilityBuildLockCacheInput(lock: unknown, sources: Record<string, any> = {}) {
   const value = objectValue(lock, 'Flow capability build lock cache input');
+  const selectedXberg = value.items.some((item) => item.capability_ref === 'cli:xberg');
+  const xbergSource = sources.xbergBin;
+  const xbergCompanions: Array<Record<string, string>> = [];
+  if (selectedXberg && xbergSource) {
+    const sourceDirectories = [...new Set([path.dirname(fs.realpathSync(xbergSource)), path.dirname(xbergSource)])];
+    const visit = (current: string, relative: string) => {
+      const stat = fs.lstatSync(current);
+      if (stat.isSymbolicLink()) {
+        xbergCompanions.push({ path: relative, kind: 'symlink', target: fs.readlinkSync(current) });
+      } else if (stat.isDirectory()) {
+        for (const name of fs.readdirSync(current).sort()) {
+          visit(path.join(current, name), path.posix.join(relative, name));
+        }
+      } else if (stat.isFile()) {
+        xbergCompanions.push({ path: relative, kind: 'file', sha256: sha256File(current) });
+      }
+    };
+    for (const sourceDirectory of sourceDirectories) {
+      for (const name of ['xberg.bin', 'lib']) {
+        const companion = path.join(sourceDirectory, name);
+        if (fs.existsSync(companion)) visit(companion, name);
+      }
+    }
+  }
   return {
     lock_digest: value.lock_digest,
     flow_package: value.flow_package,
@@ -209,6 +250,7 @@ export function flowCapabilityBuildLockCacheInput(lock: unknown) {
       source_sha256: item.source_sha256,
       version: item.version,
     })),
+    xberg_companions: xbergCompanions,
   };
 }
 
@@ -219,6 +261,18 @@ export function materializeFlowCapabilityBuildLock(
 ) {
   const value = objectValue(lock, 'Flow capability build lock');
   const selected = new Set(value.items.map((item) => item.capability_ref));
+  const xbergSelected = selected.has('cli:xberg');
+  if (!xbergSelected) {
+    for (const relative of ['bin/xberg', 'bin/xberg.bin', 'bin/lib']) {
+      if (fs.existsSync(path.join(layerRoot, relative))) {
+        throw new Error('Unselected Flow Full capability payload is present: cli:xberg.');
+      }
+    }
+  } else {
+    for (const relative of ['bin/xberg.bin', 'bin/lib']) {
+      fs.rmSync(path.join(layerRoot, relative), { recursive: true, force: true });
+    }
+  }
   for (const [capabilityRef, adapter] of Object.entries(FULL_CARRIER_ADAPTERS)) {
     const targetPath = path.join(layerRoot, ...adapter.runtimeRelativePath.split('/'));
     if (!selected.has(capabilityRef)) {
@@ -233,6 +287,25 @@ export function materializeFlowCapabilityBuildLock(
       throw new Error(`Flow Full capability source drifted after build-lock compilation: ${capabilityRef}.`);
     }
     copySingleFile(sourcePath, targetPath);
+    if (capabilityRef === 'cli:xberg') {
+      const sourceDirectories = [...new Set([path.dirname(fs.realpathSync(sourcePath)), path.dirname(sourcePath)])];
+      for (const sourceDirectory of sourceDirectories) {
+        const nativeBinary = path.join(sourceDirectory, 'xberg.bin');
+        if (fs.existsSync(nativeBinary) && fs.statSync(nativeBinary).isFile()) {
+          const targetBinary = path.join(layerRoot, 'bin/xberg.bin');
+          fs.copyFileSync(nativeBinary, targetBinary);
+          fs.chmodSync(targetBinary, 0o755);
+          break;
+        }
+      }
+      for (const sourceDirectory of sourceDirectories) {
+        const sourceLib = path.join(sourceDirectory, 'lib');
+        if (fs.existsSync(sourceLib) && fs.statSync(sourceLib).isDirectory()) {
+          copyDirectoryPreservingSymlinks(sourceLib, path.join(layerRoot, 'bin/lib'));
+          break;
+        }
+      }
+    }
     if (sha256File(targetPath) !== item.source_sha256) {
       throw new Error(`Flow Full capability payload copy drifted: ${capabilityRef}.`);
     }
@@ -260,6 +333,9 @@ export function assertMaterializedFlowCapabilityBuildLock(runtimeRoot: string) {
       if (fs.existsSync(payloadPath)) {
         throw new Error(`Full runtime contains an unselected Flow capability payload: ${capabilityRef}.`);
       }
+      if (capabilityRef === 'cli:xberg' && (fs.existsSync(path.join(runtimeRoot, 'bin/xberg.bin')) || fs.existsSync(path.join(runtimeRoot, 'bin/lib')))) {
+        throw new Error('Full runtime contains an unselected Flow capability payload: cli:xberg.');
+      }
       continue;
     }
     if (!fs.existsSync(payloadPath) || !fs.statSync(payloadPath).isFile()) {
@@ -268,6 +344,28 @@ export function assertMaterializedFlowCapabilityBuildLock(runtimeRoot: string) {
     const stat = fs.statSync(payloadPath);
     if ((stat.mode & 0o111) === 0) {
       throw new Error(`Full runtime Flow capability payload is not executable: ${capabilityRef}.`);
+    }
+    if (capabilityRef === 'cli:xberg') {
+      const prefix = Buffer.alloc(2);
+      const descriptor = fs.openSync(payloadPath, 'r');
+      try {
+        fs.readSync(descriptor, prefix, 0, 2, 0);
+      } finally {
+        fs.closeSync(descriptor);
+      }
+      if (prefix.equals(Buffer.from('#!'))) {
+        const binary = path.join(runtimeRoot, 'bin/xberg.bin');
+        if (!fs.existsSync(binary) || (fs.statSync(binary).mode & 0o111) === 0) {
+          throw new Error('Full runtime xberg launcher is missing executable bin/xberg.bin.');
+        }
+        const launcher = fs.readFileSync(payloadPath, 'utf8');
+        const runtimeLibDirectory = path.join(runtimeRoot, 'bin/lib');
+        if (/lib\/libonnxruntime/.test(launcher)) {
+          if (!fs.existsSync(runtimeLibDirectory) || fs.readdirSync(runtimeLibDirectory).length === 0) {
+            throw new Error('Full runtime xberg launcher is missing its libonnxruntime library payload.');
+          }
+        }
+      }
     }
     const locked = lock.items.find((item) => item.capability_ref === capabilityRef);
     items.push({

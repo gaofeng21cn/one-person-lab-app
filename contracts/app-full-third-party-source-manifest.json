@@ -66,6 +66,31 @@
     "officecli": {
       "dependency_id": "officecli",
       "selection_policy": "latest_stable_at_operation_start"
+    },
+    "agy_cli": {
+      "qualification_input_ref": "contracts/app-release-qualification-input-manifest.json#runtime_payloads.agy_cli",
+      "dependency_id": "agy-cli",
+      "selection_policy": "latest_stable_at_operation_start"
+    },
+    "xberg": {
+      "dependency_id": "xberg",
+      "selection_policy": "latest_stable_at_operation_start"
+    },
+    "rg": {
+      "dependency_id": "rg",
+      "selection_policy": "latest_stable_at_operation_start"
+    },
+    "fd": {
+      "dependency_id": "fd",
+      "selection_policy": "latest_stable_at_operation_start"
+    },
+    "jq": {
+      "dependency_id": "jq",
+      "selection_policy": "latest_stable_at_operation_start"
+    },
+    "rtk": {
+      "dependency_id": "rtk",
+      "selection_policy": "latest_stable_at_operation_start"
     }
   },
   "authority_boundary": {

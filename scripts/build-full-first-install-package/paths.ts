@@ -12,6 +12,7 @@ export const MACOS_TRUSTED_EXECUTABLE_PATTERNS = [
   /^runtime\/current\/opl\/node_modules\/@esbuild\/darwin-arm64\/bin\/esbuild$/,
   /^runtime\/current\/bin\/officecli$/,
   /^runtime\/current\/bin\/mineru-open-api$/,
+  /^runtime\/current\/bin\/(?:xberg|xberg\.bin|rg|fd|jq|rtk)$/,
   /^runtime\/current\/bin\/bun$/,
   /^runtime\/current\/node\/bin\/node$/,
   /^runtime\/current\/uv\/bin\/uv$/,
