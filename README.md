@@ -21,7 +21,13 @@ State: active_public_entry
 Machine boundary: Current contracts, source and exact release/installed evidence.
 -->
 
-![One Person Lab App user journey](assets/branding/opl-app-user-journey-v2.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/opl-app-user-journey-v2-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/opl-app-user-journey-v2.png" />
+    <img src="assets/branding/opl-app-user-journey-v2.png" alt="One Person Lab App user journey" width="100%" />
+  </picture>
+</p>
 
 ## Download And Install
 
