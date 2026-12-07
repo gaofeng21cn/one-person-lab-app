@@ -29,7 +29,6 @@ test('Full App contract delegates Codex to the Shell-composed carrier and omits 
   assert.equal(codex.framework_managed_payload_in_full_runtime_allowed, false);
   assert.deepEqual(codex.forbidden_framework_runtime_paths, [
     'bin/codex',
-    'bin/rg',
     'vendor/codex',
     '.runtime-cache/codex-cli',
   ]);

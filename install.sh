@@ -1786,6 +1786,124 @@ install_fleet_bridge() (
   /bin/bash "$bundle/Contents/Resources/install-from-opl-app.sh" "$bundle"
 )
 
+extract_fleet_bridge_archive() {
+  local archive="$1" destination="$2" app_path="$3" executable
+  if command -v zstd >/dev/null 2>&1; then
+    /usr/bin/tar -xf "$archive" -C "$destination"
+    return
+  fi
+  executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app_path/Contents/Info.plist") || return 1
+  case "$executable" in ''|.|..|*/*) return 1 ;; esac
+  ELECTRON_RUN_AS_NODE=1 NODE_OPTIONS='' NODE_PATH='' "$app_path/Contents/MacOS/$executable" -e '
+    const { createReadStream } = require("node:fs");
+    const { createZstdDecompress } = require("node:zlib");
+    const { pipeline } = require("node:stream/promises");
+    pipeline(createReadStream(process.argv[1]), createZstdDecompress(), process.stdout)
+      .catch(error => { console.error(error.message); process.exitCode = 1; });
+  ' "$archive" | /usr/bin/tar -xf - -C "$destination"
+}
+
+# The shipped installer launches Bridge. Update a stopped instance in place
+# without changing its running state, as Studio does during cold start.
+replace_stopped_fleet_bridge() (
+  local source="$1" target="$2" incoming="$3" requirement="$4" stage current
+  stage=$(mktemp -d "$(dirname "$target")/.opl-fleet-bridge.XXXXXX") || return 1
+  trap 'if [ ! -e "$stage/previous.app" ] || [ -e "$target" ]; then rm -rf "$stage"; fi' EXIT
+  /usr/bin/ditto "$source" "$stage/bridge.app" || return 1
+  /usr/bin/codesign --verify --deep --strict -R "=$requirement" "$stage/bridge.app" || return 1
+  current=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$target/Contents/Info.plist") || return 1
+  [[ "$current" =~ ^[0-9]+$ ]] || return 1
+  if (( 10#$current >= 10#$incoming )); then return 0; fi
+  /bin/mv "$target" "$stage/previous.app" || return 1
+  if ! /bin/mv "$stage/bridge.app" "$target"; then
+    /bin/mv "$stage/previous.app" "$target" || printf 'Previous Fleet Bridge preserved at %s\n' "$stage/previous.app" >&2
+    return 1
+  fi
+)
+
+provision_macos_fleet_bridge_if_needed() (
+  is_macos && [ "$OPL_INSTALL_RUNTIME_FORM" != headless ] && [ "${OPL_SKIP_FLEET_BRIDGE:-0}" != 1 ] || return 0
+  local resources="$1/Contents/Resources/opl-fleet-bridge"
+  local bridge_app="$2"
+  local archive="$resources/OPL-Fleet-Bridge-Embedded.tar.zst"
+  local manifest="$resources/manifest.json"
+  local state_dir="${OPL_STATE_DIR:-}"
+  if [ -z "$state_dir" ]; then
+    if [ -n "${OPL_DATA_DIR:-}" ]; then
+      state_dir="$OPL_DATA_DIR/opl/state"
+    else
+      state_dir="$HOME/Library/Application Support/OPL/state"
+    fi
+  fi
+  local receipt="$state_dir/fleet-bridge-bootstrap-receipt.json"
+  if [ -f "$receipt" ] && [ ! -e "$bridge_app" ]; then
+    return 0
+  fi
+  if [ ! -e "$archive" ] && [ ! -e "$manifest" ]; then
+    if [ "$OPL_APP_RELEASE_REPO" = "gaofeng21cn/one-person-lab-app" ] &&
+      [ -n "$STABLE_MACOS_RELEASE_RECORD_PATH" ] &&
+      [ ! -e "$bridge_app" ] && [ ! -f "$receipt" ]; then
+      install_fleet_bridge || return 1
+    fi
+    return 0
+  fi
+  [ -f "$archive" ] && [ ! -L "$archive" ] && [ -f "$manifest" ] && [ ! -L "$manifest" ] || return 1
+
+  local schema sha256 size manifest_build unpacked source_app installer incoming current installed pending_receipt=''
+  schema=$(release_record_value "$manifest" schema) || return 1
+  [ "$schema" = opl_fleet_bridge_embedded_bundle.v1 ] || return 1
+  sha256=$(release_record_value "$manifest" archive.sha256 2>/dev/null) \
+    || sha256=$(release_record_value "$manifest" archive_sha256 2>/dev/null) \
+    || sha256=$(release_record_value "$manifest" sha256) || return 1
+  sha256=$(printf '%s' "$sha256" | tr '[:upper:]' '[:lower:]') || return 1
+  sha256="${sha256#sha256:}"
+  validate_sha256_value "$sha256" || return 1
+  verify_file_sha256 "$archive" "$sha256" 'Fleet Bridge archive' || return 1
+  size=$(release_record_value "$manifest" archive.size_bytes 2>/dev/null) \
+    || size=$(release_record_value "$manifest" archive_size_bytes 2>/dev/null) \
+    || size=$(release_record_value "$manifest" size_bytes) || return 1
+  verify_file_size "$archive" "$size" 'Fleet Bridge archive' || return 1
+  manifest_build=$(release_record_value "$manifest" build) || return 1
+  [[ "$manifest_build" =~ ^[0-9]+$ ]] || return 1
+
+  unpacked=$(mktemp -d "${TMPDIR:-/tmp}/opl-fleet-bridge-bootstrap.XXXXXX") || return 1
+  trap 'rm -rf "$unpacked"; if [ -n "$pending_receipt" ]; then rm -f "$pending_receipt"; fi' EXIT
+  extract_fleet_bridge_archive "$archive" "$unpacked" "$1" || return 1
+  source_app="$unpacked/OPL Fleet Bridge.app"
+  installer="$source_app/Contents/Resources/install-from-opl-app.sh"
+  local requirement='anchor apple generic and identifier "io.github.gaofeng21cn.opl-fleet-bridge" and certificate leaf[subject.OU] = "SVVC4TA784" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
+  [ -d "$source_app" ] && [ ! -L "$source_app" ] && [ -f "$installer" ] && [ ! -L "$installer" ] || return 1
+  /usr/bin/codesign --verify --deep --strict -R "=$requirement" "$source_app" || return 1
+  incoming=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$source_app/Contents/Info.plist") || return 1
+  [[ "$incoming" =~ ^[0-9]+$ ]] && (( 10#$incoming == 10#$manifest_build )) || return 1
+
+  if [ -e "$bridge_app" ]; then
+    /usr/bin/codesign --verify --deep --strict -R "=$requirement" "$bridge_app" || return 1
+    current=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$bridge_app/Contents/Info.plist") || return 1
+    [[ "$current" =~ ^[0-9]+$ ]] || return 1
+    if (( 10#$current < 10#$incoming )); then
+      if [ "$(/usr/bin/osascript -e 'application id "io.github.gaofeng21cn.opl-fleet-bridge" is running' 2>/dev/null)" = true ]; then
+        /bin/bash "$installer" "$source_app" || return 1
+      else
+        replace_stopped_fleet_bridge "$source_app" "$bridge_app" "$incoming" "$requirement" || return 1
+      fi
+    fi
+  elif [ ! -f "$receipt" ]; then
+    /bin/bash "$installer" "$source_app" || return 1
+  else
+    return 0
+  fi
+
+  /usr/bin/codesign --verify --deep --strict -R "=$requirement" "$bridge_app" || return 1
+  installed=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$bridge_app/Contents/Info.plist") || return 1
+  [[ "$installed" =~ ^[0-9]+$ ]] && (( 10#$installed >= 10#$incoming )) || return 1
+  [ -f "$receipt" ] && return 0
+  mkdir -p "$state_dir" || return 1
+  pending_receipt=$(mktemp "$state_dir/.fleet-bridge-bootstrap.XXXXXX") || return 1
+  printf '{"build":"%s","installedAt":"%s"}\n' "$installed" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" > "$pending_receipt" || return 1
+  mv -f "$pending_receipt" "$receipt" || return 1
+)
+
 stable_macos_install() {
   if ! is_macos; then
     printf 'Stable macOS App install is macOS-only.\n' >&2
@@ -1820,10 +1938,8 @@ stable_macos_install() {
   AUTHORIZE_LOCAL_APP_YES=1
   authorize_local_app
 
-  if [ "$OPL_APP_RELEASE_REPO" = "gaofeng21cn/one-person-lab-app" ] &&
-    [ -n "$STABLE_MACOS_RELEASE_RECORD_PATH" ] &&
-    ! install_fleet_bridge; then
-    printf 'OPL Fleet Bridge could not be installed.\n' >&2
+  if ! provision_macos_fleet_bridge_if_needed "$OPL_LOCAL_APP_PATH" '/Applications/OPL Fleet Bridge.app'; then
+    printf 'OPL Fleet Bridge could not be provisioned from the installed App payload.\n' >&2
   fi
 
   if [ "$STABLE_MACOS_OPEN" = "1" ]; then

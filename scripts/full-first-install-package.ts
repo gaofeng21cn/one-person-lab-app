@@ -22,6 +22,14 @@ export const FULL_RUNTIME_FORBIDDEN_FRAMEWORK_CODEX_PATHS = [
   'vendor/codex',
   '.runtime-cache/codex-cli',
 ] as const;
+export function forbiddenFrameworkCodexPaths(runtimeAssertions?: {
+  flow_capability_assembly?: { items?: Array<{ capability_ref?: string; runtime_relative_path?: string }> };
+}) {
+  const hasFlowRg = runtimeAssertions?.flow_capability_assembly?.items?.some(
+    (item) => item.capability_ref === 'cli:rg' && item.runtime_relative_path === 'bin/rg',
+  );
+  return FULL_RUNTIME_FORBIDDEN_FRAMEWORK_CODEX_PATHS.filter((entry) => entry !== 'bin/rg' || !hasFlowRg);
+}
 export const PACKAGED_MODULE_MARKER_FILE = 'opl-runtime-module.json';
 const FULL_RUNTIME_CACHE_LAYOUT_VERSION = 2;
 export const FULL_RUNTIME_CACHE_LAYER_IDS = ['toolchain', 'domain-runtime', 'opl-runtime', 'skills'] as const;

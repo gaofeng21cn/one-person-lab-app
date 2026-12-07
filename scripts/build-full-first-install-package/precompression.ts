@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import {
-  FULL_RUNTIME_FORBIDDEN_FRAMEWORK_CODEX_PATHS,
+  forbiddenFrameworkCodexPaths,
 } from '../full-first-install-package.ts';
 import { fileSha256 } from '../release-file-helpers.ts';
 import { resolveFullCarrierProfile } from './carrier-profile.ts';
@@ -59,6 +59,7 @@ type ResolvedRef = Partial<{
 type PackagedManifest = {
   resolved_refs?: Record<string, ResolvedRef>;
   runtime_assertions?: {
+    flow_capability_assembly?: { items?: Array<{ capability_ref?: string; runtime_relative_path?: string }> };
     offline_required_payloads?: Array<Partial<{
       path: string;
       exists: boolean;
@@ -484,7 +485,7 @@ function collectFrameworkCodexAbsenceIssues(
     'current',
   );
 
-  for (const relativePath of FULL_RUNTIME_FORBIDDEN_FRAMEWORK_CODEX_PATHS) {
+  for (const relativePath of forbiddenFrameworkCodexPaths(manifest?.runtime_assertions)) {
     const declaration = declarationByPath.get(relativePath);
     if (!declaration || declaration.expected !== 'absent' || declaration.present !== false) {
       issues.push({
@@ -660,6 +661,30 @@ export function assertFullRuntimeSourcePortable(sourceRoot: string, label: strin
   }
 }
 
+export function findForbiddenClientRuntimePaths(root: string): string[] {
+  if (!fs.existsSync(root)) return [];
+  const violations: string[] = [];
+  const weights: Array<{ path: string; size: number }> = [];
+  for (const entry of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
+    const name = entry.name.toLowerCase();
+    const absolutePath = path.join(entry.parentPath, entry.name);
+    const relativePath = path.relative(root, absolutePath);
+    if (
+      /^(?:magic[_-]pdf|torch|torchvision|torchaudio)(?:\.py|[-_][0-9].*\.(?:dist|egg)-info)?$/.test(name)
+      || /^(?:libtorch.*\.(?:so|dylib)|mineru(?:\.py|[-_][0-9].*\.(?:dist|egg)-info)?)$/.test(name)
+      || (!entry.isDirectory() && /^(?:bun|bunx)(?:\.exe)?$/.test(name))
+    ) {
+      violations.push(relativePath);
+    } else if (entry.isFile() && /\.(?:safetensors|gguf|onnx|ckpt|pth|pt|bin)$/.test(name)) {
+      weights.push({ path: relativePath, size: fs.statSync(absolutePath).size });
+    }
+  }
+  if (weights.reduce((sum, entry) => sum + entry.size, 0) >= 1024 ** 3) {
+    violations.push(...weights.filter((entry) => entry.size > 0).map((entry) => entry.path));
+  }
+  return violations.sort();
+}
+
 function primaryFailureClass(issues: GateIssue[]): FailureClass {
   if (issues.some((issue) => issue.failure_class === 'runtime_source_invalid')) {
     return 'runtime_source_invalid';
@@ -700,6 +725,14 @@ export function runFullPackagePrecompressionGate(input: GateInput) {
     input.runtimeRoot,
   );
   const offlineSeedGate = collectOfflineSeedIssues(input.builtAppPath, manifest);
+  const forbiddenRuntimeIssues: GateIssue[] = [input.builtAppPath, input.runtimeRoot]
+    .filter((root): root is string => Boolean(root))
+    .flatMap((root) => findForbiddenClientRuntimePaths(root).map((relativePath) => ({
+      code: 'forbidden_client_runtime_payload',
+      failure_class: 'artifact_invalid',
+      relative_path: relativePath,
+      message: `Bun or local MinerU/model payload found in ${root}: ${relativePath}`,
+    })));
   let machoGate;
   try {
     machoGate = collectMachOPortabilityIssues(input.builtAppPath);
@@ -742,6 +775,7 @@ export function runFullPackagePrecompressionGate(input: GateInput) {
     ...runtimeGate.issues,
     ...frameworkCodexAbsenceIssues,
     ...offlineSeedGate.issues,
+    ...forbiddenRuntimeIssues,
     ...machoGate.issues,
   ];
   const durationSeconds = Number(
@@ -776,7 +810,7 @@ export function runFullPackagePrecompressionGate(input: GateInput) {
       },
       framework_codex_payload_absence: {
         status: frameworkCodexAbsenceIssues.length === 0 ? 'passed' : 'failed',
-        forbidden_paths: FULL_RUNTIME_FORBIDDEN_FRAMEWORK_CODEX_PATHS,
+        forbidden_paths: forbiddenFrameworkCodexPaths(manifest?.runtime_assertions),
       },
       offline_seed_archive: {
         status: offlineSeedGate.issues.length === 0 ? 'passed' : 'failed',

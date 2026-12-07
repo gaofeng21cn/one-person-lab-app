@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import {
   FULL_RUNTIME_PRUNE_POLICY,
-  FULL_RUNTIME_FORBIDDEN_FRAMEWORK_CODEX_PATHS,
+  forbiddenFrameworkCodexPaths as resolveForbiddenFrameworkCodexPaths,
 } from '../full-first-install-package.ts';
 import { directorySizeBytes } from './filesystem.ts';
 import { resolveFullCarrierProfile } from './carrier-profile.ts';
@@ -195,7 +195,7 @@ export function auditFullPackageBundleBoundaries(
     'runtime',
     'current',
   );
-  const forbiddenFrameworkCodexPaths = FULL_RUNTIME_FORBIDDEN_FRAMEWORK_CODEX_PATHS.map(
+  const forbiddenFrameworkCodexPaths = resolveForbiddenFrameworkCodexPaths(manifest?.runtime_assertions).map(
     (relativePath) => ({
       path: relativePath,
       exists: fs.existsSync(path.join(fullRuntimeRoot, ...relativePath.split('/'))),

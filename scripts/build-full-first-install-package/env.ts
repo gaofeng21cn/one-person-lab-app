@@ -186,6 +186,11 @@ const valueOptionSetters = {
   'officecli-bin': (parsed, value) => { parsed.officeCliBin = path.resolve(value); },
   'officecli-root': (parsed, value) => { parsed.officeCliRoot = path.resolve(value); },
   'mineru-open-api-bin': (parsed, value) => { parsed.mineruOpenApiBin = path.resolve(value); },
+  'xberg-bin': (parsed, value) => { parsed.xbergBin = path.resolve(value); },
+  'rg-bin': (parsed, value) => { parsed.rgBin = path.resolve(value); },
+  'fd-bin': (parsed, value) => { parsed.fdBin = path.resolve(value); },
+  'jq-bin': (parsed, value) => { parsed.jqBin = path.resolve(value); },
+  'rtk-bin': (parsed, value) => { parsed.rtkBin = path.resolve(value); },
   'mineru-root': (parsed, value) => { parsed.mineruRoot = path.resolve(value); },
   'mineru-document-extractor-root': (parsed, value) => {
     parsed.mineruDocumentExtractorRoot = path.resolve(value);

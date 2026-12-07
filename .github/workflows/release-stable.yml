@@ -310,6 +310,8 @@ jobs:
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_MACOS_RUNNER_LABELS || '["macos-15"]') }}
     environment: release-stable
     timeout-minutes: 60
+    env:
+      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'false' }}
     steps:
       - name: Checkout App repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -452,6 +454,7 @@ jobs:
           dmg="${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-mac-arm64.dmg"
           zip_path="${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-mac-arm64.zip"
           app_path="${shell_root}/out/mac-arm64/One Person Lab.app"
+          node --experimental-strip-types scripts/prepare-standard-release-payload.ts --verify-macos-app "$app_path"
           node --experimental-strip-types scripts/notarize-macos-dmg.ts \
             --dmg "$dmg" --output "${shell_root}/out/standard-apple-notarization-receipt.json"
 
@@ -983,6 +986,8 @@ jobs:
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_FULL_RUNNER_LABELS || '["macos-15"]') }}
     environment: release-stable
     timeout-minutes: 120
+    env:
+      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'false' }}
     steps:
       - name: Checkout App, Studio, and Framework
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1231,7 +1236,6 @@ jobs:
 
           export OPL_FRAMEWORK_ROOT="$PWD/one-person-lab"
           export OPL_FULL_FRAMEWORK_REF='${{ needs.prepare.outputs.framework_ref }}'
-          export OPL_FULL_INCLUDE_BUN_RUNTIME="${OPL_FULL_INCLUDE_BUN_RUNTIME:-0}"
           export OPL_FULL_MAS_ROOT="$PWD/med-autoscience"
           export OPL_FULL_MAS_REF='${{ steps.full_inputs.outputs.mas }}'
           export OPL_FULL_MAS_SCHOLAR_SKILLS_ROOT="$PWD/mas-scholar-skills"

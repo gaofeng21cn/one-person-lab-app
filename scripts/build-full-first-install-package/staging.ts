@@ -143,21 +143,7 @@ export async function prepareRuntime(options, sources, sourceResolutions = {}) {
       size_bytes: directorySizeBytes(path.join(runtimeRoot, 'skills')),
     },
   };
-  const optionalComponents = {
-    bun: sources.bunBin
-      ? {
-          source_path: sources.bunBin,
-          version: commandOutput(path.join(runtimeRoot, 'bin', 'bun'), ['--version']),
-          size_bytes: directorySizeBytes(path.join(runtimeRoot, 'bin', 'bun')),
-          status: 'packaged',
-        }
-      : {
-          source_path: null,
-          version: null,
-          size_bytes: 0,
-          status: 'not_packaged',
-        },
-  };
+  const optionalComponents = { bun: { status: 'not_packaged' } };
 
   const resolvedRefs = buildResolvedFullPayloadRefs(options, sources, components, {
     masScholarSkills: masScholarSkillsSource,

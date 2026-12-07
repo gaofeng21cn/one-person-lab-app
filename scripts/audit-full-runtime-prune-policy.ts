@@ -13,6 +13,7 @@ import {
 } from './full-first-install-package.ts';
 import { directorySizeBytes } from './build-full-first-install-package/filesystem.ts';
 import { collectRuntimeAssertions } from './build-full-first-install-package/runtime-layers.ts';
+import { findForbiddenClientRuntimePaths } from './build-full-first-install-package/precompression.ts';
 import { formatBytes } from './release-size-reporting.ts';
 
 type OutputMode = 'json' | 'markdown';
@@ -204,6 +205,7 @@ function scanRuntimeRoot(runtimeRoot: string, top: number) {
       .sort((left, right) => right.size_bytes - left.size_bytes)
       .slice(0, top),
     runtime_assertions: assertions,
+    forbidden_client_runtime_paths: findForbiddenClientRuntimePaths(runtimeRoot),
   };
 }
 
@@ -271,6 +273,7 @@ function renderMarkdown(audit: ReturnType<typeof buildAudit>) {
       `- Runtime root: ${audit.runtime_scan.runtime_root}`,
       `- Excluded paths: ${audit.runtime_scan.excluded_count}`,
       `- Excluded bytes: ${formatBytes(audit.runtime_scan.excluded_bytes)}`,
+      `- Forbidden Bun or local MinerU/model payloads: ${audit.runtime_scan.forbidden_client_runtime_paths.join(', ') || 'none'}`,
       `- Runtime tree exclusions: ${audit.runtime_scan.excluded_by_surface.runtime_tree}`,
       `- Production node module exclusions: ${audit.runtime_scan.excluded_by_surface.production_node_modules}`,
       `- Node toolchain package exclusions: ${audit.runtime_scan.excluded_by_surface.node_toolchain_global_packages}`,
@@ -307,7 +310,7 @@ function main() {
   } else {
     process.stdout.write(`${JSON.stringify(audit, null, 2)}\n`);
   }
-  if (audit.examples.status !== 'passed') {
+  if (audit.examples.status !== 'passed' || audit.runtime_scan?.forbidden_client_runtime_paths.length) {
     process.exitCode = 1;
   }
 }

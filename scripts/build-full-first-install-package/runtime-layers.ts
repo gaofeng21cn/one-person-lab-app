@@ -384,11 +384,13 @@ function runtimePathPattern(relativePath) {
   return new RegExp(`^${escaped}(?:/|$)`);
 }
 
-function declaredPrunedPathAssertions(runtimeRoot) {
+function declaredPrunedPathAssertions(runtimeRoot, flowCapabilityAssembly) {
   const runtimePaths = listRuntimeRelativePaths(runtimeRoot);
   const expectedAbsent = FULL_RUNTIME_PRUNE_POLICY.runtime_assertions?.expected_absent_paths ?? [];
   const pathExists = (relativePath) => fs.existsSync(path.join(runtimeRoot, ...relativePath.split('/')));
-  return expectedAbsent.map((relativePath) => ({
+  const hasFlowRg = flowCapabilityAssembly.items.some((item) => item.capability_ref === 'cli:rg');
+  const prunedPaths = hasFlowRg ? expectedAbsent.filter((relativePath) => relativePath !== 'bin/rg') : expectedAbsent;
+  return prunedPaths.map((relativePath) => ({
     path: relativePath,
     expected: 'absent',
     ...(relativePath.includes('*')
@@ -484,7 +486,7 @@ export function collectRuntimeAssertions(runtimeRoot) {
       status: 'not_provided',
     },
     flow_capability_assembly: flowCapabilityAssembly,
-    declared_pruned_paths: declaredPrunedPathAssertions(runtimeRoot),
+    declared_pruned_paths: declaredPrunedPathAssertions(runtimeRoot, flowCapabilityAssembly),
   };
 }
 
@@ -493,9 +495,6 @@ function writePackagedModuleMarker(moduleRoot, marker) {
 }
 
 export function buildToolchainLayer(layerRoot, sources, flowCapabilityBuildLock) {
-  if (sources.bunBin) {
-    copySingleFile(sources.bunBin, path.join(layerRoot, 'bin', 'bun'));
-  }
   materializeFlowCapabilityBuildLock(layerRoot, sources, flowCapabilityBuildLock);
   copyNodeRuntimePayload(path.dirname(path.dirname(sources.nodeToolchain.nodeBin)), path.join(layerRoot, 'node'), sources.nodeToolchain.npmRoot);
   copySingleFile(sources.uvBin, path.join(layerRoot, 'uv', 'bin', 'uv'));
