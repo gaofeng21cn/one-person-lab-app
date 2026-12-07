@@ -23,6 +23,10 @@
         "existing_usable_codex_preserved": true,
         "permanent_version_pin": false
       }
+    },
+    "agy_cli": {
+      "dependency_id": "agy-cli",
+      "selection_policy": "latest_stable_at_operation_start"
     }
   },
   "release_boundary": {

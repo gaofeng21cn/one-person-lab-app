@@ -29,16 +29,18 @@ function relativeRuntimePath(runtimeRoot, filePath) {
   return `runtime/current/${path.relative(runtimeRoot, filePath).split(path.sep).join('/')}`;
 }
 
-function isEsbuildNodeLauncher(relativePath, filePath) {
-  if (relativePath !== 'runtime/current/opl/node_modules/esbuild/bin/esbuild') return false;
-  const shebang = Buffer.from('#!/usr/bin/env node\n');
-  const prefix = Buffer.alloc(shebang.length);
+export function isShebangScriptFile(filePath) {
+  const prefix = Buffer.alloc(2);
   const fd = fs.openSync(filePath, 'r');
   try {
-    return fs.readSync(fd, prefix) === shebang.length && prefix.equals(shebang);
+    return fs.readSync(fd, prefix) === 2 && prefix.equals(Buffer.from('#!'));
   } finally {
     fs.closeSync(fd);
   }
+}
+
+function isEsbuildNodeLauncher(relativePath, filePath) {
+  return relativePath === 'runtime/current/opl/node_modules/esbuild/bin/esbuild' && isShebangScriptFile(filePath);
 }
 
 function isNativeRuntimeExecutable(relativePath, stat) {
@@ -79,7 +81,7 @@ export function listFullRuntimeNativeExecutables(runtimeRoot) {
       continue;
     }
     const relativePath = relativeRuntimePath(runtimeRoot, current);
-    if (isNativeRuntimeExecutable(relativePath, stat) && !isEsbuildNodeLauncher(relativePath, current)) {
+    if (isNativeRuntimeExecutable(relativePath, stat) && !isShebangScriptFile(current) && !isEsbuildNodeLauncher(relativePath, current)) {
       results.push({
         path: current,
         relative_path: relativePath,

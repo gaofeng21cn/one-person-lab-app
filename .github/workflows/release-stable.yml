@@ -1163,6 +1163,32 @@ jobs:
           officecli_url="https://github.com/iOfficeAI/OfficeCLI/releases/download/v${officecli_version}/officecli-mac-arm64"
           fetch_verified "$officecli_url" "$officecli_sha256" "$HOME/.local/bin/officecli"
           chmod +x "$HOME/.local/bin/officecli"
+          echo "OPL_FULL_OFFICECLI_BIN=$HOME/.local/bin/officecli" >> "$GITHUB_ENV"
+
+          deps_json="$RUNNER_TEMP/opl-full-deps/dependency-resolution.json"
+          mkdir -p "$RUNNER_TEMP/opl-l0-tools"
+          for tool in xberg rg fd jq rtk; do
+            tool_root="$RUNNER_TEMP/opl-l0-tools/$tool"
+            mkdir -p "$tool_root"
+            dependency="$(jq -ec --arg id "$tool" '.dependencies[] | select(.dependency_id == $id)' "$deps_json")"
+            archive_url="$(printf '%s' "$dependency" | jq -er '.archive_url')"
+            archive_sha256="$(printf '%s' "$dependency" | jq -er '.archive_sha256')"
+            archive_format="$(printf '%s' "$dependency" | jq -er '.install_metadata.format')"
+            archive="$RUNNER_TEMP/opl-l0-tools/$tool.archive"
+            fetch_verified "$archive_url" "$archive_sha256" "$archive"
+            case "$archive_format" in
+              tar.gz) tar -xzf "$archive" -C "$tool_root" ;;
+              tar.zst) zstd -q -d -c "$archive" | tar -xf - -C "$tool_root" ;;
+              zip) ditto -x -k "$archive" "$tool_root" ;;
+              binary) cp "$archive" "$tool_root/$tool" ;;
+              *) echo "Unsupported $tool archive format: $archive_format" >&2; exit 1 ;;
+            esac
+            binary="$(find "$tool_root" -type f -name "$tool" -print -quit)"
+            [ -n "$binary" ] || { echo "$tool executable missing from verified archive" >&2; exit 1; }
+            chmod +x "$binary"
+            echo "OPL_FULL_${tool^^}_BIN=$binary" >> "$GITHUB_ENV"
+            echo "$(dirname "$binary")" >> "$GITHUB_PATH"
+          done
 
           if [ "$(node -p "require('./one-person-lab/package.json').scripts?.prepare || ''")" != 'npm run build' ]; then
             npm --prefix one-person-lab run build
@@ -1256,7 +1282,7 @@ jobs:
           export OPL_FULL_OFFICECLI_REF='${{ steps.full_inputs.outputs.officecli_ref }}'
           export OPL_FULL_MINERU_ROOT="$PWD/MinerU-Ecosystem"
           export OPL_FULL_MINERU_REF='${{ steps.full_inputs.outputs.mineru_ref }}'
-          export OPL_FULL_MINERU_OPEN_API_BIN="$(command -v mineru-open-api)"
+          export OPL_FULL_MINERU_OPEN_API_BIN="$HOME/go/bin/mineru-open-api"
           export OPL_FULL_MINERU_DOCUMENT_EXTRACTOR_ROOT="$PWD/one-person-lab-app/assets/companion-skills/mineru-document-extractor"
 
           npm --prefix one-person-lab-app run release:full -- \

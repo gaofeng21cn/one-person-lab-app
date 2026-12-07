@@ -22,6 +22,19 @@ test('projects one Framework resolution into Full and qualification inputs', () 
   assert.equal(projected.full.sources.officecli.ref, 'a'.repeat(40));
 });
 
+test('projects verified AGY archive identity into the offline-seed qualification input', () => {
+  const agy = {
+    dependency_id: 'agy-cli', platform: 'darwin', architecture: 'arm64', version: '1.2.3', source_ref: 'v1.2.3',
+    archive_url: 'https://example.test/agy.tar.zst', archive_sha256: 'c'.repeat(64), archive_size_bytes: 123,
+    install_metadata: { format: 'tar.zst' },
+  };
+  const { qualification } = projectResolvedBuildDependencies({ dependencies: [agy] }, {}, { runtime_payloads: { agy_cli: { dependency_id: 'agy-cli' } } });
+  assert.deepEqual(qualification.runtime_payloads.agy_cli, {
+    dependency_id: 'agy-cli', version: '1.2.3', platform_id: 'darwin-arm64', format: 'tar.zst',
+    archive_url: 'https://example.test/agy.tar.zst', archive_sha256: 'c'.repeat(64), archive_size_bytes: 123,
+  });
+});
+
 test('rejects an unverified archive result', () => {
   assert.throws(() => projectResolvedBuildDependencies({ dependencies: [{ dependency_id: 'officecli', version: '2.0.0', source_ref: 'v2.0.0', resolved_commit: 'a'.repeat(40) }] }, { sources: { officecli: {} }, toolchain: {}, runtime_payloads: { officecli: {} } }, { runtime_payloads: { codex_cli: { package: '@openai/codex', platform: {} } } }), /verified archive identity/);
 });
