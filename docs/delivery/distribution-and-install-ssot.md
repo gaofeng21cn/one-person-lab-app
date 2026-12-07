@@ -122,9 +122,11 @@ Computer Use（`@deepseek-ai/dsh-cua-mcp` + `@deepseek-ai/dsh-cua-macos`）提�
 
 桌面端采用 **One Person Lab App + OPL Fleet Bridge** 协同构成完整体验：`OPL Fleet Bridge`（`gaofeng21cn/opl-fleet-bridge`）作为唯一跨平台舰队伴侣主仓，集成 `pulse_fuel`（脉搏与燃料）、`fleet_link`（多 Harness 手机远控，覆盖 Codex / AGY / Claude / DSH）、`gateway`（模型网关）与 `fleet_host`（跨机算力与桌面守护）四个内置可开关插件。
 
+Fleet Bridge 的 [GitHub Latest Release](https://github.com/gaofeng21cn/opl-fleet-bridge/releases/tag/v1.0.6) 为 `v1.0.6`（构建 `1000600`），Homebrew Cask 同步到 `1.0.6`。香港 `opl-dl-cache` 已上线。通过 [香港 Embedded 清单](https://dl.medopl.com/fleet-bridge-releases/download/v1.0.6/OPL-Fleet-Bridge-Embedded.manifest.json) 实测回读到同一版本、构建号、归档大小和 SHA-256，清单字节与 GitHub 源站一致。
+
 自 `v1.1` 收口起（未完工程项见 [`v1.1` 收敛计划](../active/v1.1-microkernel-dual-engine-and-fleet-bridge-plan.md)），桌面随附安装与生命周期遵循四条硬边界：
 
-1. **共享 Node 瘦身随附与 `Install-Once` 静默首装**：`Standard` 与 `Full` 安装载体随附经签名与摘要锁定的轻量版 `OPL Fleet Bridge`（运行期通过 `OPL_FLEET_BRIDGE_NODE_BIN` 复用 OPL 受管 Node，不重复携带第二份独立 Node 二进制）。macOS 签名随附载荷 `1.0.5` / `1000500` 实测为 `14.91 MB`（`14,908,743` 字节），正式 `v1.1.0` Release 候选待打标。冷启动引导（`runtime-bootstrap`）在首次安装时调用 `install-from-opl-app.sh` 静默装入系统并拉起；若本机已存在同等或更高 `CFBundleVersion` 则原位保留，绝不反向降级。
+1. **共享 Node 瘦身随附与 `Install-Once` 静默首装**：`Standard` 与 `Full` 安装载体随附经签名与摘要锁定的轻量版 `OPL Fleet Bridge`（运行期通过 `OPL_FLEET_BRIDGE_NODE_BIN` 复用 OPL 受管 Node，不重复携带第二份独立 Node 二进制）。Fleet Bridge `v1.0.6`（构建 `1000600`）的 macOS 随附归档为 `14,999,658` 字节。冷启动引导（`runtime-bootstrap`）在首次安装时调用 `install-from-opl-app.sh` 静默装入系统并拉起；若本机已存在同等或更高 `CFBundleVersion` 则原位保留，绝不反向降级。
 2. **尊重用户自由开关与主动退出（Zero Nagging）**：首次写入引导回执后，若用户手动退出 `OPL Fleet Bridge` 或将其移除，OPL App 日常启动绝不强行复活或静默重装，仅在用户于设置页主动启用远控或舰队功能时提供一键唤醒/恢复。
 3. **分级默认启用策略**：新机首装默认开启零系统特权弹窗的 `pulse_fuel`、`fleet_link`、`gateway`；涉及跨机守护与 macOS 完全磁盘访问（FDA）的 `fleet_host` 仅在检测到既有舰队配置时自动开启，普通单机默认关闭待命（关闭的插件 0 子进程驻留）。
 4. **独立自更新与桌面私有远控退役**：`OPL Fleet Bridge` 安装后通过自身单一 Sparkle 2 `appcast.xml`（及对应平台伴侣通道）独立热更，不绑架 OPL App 发版频率；桌面端在舰桥随包门禁就位后移除 `opl-studio` 重复内置的 `linkInternet`（仅无桌面伴侣的 Docker WebUI / Cloud 容器保留受限 `/api/link` 路由）。
