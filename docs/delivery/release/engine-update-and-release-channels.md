@@ -30,7 +30,7 @@ Machine boundary: 本文是 One Person Lab App 在“薄壳桌面载体 + 多版
 | **桌面载体壳版本（`one-person-lab-app`）** | 标准 SemVer：`vMAJOR.MINOR.PATCH`（起点 `v1.0.0`，展示版本号、应用包 `CFBundleShortVersionString`、`updaterVersion` 与 Git Tag 四位一体严格相等） | **极低频**：`PATCH`（`1.0.1`）用于原生主进程小修或按月刷新首装种子/随附伴侣保底构建；`MINOR`（`1.1.0`）用于新增原生伴侣随包自动安装、微内核运行时分层切换、Electron 升级或提升 `min_shell_abi`；`MAJOR`（`2.0.0`）仅用于重大架构代际跃迁 |
 | **舰队伴侣底座（`opl-fleet-bridge`）** | 独立标准 SemVer（`product-version.json` 如 `v1.0.4`）+ 单一 Sparkle 2 `appcast.xml` | **独立按需发版（与桌面壳解耦）**：日常功能与四大内置插件（`pulse_fuel / fleet_link / gateway / fleet_host`）走自身 Sparkle 通道原子自更新；OPL App 仅随包提供首装保底版本（`CFBundleVersion` 高覆盖低、绝不反向降级） |
 | **DSH 工作台与宿主插件（`opl-studio`）** | 各插件独立 SemVer（如 `@gaofeng21cn/opl-studio-client@0.1.32`、`@gaofeng21cn/opl-agy-native@0.1.6`），聚合锚点 `dsh-plugins-latest` | **日级高频**：UI 页面、模型路由策略、设置交互等每次变更递增对应插件 SemVer 合入 `main`，**绝不触发桌面壳打 Tag** |
-| **OPL Base 框架底座（`one-person-lab`）** | 独立 SemVer + 附注标签 `framework-vX.Y.Z`（如 `framework-v0.3.37`） | **周/双周级**：守护进程 `opld`、网关配钥、Runway 引擎槽调度与状态机变更时独立发版 |
+| **OPL Base 框架底座（`one-person-lab`）** | 独立 SemVer + 附注标签 `vX.Y.Z`（如 `v0.4.0`，历史 `framework-v*` 兼容保留） | **周/双周级**：守护进程 `opld`、网关配钥、Runway 引擎槽调度与状态机变更时独立发版 |
 | **双 CLI 执行引擎（`codex` / `agy`）** | 沿用上游原生 SemVer（如 `codex 0.175.0`、`agy 1.5.25`）+ SHA-512/SHA-256 强锁 | **直通快车道（脱离周度壳门禁）**：默认采用 `Managed-First`（受管优先 + 共享 `$CODEX_HOME`/`~/.gemini`，高级设置保留“使用本机外部 CLI”免重启热切换开关），并发比对边缘镜像与官方上游（npm / Homebrew Cask）取 SemVer 更高者，切换前执行本地真机协议冒烟，健康转正后自动清理 `previous`（稳态磁盘仅留 1 份）；通道快照中的引擎版本在 `auto_update_engines=true` 时作为 **Minimum Verified Floor**（绝不反向降级本地已升级的更高受管版本） |
 | **领域智能体与软件中心包** | 各领域仓独立 `opl.package.v2` SemVer + GHCR OCI Digest | **按需独立发布**：各智能体在各自仓库独立演进，由 `opl-catalog` 索引分发 |
 
@@ -39,7 +39,7 @@ Machine boundary: 本文是 One Person Lab App 在“薄壳桌面载体 + 多版
 1. **纪元切换方式**：以通过全套三道门禁验收的干净基线正式发布 `One Person Lab v1.0.0`（同时挂载 `Standard` 全平台安装包与 `Full` 单文件离线包），移除旧日历版本号偏移兼容逻辑，全员进入标准 SemVer 单调递增轨道（若需兼顾极少量 `26.*` 存量测试包在线过渡，仅在 `desktop/updater.mjs` 保留一条 `major === 26` 视作 Pre-1.0 的单向升级白名单）。
 2. **历史 Release 清空范围与保留红线**：
    - **可彻底清空**：`one-person-lab-app` 仓库下 `v1.0.0` 之前的所有 `v26.*`、`v26.*-nightly`、`v26.*-preview` GitHub Releases 与对应 Git Tags；同步移除 `homebrew-tap` 中的 `one-person-lab-nightly.rb`，并清理边缘节点 `/var/cache/opl-dl-cache/app-releases/` 下的历史 `v26.*` 缓存目录。
-   - **严禁误删的两个在线热更数据源**：必须保留 `opl-studio` 仓库下的 `dsh-plugins-latest` Release，以及 `one-person-lab` 仓库下的最新 `framework-v*` Release。
+   - **严禁误删的两个在线热更数据源**：必须保留 `opl-studio` 仓库下的 `dsh-plugins-latest` Release，以及 `one-person-lab` 仓库下的最新 `v*`（含历史 `framework-v*`）Release。
 
 ## 3. 全链路运转流程：日常自动 `Canary` → 每周同源晋升 `Stable`
 
@@ -49,7 +49,7 @@ Machine boundary: 本文是 One Person Lab App 在“薄壳桌面载体 + 多版
 
 1. **模块合并即产物就绪**：
    - 改动工作台 UI 或宿主插件 → 在 `opl-studio` 执行版本递增合并 `main` → `release-dsh-plugins.yml` 在 **2～4 分钟**内编译校验并更新 `dsh-plugins-latest`。
-   - 改动 OPL Base 框架 → 在 `one-person-lab` 推送附注标签 `framework-vX.Y.Z` → `publish-framework.yml` 产出带 SLSA 溯源的 OCI 镜像与 `.tar.gz` 归档（约 `1.2 MiB`）。
+   - 改动 OPL Base 框架 → 在 `one-person-lab` 推送附注标签 `vX.Y.Z` → `publish-framework.yml` 产出带 SLSA 溯源的 OCI 镜像与 `.tar.gz` 归档（约 `1.2 MiB`）。
    - 上游发布新版 `Codex CLI` 或 `AGY CLI` → 定时探测任务通过边缘镜像拉取二进制并执行冷启动协议烟测（`--version` + 最小握手 + 禁用内置自更新）。
 2. **若检测到薄壳原生指纹（`oplShellFingerprint`）变化**：
    - 仅当 Electron 版本或 `desktop/` 原生代码变更时，自动或手动触发一次候选壳构建，一次性产出**已完成 Developer ID 签名与 Apple 公证装订**的 `v1.x.y` 候选资产（GitHub Release 标记 `prerelease: true`，不动 `Latest` 指针）。

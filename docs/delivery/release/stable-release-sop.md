@@ -11,7 +11,7 @@ OPL App 严格执行**“同源构建、同摘要晋升（Build Once, Promote Sa
 | **领域能力包**（`med-*`、`opl-flow` 等） | 各包独立发布 GHCR / Git → 更新目录快照入 `Canary` | 周度全检通过后 `promote-channel` 原子切流，`opl packages update` 获更 | 仅在按月刷新 Full DMG 离线首装种子时触发 |
 | **DSH 插件与前端界面**（`opl-studio/plugins/*`） | `opl-studio` 递增版本合入 `main` → 自动发布 `dsh-plugins-latest` 并入 `Canary` | 跑通净室 VM + 全页面 7 域 UI 巡检无坏点后，同摘要直推 `Stable`（客户端 `renderer_reload` 热刷） | **日常迭代绝不触发** |
 | **双 CLI 执行引擎**（`codex`、`agy`） | 边缘镜像 `/runtime-deps/*` 聚合 + 协议烟测通过后写入 `Canary` 快照 | 跑通双引擎真对话与无权限账号 Fail-Open 验收后，同摘要直推 `Stable`（PID 租约保护下空闲切软链） | **绝不触发主仓打 Tag** |
-| **OPL Base 框架运行时**（`one-person-lab`） | 推送附注标签 `framework-vX.Y.Z` → 发布 OCI 与归档入 `Canary` | 净室 VM 冷启动与升级保留数据验收通过后，同摘要直推 `Stable` | 仅在首装引导契约发生破坏性调整时触发 |
+| **OPL Base 框架运行时**（`one-person-lab`） | 推送附注标签 `vX.Y.Z` → 发布 OCI 与归档入 `Canary` | 净室 VM 冷启动与升级保留数据验收通过后，同摘要直推 `Stable` | 仅在首装引导契约发生破坏性调整时触发 |
 | **Electron 桌面薄壳核心**（Electron、`desktop/` 原生桥接、`min_shell_abi`） | 一次性构建已完成签名公证的候选壳 Release（标 `prerelease`）并入 `Canary` | 对**同一份 SHA-256 安装包**跑完净室 VM + 全页面 UI 验收后，原地取消 `prerelease`、切 `Latest` 与 `Stable` 清单 | **必须触发**（全程只编一次，转正零二次重编） |
 
 具体操作入口：

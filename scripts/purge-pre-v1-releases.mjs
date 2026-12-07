@@ -4,7 +4,7 @@
  *
  * Architectural safety rails (SSOT v2.0):
  * 1. Repository scope is strictly locked to `<owner>/one-person-lab-app`.
- *    It refuses `opl-studio` (`dsh-plugins-latest`) and `one-person-lab` (`framework-v*`).
+ *    It refuses `opl-studio` (`dsh-plugins-latest`) and `one-person-lab` (`v*` and legacy `framework-v*`).
  * 2. Refuses to apply unless at least one published non-draft, non-prerelease
  *    Standard GA SemVer release (`v1.0.0` .. `v19.*`) already exists in the repository,
  *    preventing accidental Latest starvation.
