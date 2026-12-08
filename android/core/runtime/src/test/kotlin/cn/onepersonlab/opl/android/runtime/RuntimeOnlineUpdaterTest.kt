@@ -1,6 +1,7 @@
 package cn.onepersonlab.opl.android.runtime
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,5 +34,13 @@ class RuntimeOnlineUpdaterTest {
     fun comparesStudioSemVerProperly() {
         assertTrue(RuntimeOnlineUpdater.compareStudioVersion("0.1.20", "0.1.19") > 0)
         assertEquals(0, RuntimeOnlineUpdater.compareStudioVersion("0.1.19", "0.1.19"))
+    }
+
+    @Test
+    fun allowsOfficialGithubAndMirrorHttpsOriginsOnly() {
+        assertTrue(RuntimeOnlineUpdater.isAllowlistedUrl("https://github.com/gaofeng21cn/one-person-lab-app/releases/download/android-v1.0.1-beta.2/opl-studio-android-0.1.20-linux-arm64.tar.gz"))
+        assertTrue(RuntimeOnlineUpdater.isAllowlistedUrl("https://dl.medopl.com/android/opl-studio-android-0.1.20-linux-arm64.tar.gz"))
+        assertFalse(RuntimeOnlineUpdater.isAllowlistedUrl("http://dl.medopl.com/android/opl-studio-android-0.1.20-linux-arm64.tar.gz"))
+        assertFalse(RuntimeOnlineUpdater.isAllowlistedUrl("https://evil.example.com/runtime.tar.gz"))
     }
 }

@@ -110,7 +110,13 @@ export function validateWorkflows(repoRoot = path.resolve(path.dirname(fileURLTo
     ...walkFiles(actionsDir, (n) => n === 'action.yml' || n === 'action.yaml'),
   ];
 
-  const expectedWorkflows = new Set(['ci.yml', 'release-stable.yml', 'release-nightly.yml', 'release-webui.yml']);
+  const expectedWorkflows = new Set([
+    'ci.yml',
+    'release-stable.yml',
+    'release-nightly.yml',
+    'release-webui.yml',
+    'release-android.yml',
+  ]);
   const actualWorkflows = new Set(fs.readdirSync(wfDir).filter((n) => n.endsWith('.yml') || n.endsWith('.yaml')));
   for (const name of expectedWorkflows) {
     if (!actualWorkflows.has(name)) {
@@ -171,5 +177,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     }
     process.exit(1);
   }
-  console.log('PASS: all 4 flat workflows, 2 composite actions, local refs, and .opl-release.json lanes are valid.');
+  console.log('PASS: all 5 flat workflows, 2 composite actions, local refs, and .opl-release.json lanes are valid.');
 }

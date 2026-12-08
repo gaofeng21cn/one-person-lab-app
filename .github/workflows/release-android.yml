@@ -1,0 +1,106 @@
+name: One Person Lab Android Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Android release version tag (without android-v prefix, e.g. 1.0.1-beta.2)
+        required: true
+        type: string
+      prerelease:
+        description: Publish as GitHub Pre-release (recommended during beta)
+        required: false
+        default: true
+        type: boolean
+      publish_release:
+        description: Create or update the GitHub Release and upload APK assets
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: opl-android-release
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  build-android:
+    name: Build & Verify Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK & Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Android unit tests
+        working-directory: android
+        run: ./gradlew :core:runtime:testDebugUnitTest :app:testDebugUnitTest
+
+      - name: Build Debug & Release APK
+        working-directory: android
+        env:
+          KEYSTORE_B64: ${{ secrets.OPL_ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          OPL_ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.OPL_ANDROID_RELEASE_KEY_ALIAS }}
+          OPL_ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.OPL_ANDROID_RELEASE_STORE_PASSWORD }}
+          OPL_ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.OPL_ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug
+          python3 scripts/check-apk.py app/build/outputs/apk/debug/app-debug.apk
+          if [ -n "${KEYSTORE_B64:-}" ] && [ -n "${OPL_ANDROID_RELEASE_STORE_PASSWORD:-}" ]; then
+            keystore_path="$RUNNER_TEMP/opl-release.jks"
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keystore_path"
+            export OPL_ANDROID_RELEASE_KEYSTORE="$keystore_path"
+            export OPL_ANDROID_RELEASE_KEY_ALIAS="${OPL_ANDROID_RELEASE_KEY_ALIAS:-opl-link-android}"
+            ./gradlew :app:assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/OnePersonLab-Android-arm64.apk
+            python3 scripts/check-apk.py --release-certificate 06656ff9f6f32d4e42670b3128391a8f6d5d350057ad816e049114b41923e814 app/build/outputs/apk/release/OnePersonLab-Android-arm64.apk
+            (cd app/build/outputs/apk/release && sha256sum OnePersonLab-Android-arm64.apk > Android-SHA256SUMS.txt)
+          else
+            echo "Release signing secrets not configured; skipping signed Release APK step."
+          fi
+
+      - name: Upload APK build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OnePersonLab-Android-arm64-${{ inputs.version }}
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/release/OnePersonLab-Android-arm64.apk
+            android/app/build/outputs/apk/release/Android-SHA256SUMS.txt
+          if-no-files-found: warn
+
+      - name: Publish GitHub Release (optional)
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: android-v${{ inputs.version }}
+          IS_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          apk="android/app/build/outputs/apk/release/OnePersonLab-Android-arm64.apk"
+          sums="android/app/build/outputs/apk/release/Android-SHA256SUMS.txt"
+          [ -f "$apk" ] || { echo "Signed Release APK missing; configure signing secrets first." >&2; exit 1; }
+          flags=()
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            flags+=(--prerelease)
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$apk" "$sums" --clobber
+          else
+            gh release create "$TAG" "$apk" "$sums" --title "One Person Lab Android v${{ inputs.version }}" --notes "One Person Lab Android v${{ inputs.version }}" "${flags[@]}"
+          fi

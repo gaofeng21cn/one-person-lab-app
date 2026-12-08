@@ -49,5 +49,15 @@ class OplAppUpdaterTest {
 
         OplAppUpdater.requireAllowlistedHttpsUrl("https://github.com/gaofeng21cn/one-person-lab-app/releases")
         OplAppUpdater.requireAllowlistedHttpsUrl("https://objects.githubusercontent.com/foo")
+        OplAppUpdater.requireAllowlistedHttpsUrl("https://dl.medopl.com/android/OnePersonLab-Android-arm64.apk")
+    }
+
+    @Test
+    fun cachesDeterministicContentSecurityPolicyPerOriginAndHtmlDigest() {
+        val html = "<html><head><script>window.__OPL=1;</script></head><body></body></html>".toByteArray()
+        val first = studioContentSecurityPolicy("http://127.0.0.1:46779", 46779, html)
+        val second = studioContentSecurityPolicy("http://127.0.0.1:46779", 46779, html)
+        assertEquals(first, second)
+        assertTrue(first.contains("'sha256-"))
     }
 }
