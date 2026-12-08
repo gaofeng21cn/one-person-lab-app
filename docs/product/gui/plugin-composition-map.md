@@ -46,7 +46,7 @@ Host Core 通过 Cordis 获取 Codex、Framework 和 MCP Apps 服务。更新 CL
 
 | 用户任务 | 统一入口 | 实现来源可以是什么 |
 | --- | --- | --- |
-| 安装、更新、启停、卸载 | 软件中心 | Studio 原生插件、独立软件源 Package、原生应用 |
+| 安装、更新、启停、卸载及按需离线增量加速包（`supplemental_profiles`）管理 | 软件中心 | Studio 原生插件、独立软件源 Package、原生应用 |
 | 连接、权限、持久配置、服务就绪 | 设置 | DSH Client、Framework projection |
 | 智能体、项目运行总览与阶段进度 | 运行状态（`opl-runtime-status`） | Framework `work_item_projection_v2`、Tier 2 DSH 插件、`opl-mcp-apps` 详情抽屉 |
 | 已注册智能体项目交付材料预览 | 资料空间（`opl-materials-space`） | `@gaofeng21cn/opl-materials-space` Host 服务与 Client、Framework 项目目录索引、`workspace-preview`、官方 `@deepseek-ai/dsh-client-ui-sidebar-documentpreview` 与 `@gaofeng21cn/opl-media-preview` |

@@ -76,7 +76,7 @@
     }
   },
   "user_surface_routing": {
-    "software_center": "install_update_enable_disable_remove_and_show_source_or_dependency",
+    "software_center": "install_update_enable_disable_remove_supplemental_offline_packs_and_show_source_or_dependency",
     "settings": "persistent_configuration_connections_permissions_and_service_readiness",
     "application_workspace": "operational_lists_reviews_boards_timelines_artifacts_and_specialized_UI",
     "task_detail": "task_scoped_stages_artifacts_evidence_and_owner_actions",
