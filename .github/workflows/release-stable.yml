@@ -1523,6 +1523,50 @@ jobs:
             gh release upload "$tag" "$dmg" full-upload/opl-release-manifest.json \
             --repo "$GITHUB_REPOSITORY" --clobber
 
+      - name: Checkout App source for post-Full release notes refresh
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.executor_ref }}
+          path: note-refresh-app
+          fetch-depth: 0
+
+      - name: Checkout Studio source for post-Full release notes refresh
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.prepare.outputs.shell_repository }}
+          ref: ${{ needs.prepare.outputs.shell_ref }}
+          path: note-refresh-app/${{ needs.prepare.outputs.shell_root }}
+          fetch-depth: 0
+
+      - name: Setup Node.js for post-Full release notes refresh
+        continue-on-error: true
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Refresh unified Release Notes with Full installer scope and sizes
+        continue-on-error: true
+        working-directory: note-refresh-app
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          GH_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          OPL_RELEASE_NOTES_CODEX_API_KEY: ${{ secrets.OPL_RELEASE_NOTES_CODEX_API_KEY }}
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types scripts/refresh-full-release-notes.ts \
+            --repo "$GITHUB_REPOSITORY" \
+            --version '${{ needs.prepare.outputs.version }}' \
+            --tag '${{ needs.prepare.outputs.tag }}' \
+            --shell-root '${{ needs.prepare.outputs.shell_root }}' \
+            --app-ref '${{ needs.prepare.outputs.app_ref }}' \
+            --shell-ref '${{ needs.prepare.outputs.shell_ref }}' \
+            --full-manifest "$GITHUB_WORKSPACE/full-upload/opl-release-manifest.json" \
+            --summary '${{ inputs.release_notes_summary }}'
+
   publish-homebrew:
     name: Update Homebrew Stable & Full Casks
     needs: [prepare, publish-standard, publish-full]
