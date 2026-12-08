@@ -589,6 +589,9 @@
           ]
         },
         "optional_enrichment_fields": {
+          "directory.entries[]": [
+            "supplemental_profiles"
+          ],
           "runtime_source_carriers.items[package_id]": [
             "source_origin",
             "source_policy",

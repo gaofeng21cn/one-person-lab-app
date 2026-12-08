@@ -106,17 +106,19 @@ Host 入口导出 Cordis `apply`/服务依赖，客户端入口使用 `exports[.
 Host/Client 插件由 `build:plugins` 把实现及本地依赖打进各包生成的 `lib/`。安装产物与官方、社区 DSH 插件统一通过 `node_modules/<package-name>/` 解析。App、WebUI、Docker 使用同一组包和 profile。源码依赖方向和验收命令见 [插件组合与仓库边界](plugin-composition-map.md#源码所有权与依赖方向)。
 
 官方/社区插件保留原始 npm 包与来源；需要适配的插件同样在 `plugins/` 建立标准
-DSH 包。Studio `8d56ecd8` 已在 `src/host/dsh/cordis.yml` 启用
+DSH 包。Studio `1acc7067`（`@gaofeng21cn/opl-studio-client@0.1.42`）已在 `src/host/dsh/cordis.yml` 启用
 `@deepseek-ai/dsh-client-ui-sidebar-documentpreview`，供会话工作区、MCP 应用产物和资料空间共用。
 打开对应格式时，DSH Client Modules 按需加载 `client.excel.js`、`client.pdf.js` 和
 `client.frontmatter-fields.js`。`@gaofeng21cn/opl-media-preview` 在官方文档槽位注册带时间戳的音视频片段预览。
-Studio 已删除 `DshPreviewAdapter.tsx`，授权文件的路径与字节读取继续由工作区桥处理。
-[Studio PR #216](https://github.com/gaofeng21cn/opl-studio/pull/216)
+Studio 已删除 `DshPreviewAdapter.tsx`，补齐插槽加载异常时的防御性错误序列化，授权文件的路径与字节读取继续由工作区桥处理。
+[Studio PR #216](https://github.com/gaofeng21cn/opl-studio/pull/216) · [Studio PR #217](https://github.com/gaofeng21cn/opl-studio/pull/217) · [Studio PR #218](https://github.com/gaofeng21cn/opl-studio/pull/218)
 
-用户可在「插件管理」或 Word、PowerPoint 预览中按需安装 `@deepseek-ai/libreoffice-kit`。
+用户可在「插件管理」或 Word、PowerPoint 预览中按需安装 `@deepseek-ai/libreoffice-kit`（提供完整中英双语权限说明）。
 `opl-host-core` 优先从 `dl.medopl.com` 镜像下载，按官方 npm 元数据的 SHA-512 校验后安装
 到 `${dshHome}/extensions/libreoffice-kit`，并在当前 Host 进程内启用。首装包随附 JavaScript
-调度库，原生引擎占用 `0` 字节。
+调度库，原生引擎占用 `0` 字节。对于携带按需离线加速包的 Framework Package（如 `mac-media-assets`），软件中心与运行组件页消费
+`directory.entries[].supplemental_profiles` 投影，明确区分「已装目录包 · 可加装离线包」与「已安装 · 含离线加速包」状态，并通过
+`available_actions` 原样派发 `package_supplemental_install` / `package_supplemental_uninstall` 动作，不改变基础目录包安装事实。
 
 内置微信通道由 Studio 的 DSH Host 插件持有连接、绑定与轮询生命周期，通过 `opl-codex-native` 回调驱动现有 Codex 线程。客户端复用远程连接页的 `settings.section` 与 `channel_access` 视图。验证覆盖 Desktop、WebUI 和 Docker 上的设置挂载、状态回读、扫码、PIN、消息收发、服务重启与解绑，并确保已有线程绑定继续指向原线程、同一账号仅一个活动轮询实例。旧版 App 微信包与兼容路由已完成退场。
 
