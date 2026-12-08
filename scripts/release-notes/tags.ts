@@ -98,6 +98,17 @@ export function readAppShellRepositoryAt(appRef: string | null) {
   try { return JSON.parse(raw)?.shell_source?.owner_repo || null; } catch { return null; }
 }
 
+import { readRemotePreviousShellRef } from './remote-manifest.ts';
+
+export function isImmutableShellRef(ref: unknown, defaultRef?: unknown): ref is string {
+  if (typeof ref !== 'string') return false;
+  const trimmed = ref.trim();
+  if (!trimmed) return false;
+  if (trimmed === 'main' || trimmed === 'master' || trimmed === 'HEAD') return false;
+  if (typeof defaultRef === 'string' && trimmed === defaultRef.trim()) return false;
+  return /^[0-9a-f]{7,40}$/i.test(trimmed) || /^v\d+\./.test(trimmed);
+}
+
 function readAppShellRefAt(appRef: string | null) {
   if (!appRef || !gitRefExists(appRef, process.cwd())) {
     return null;
@@ -107,7 +118,10 @@ function readAppShellRefAt(appRef: string | null) {
     return null;
   }
   try {
-    return JSON.parse(raw)?.shell_source?.upstream_ref || null;
+    const parsed = JSON.parse(raw);
+    const upstreamRef = parsed?.shell_source?.upstream_ref;
+    const defaultRef = parsed?.shell_source?.default_ref;
+    return isImmutableShellRef(upstreamRef, defaultRef) ? upstreamRef.trim() : null;
   } catch {
     return null;
   }
@@ -130,13 +144,25 @@ export function resolveShellRef(shellRoot: string | null, explicitRef: string | 
   return null;
 }
 
-export function resolvePreviousShellRef(shellRoot: string | null, explicitRef: string | undefined, previousAppRef: string | null) {
+export function resolvePreviousShellRef(
+  shellRoot: string | null,
+  explicitRef: string | undefined,
+  previousAppRef: string | null,
+  releaseRepo?: string,
+  previousTag?: string | null,
+) {
   if (explicitRef) {
     return explicitRef;
   }
   const fromAppContract = readAppShellRefAt(previousAppRef);
   if (fromAppContract) {
     return fromAppContract;
+  }
+  if (releaseRepo && previousTag) {
+    const fromRemoteManifest = readRemotePreviousShellRef(releaseRepo, previousTag);
+    if (fromRemoteManifest) {
+      return fromRemoteManifest;
+    }
   }
   if (shellRoot && fs.existsSync(path.join(shellRoot, '.git'))) {
     return gitOutput(['describe', '--tags', '--abbrev=0', 'HEAD^'], shellRoot) || null;

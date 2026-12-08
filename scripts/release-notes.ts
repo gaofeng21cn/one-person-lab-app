@@ -215,7 +215,7 @@ export function buildReleaseNotesEvidence(options: ReleaseNoteOptions): ReleaseN
     ? { previous_repository: previousShellRepository, current_repository: shellProfile.repository,
         summary: 'One Person Lab App replaces the AionUI application with the Studio DSH/Cordis Application Host, using native Codex sessions and Framework-owned runtime and Package state.' }
     : undefined;
-  const shellPreviousRef = shellTransition ? null : resolvePreviousShellRef(shellRoot || null, options.previousShellRef, appPreviousRef);
+  const shellPreviousRef = shellTransition ? null : resolvePreviousShellRef(shellRoot || null, options.previousShellRef, appPreviousRef, releaseRepo, previousTag);
   const shellCurrentRef = resolveShellRef(shellRoot || null, options.currentShellRef, appCurrentRef);
   const appSubjects = appPreviousRef
     ? collectCommitSubjects(process.cwd(), appPreviousRef, appCurrentRef)

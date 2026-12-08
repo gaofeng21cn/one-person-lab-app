@@ -22,7 +22,8 @@ const copy = validStandardAiReleaseNotes(evidence.version);
 const fail = async () => { throw new Error('copilot-fixture-key'); };
 
 test('Stable provider order stops at the first valid writer and falls through content errors', { skip: !process.env.OPL_RELEASE_NOTES_WRITER_MODULE }, async () => {
-  for (const winner of ['copilot-auto', 'deepseek-flash', 'gpt-6-luna']) {
+  const expectedOrder = ['deepseek-flash', 'gpt-6-luna', 'copilot-auto'];
+  for (const winner of expectedOrder) {
     const calls: string[] = [];
     const result = await buildFallbackReleaseNotes(evidence, {
       copilotToken: 'copilot-fixture-key', apiKey: 'gateway-fixture-key',
@@ -34,7 +35,7 @@ test('Stable provider order stops at the first valid writer and falls through co
       },
     });
     assert.equal(result.writer.model, winner);
-    assert.deepEqual(calls, ['copilot-auto', 'deepseek-flash', 'gpt-6-luna'].slice(0, ['copilot-auto', 'deepseek-flash', 'gpt-6-luna'].indexOf(winner) + 1));
+    assert.deepEqual(calls, expectedOrder.slice(0, expectedOrder.indexOf(winner) + 1));
     validatePreparedReleaseNotes(result.notes, evidence);
   }
 });
@@ -45,7 +46,7 @@ test('Stable exhaustion produces honest, bilingual mechanical notes with exact i
     request: async () => new Response(null, { status: 429 }),
   });
   assert.equal(result.writer.mode, 'mechanical');
-  assert.deepEqual(result.writer.attempts.map((item) => item.provider), ['copilot-auto', 'deepseek-flash', 'gpt-6-luna']);
+  assert.deepEqual(result.writer.attempts.map((item) => item.provider), ['deepseek-flash', 'gpt-6-luna', 'copilot-auto']);
   assert.match(result.notes, /GENERATOR:mechanical/);
   assert.doesNotMatch(result.notes, /GENERATOR:online-ai|copilot-fixture-key|gateway-fixture-key|No manual migration is required/);
   assert.match(result.notes, /preserve an existing draft/);
@@ -53,7 +54,25 @@ test('Stable exhaustion produces honest, bilingual mechanical notes with exact i
   assert.ok(result.notes.includes(evidence.full_changelog_url!));
   assert.doesNotMatch(stripLocalizedReleaseNotes(result.notes), /[\u3400-\u9fff]/);
   assert.match(extractLocalizedReleaseNotes(result.notes, 'zh-CN')!, /变更/);
+  assert.doesNotMatch(result.notes, /Automatically written prose is unavailable|自动文字整理不可用/);
   validatePreparedReleaseNotes(result.notes, evidence);
+});
+
+test('previous shell ref ignores moving main branch pointers and extracts immutable 40-char shell_sha', async () => {
+  const { isImmutableShellRef } = await import('../../scripts/release-notes/tags.ts');
+  const { extractShellShaFromReleaseManifest } = await import('../../scripts/release-notes/remote-manifest.ts');
+  assert.equal(isImmutableShellRef('main', 'main'), false);
+  assert.equal(isImmutableShellRef('master'), false);
+  assert.equal(isImmutableShellRef('638d1a7d3109ad628868be70e09d524948bac5e5', 'main'), true);
+  assert.equal(isImmutableShellRef('v1.0.0', 'main'), true);
+  assert.equal(
+    extractShellShaFromReleaseManifest({ source_cohort: { shell_sha: '638d1a7d3109ad628868be70e09d524948bac5e5' } }),
+    '638d1a7d3109ad628868be70e09d524948bac5e5',
+  );
+  assert.equal(
+    extractShellShaFromReleaseManifest({ carrier_context: { shell_sha: 'c6cd90c00f90ff152f07093a4afc7fd4354ba5b9' } }),
+    'c6cd90c00f90ff152f07093a4afc7fd4354ba5b9',
+  );
 });
 
 test('Stable CLI missing credentials succeeds mechanically and records truthful provenance', (t) => {
