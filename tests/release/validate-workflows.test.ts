@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { parse as parseYaml } from 'yaml';
@@ -25,4 +26,34 @@ test('.opl-release.json lanes match actual flat workflow files and run-name patt
   assert.match('OPL Stable Release 26.12.4 [targets:standard]', new RegExp(stableLane.title_pattern));
   assert.match('OPL Stable Release 26.12.4 [targets:all]', new RegExp(fullLane.title_pattern));
   assert.match('OPL Stable Release 26.12.4 [targets:full]', new RegExp(fullLane.title_pattern));
+});
+
+test('validateWorkflows rejects Bash 4+ case-modification expansions incompatible with macOS /bin/bash 3.2', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-bash32-check-'));
+  try {
+    fs.mkdirSync(path.join(tmpDir, '.github', 'workflows'), { recursive: true });
+    fs.copyFileSync(path.join(appRoot, '.opl-release.json'), path.join(tmpDir, '.opl-release.json'));
+    for (const name of ['ci.yml', 'release-nightly.yml', 'release-webui.yml']) {
+      fs.writeFileSync(path.join(tmpDir, '.github', 'workflows', name), 'name: stub\non: workflow_dispatch\njobs: {}\n');
+    }
+    fs.writeFileSync(
+      path.join(tmpDir, '.github', 'workflows', 'release-stable.yml'),
+      [
+        'name: stub',
+        'on: workflow_dispatch',
+        'jobs:',
+        '  build-full:',
+        '    runs-on: macos-15',
+        '    steps:',
+        '      - name: Bad bash4 upper',
+        '        run: echo "OPL_FULL_${tool^^}_BIN=/tmp/xberg" >> "$GITHUB_ENV"',
+        '',
+      ].join('\n'),
+    );
+    const issues = validateWorkflows(tmpDir);
+    assert.equal(issues.length, 1);
+    assert.match(issues[0]!.message, /Bash 4\+ case expansion/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

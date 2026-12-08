@@ -46,7 +46,17 @@ function checkLocalRefsInYaml(
       }
       const workingDir = String((step as Record<string, any>)['working-directory'] ?? '');
       const outsideAppRepo = workingDir.includes('shell_root') || workingDir.includes('studio');
+      const shell = String((step as Record<string, any>).shell ?? '').trim().toLowerCase();
       const run = (step as Record<string, any>).run;
+      if (typeof run === 'string' && (!shell || shell === 'bash' || shell.startsWith('bash '))) {
+        const bash4CaseMatch = run.match(/\$\{[A-Za-z_][A-Za-z0-9_]*(?:\^\^?|,,?)[^}]*\}/);
+        if (bash4CaseMatch) {
+          issues.push({
+            file: relFile,
+            message: `${ctx} uses Bash 4+ case expansion (${bash4CaseMatch[0]}) unsupported by macOS /bin/bash 3.2; use POSIX tr instead`,
+          });
+        }
+      }
       if (typeof run === 'string' && !outsideAppRepo) {
         for (const match of run.matchAll(/(?:^|[\s"'=])(scripts\/[A-Za-z0-9_.-]+\.(?:ts|mts|mjs|cjs|js|sh|ps1))/gm)) {
           const scriptRef = match[1];
