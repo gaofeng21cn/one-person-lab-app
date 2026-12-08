@@ -1,0 +1,53 @@
+package cn.onepersonlab.opl.android
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OplAppUpdaterTest {
+    @Test
+    fun parsesAtomTagsAndExpandedAssetsForAndroidRelease() {
+        val xml = """
+            <feed>
+              <entry><link href="https://github.com/gaofeng21cn/one-person-lab-app/releases/tag/v1.0.1"/></entry>
+              <entry><link href="https://github.com/gaofeng21cn/one-person-lab-app/releases/tag/android-v1.0.1-beta.2"/></entry>
+            </feed>
+        """.trimIndent()
+        val tags = OplAppUpdater.parseAtomReleaseTags(xml, OplAppUpdater.REPO)
+        assertEquals(listOf("v1.0.1", "android-v1.0.1-beta.2"), tags)
+
+        val html = """
+            <a href="/gaofeng21cn/one-person-lab-app/releases/download/android-v1.0.1-beta.2/OnePersonLab-Android-arm64.apk">apk</a>
+            <a href="/gaofeng21cn/one-person-lab-app/releases/download/android-v1.0.1-beta.2/Android-SHA256SUMS.txt">sums</a>
+        """.trimIndent()
+        val names = OplAppUpdater.parseExpandedAssetNames(html, OplAppUpdater.REPO, "android-v1.0.1-beta.2")
+        assertTrue("OnePersonLab-Android-arm64.apk" in names)
+        assertTrue("Android-SHA256SUMS.txt" in names)
+    }
+
+    @Test
+    fun parsesSemVerIncludingAndroidPrefixAndDetectsNewerBeta() {
+        val v1 = OplSemVer.parse("1.0.1-beta.1")
+        val v2 = OplSemVer.parse("android-v1.0.1-beta.2")
+        val vStable = OplSemVer.parse("1.0.1")
+        assertNotNull(v1)
+        assertNotNull(v2)
+        assertNotNull(vStable)
+        assertTrue(v2!! > v1!!)
+        assertTrue(vStable!! > v2)
+        assertTrue(OplAppUpdater.isCandidateNewer(v1, "1.0.1-beta.1", v2, "android-v1.0.1-beta.2"))
+        assertFalse(OplAppUpdater.isCandidateNewer(v2, "1.0.1-beta.2", v1, "android-v1.0.1-beta.1"))
+    }
+
+    @Test
+    fun parsesChecksumsAndEnforcesHttpsAllowlist() {
+        val sha = "a".repeat(64)
+        val parsed = OplAppUpdater.parseChecksumFromText("$sha  OnePersonLab-Android-arm64.apk\n", "OnePersonLab-Android-arm64.apk")
+        assertEquals(sha, parsed)
+
+        OplAppUpdater.requireAllowlistedHttpsUrl("https://github.com/gaofeng21cn/one-person-lab-app/releases")
+        OplAppUpdater.requireAllowlistedHttpsUrl("https://objects.githubusercontent.com/foo")
+    }
+}

@@ -1,0 +1,625 @@
+package cn.onepersonlab.opl.android
+
+import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import cn.onepersonlab.opl.android.runtime.AndroidLocalRuntimeManager
+import cn.onepersonlab.opl.android.runtime.LocalRemoteAccessStatus
+import cn.onepersonlab.opl.android.runtime.LocalRemotePairing
+import cn.onepersonlab.opl.android.runtime.LocalRuntimeSnapshot
+import cn.onepersonlab.opl.android.runtime.LocalRuntimeStatus
+import cn.onepersonlab.opl.android.runtime.RuntimeImportActivity
+import cn.onepersonlab.opl.android.runtime.RuntimeOnlineCandidate
+import cn.onepersonlab.opl.android.runtime.RuntimeOnlineUpdater
+import cn.onepersonlab.opl.android.runtime.StudioWebSession
+import cn.onepersonlab.opl.android.runtime.WorkspaceActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+internal data class OplAppUpdateUiState(
+    val checking: Boolean = false,
+    val availableRelease: OplAppReleaseInfo? = null,
+    val statusText: String? = null,
+    val downloadProgress: Float? = null,
+)
+
+@Composable
+internal fun OplAppTheme(content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    val colors = if (dark) {
+        darkColorScheme(
+            primary = Color(0xFFA2BAF2),
+            onPrimary = Color(0xFF0E1D3D),
+            primaryContainer = Color(0xFF283A63),
+            onPrimaryContainer = Color(0xFFDCE6FA),
+            secondary = Color(0xFFE7B768),
+            background = Color(0xFF1C2028),
+            surface = Color(0xFF272C36),
+            surfaceVariant = Color(0xFF333945),
+            onBackground = Color(0xFFF3F5FA),
+            onSurface = Color(0xFFF3F5FA),
+            onSurfaceVariant = Color(0xFFADB5C4),
+            outlineVariant = Color(0xFF3F4654),
+        )
+    } else {
+        lightColorScheme(
+            primary = Color(0xFF4C65AD),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFDCE4F7),
+            onPrimaryContainer = Color(0xFF1A2952),
+            secondary = Color(0xFF946013),
+            background = Color(0xFFF3F5FA),
+            surface = Color(0xFFFFFFFF),
+            surfaceVariant = Color(0xFFE9EDF4),
+            onBackground = Color(0xFF181A20),
+            onSurface = Color(0xFF181A20),
+            onSurfaceVariant = Color(0xFF5E6572),
+            outlineVariant = Color(0xFFDCE2EE),
+        )
+    }
+    MaterialTheme(colorScheme = colors, content = content)
+}
+
+@Composable
+internal fun OplAppShell(
+    runtimeManager: AndroidLocalRuntimeManager,
+    appUpdater: OplAppUpdater,
+    openControlSheetTrigger: Int,
+    onMoveToBackground: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val webViewController = remember { OplWebViewController() }
+
+    var snapshot by remember { mutableStateOf(runtimeManager.snapshot()) }
+    var session by remember { mutableStateOf<StudioWebSession?>(null) }
+    var starting by remember { mutableStateOf(false) }
+    var bootAttempted by remember { mutableStateOf(false) }
+    var remoteStatus by remember { mutableStateOf<LocalRemoteAccessStatus?>(null) }
+
+    var runtimeCandidate by remember { mutableStateOf<RuntimeOnlineCandidate?>(null) }
+    var runtimeProgress by remember { mutableStateOf<Float?>(null) }
+    var runtimeMessage by remember { mutableStateOf<String?>(null) }
+
+    var appUpdateState by remember { mutableStateOf(OplAppUpdateUiState()) }
+    var showAppDialog by remember { mutableStateOf(false) }
+    var showControlSheet by remember { mutableStateOf(false) }
+    var pairingResult by remember { mutableStateOf<LocalRemotePairing?>(null) }
+    var pairingBusy by remember { mutableStateOf(false) }
+    var recentLogs by remember { mutableStateOf<List<String>>(emptyList()) }
+    var handleOffsetY by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(openControlSheetTrigger) {
+        if (openControlSheetTrigger > 0) {
+            recentLogs = runtimeManager.readRecentOutput()
+            showControlSheet = true
+        }
+    }
+
+    suspend fun bootRuntimeAndOpenSession() {
+        if (starting) return
+        starting = true
+        try {
+            OplRuntimeForegroundService.start(context)
+            val started = withContext(Dispatchers.IO) { runtimeManager.start() }
+            snapshot = started
+            if (started.status == LocalRuntimeStatus.RUNNING) {
+                OplRuntimeForegroundService.runtimeStarted(context)
+                val opened = withContext(Dispatchers.IO) { runtimeManager.openWorkbenchSession() }
+                session = opened
+                runtimeMessage = null
+                remoteStatus = withContext(Dispatchers.IO) {
+                    runCatching { runtimeManager.remoteAccessStatus() }.getOrNull()
+                }
+            } else {
+                OplRuntimeForegroundService.runtimeStopped(context)
+            }
+        } catch (err: Throwable) {
+            runtimeMessage = err.message ?: err::class.java.simpleName
+            OplRuntimeForegroundService.runtimeStopped(context)
+        } finally {
+            starting = false
+        }
+    }
+
+    suspend fun checkAppUpdates(silentIfCurrent: Boolean) {
+        appUpdateState = appUpdateState.copy(checking = true)
+        val result = withContext(Dispatchers.IO) { runCatching { appUpdater.checkForUpdate(includePrereleases = true) } }
+        result.fold(
+            onSuccess = { check ->
+                when (check) {
+                    is OplAppUpdateCheckResult.UpdateAvailable -> {
+                        appUpdateState = appUpdateState.copy(
+                            checking = false,
+                            availableRelease = check.release,
+                            statusText = "发现新版本 v${check.release.version}",
+                        )
+                        showAppDialog = true
+                    }
+                    is OplAppUpdateCheckResult.UpToDate -> {
+                        appUpdateState = appUpdateState.copy(
+                            checking = false,
+                            availableRelease = null,
+                            statusText = if (silentIfCurrent) null else "当前已是最新版本（v${check.currentVersion}）。",
+                        )
+                    }
+                }
+            },
+            onFailure = { err ->
+                appUpdateState = appUpdateState.copy(
+                    checking = false,
+                    statusText = if (silentIfCurrent) null else "检查更新失败：${err.message ?: err::class.java.simpleName}",
+                )
+            },
+        )
+    }
+
+    suspend fun checkRuntimeUpdates(silentIfCurrent: Boolean) {
+        runtimeMessage = if (silentIfCurrent) null else "正在检查运行环境更新…"
+        val found = withContext(Dispatchers.IO) {
+            runCatching { RuntimeOnlineUpdater.checkLatest(runtimeManager.activeManifest()) }.getOrNull()
+        }
+        runtimeCandidate = found
+        runtimeMessage = when {
+            found == null -> if (silentIfCurrent) null else "暂未获取到已签名 Linux ARM64 运行环境。"
+            found.alreadyInstalled -> if (silentIfCurrent) null else "当前运行环境（v${found.manifest.studioVersion}）已是最新已签名版本。"
+            else -> "发现新版运行环境 v${found.manifest.studioVersion}（${found.manifest.artifactBytes / (1024 * 1024)} MB）。"
+        }
+    }
+
+    suspend fun installOnlineRuntime() {
+        val candidate = runtimeCandidate ?: withContext(Dispatchers.IO) {
+            runCatching { RuntimeOnlineUpdater.checkLatest(runtimeManager.activeManifest()) }.getOrNull()
+        }.also { runtimeCandidate = it }
+        if (candidate == null) {
+            runtimeMessage = "未能获取已签名运行环境，请检查网络或使用本地导入。"
+            return
+        }
+        if (candidate.alreadyInstalled && snapshot.status == LocalRuntimeStatus.VERIFIED) {
+            bootRuntimeAndOpenSession()
+            return
+        }
+        val wasRunning = snapshot.status == LocalRuntimeStatus.RUNNING
+        if (wasRunning) {
+            session = null
+            withContext(Dispatchers.IO) { runtimeManager.stop() }
+            OplRuntimeForegroundService.runtimeStopped(context)
+        }
+        runtimeProgress = 0f
+        runtimeMessage = "正在准备下载 v${candidate.manifest.studioVersion}…"
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                RuntimeOnlineUpdater.downloadAndInstall(runtimeManager, context.cacheDir, candidate) { stage, done, total ->
+                    val ratio = if (total > 0L) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                    runtimeProgress = ratio
+                    runtimeMessage = if (stage == "verifying") {
+                        "正在单遍流式验签与解包…"
+                    } else {
+                        "正在下载运行环境：${done / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
+                    }
+                }
+            }
+        }
+        runtimeProgress = null
+        result.fold(
+            onSuccess = { installed ->
+                runtimeCandidate = null
+                snapshot = installed
+                runtimeMessage = if (installed.status == LocalRuntimeStatus.VERIFIED) {
+                    "运行环境 v${installed.version} 安装并验签完成，正在启动…"
+                } else installed.detail
+                if (installed.status == LocalRuntimeStatus.VERIFIED) {
+                    bootRuntimeAndOpenSession()
+                }
+            },
+            onFailure = { err ->
+                snapshot = withContext(Dispatchers.IO) { runtimeManager.refresh() }
+                runtimeMessage = "在线下载安装失败：${err.message ?: err::class.java.simpleName}"
+            },
+        )
+    }
+
+    // Startup bootstrap: auto-start verified runtime and launch silent update checks once running.
+    LaunchedEffect(runtimeManager) {
+        val current = withContext(Dispatchers.IO) { runtimeManager.refresh() }
+        snapshot = current
+        if (current.status == LocalRuntimeStatus.RUNNING) {
+            val existing = withContext(Dispatchers.IO) { runCatching { runtimeManager.openWorkbenchSession() }.getOrNull() }
+            session = existing
+            remoteStatus = withContext(Dispatchers.IO) { runCatching { runtimeManager.remoteAccessStatus() }.getOrNull() }
+        } else if (current.status == LocalRuntimeStatus.VERIFIED && !bootAttempted) {
+            bootAttempted = true
+            bootRuntimeAndOpenSession()
+        }
+        launch { checkAppUpdates(silentIfCurrent = true) }
+        launch { checkRuntimeUpdates(silentIfCurrent = true) }
+    }
+
+    // Watch active Workbench session while running so unexpected exit cleanly returns to status screen.
+    LaunchedEffect(session) {
+        val activeSession = session ?: return@LaunchedEffect
+        while (withContext(Dispatchers.IO) { runtimeManager.isWorkbenchActive(activeSession) }) {
+            delay(1_000)
+        }
+        session = null
+        snapshot = withContext(Dispatchers.IO) { runtimeManager.refresh() }
+        OplRuntimeForegroundService.runtimeStopped(context)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        val activeSession = session
+        if (activeSession != null && snapshot.status == LocalRuntimeStatus.RUNNING) {
+            OplStudioWebView(
+                session = activeSession,
+                isActive = { runtimeManager.isWorkbenchActive(activeSession) },
+                onSessionExpired = onMoveToBackground,
+                controller = webViewController,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            MinimalRuntimeBootstrapScreen(
+                snapshot = snapshot,
+                starting = starting,
+                runtimeProgress = runtimeProgress,
+                runtimeMessage = runtimeMessage,
+                appUpdateState = appUpdateState,
+                onBoot = { scope.launch { bootRuntimeAndOpenSession() } },
+                onInstallOnline = { scope.launch { installOnlineRuntime() } },
+                onImportLocal = {
+                    context.startActivity(Intent(context, RuntimeImportActivity::class.java))
+                },
+                onOpenWorkspace = {
+                    context.startActivity(Intent(context, WorkspaceActivity::class.java))
+                },
+                onCheckAppUpdate = { scope.launch { checkAppUpdates(silentIfCurrent = false) } },
+            )
+        }
+
+        // Unobtrusive native floating pill for OTA updates, remote pairing, /projects SAF & diagnostics
+        val hasPendingUpdate = appUpdateState.availableRelease != null ||
+            (runtimeCandidate != null && runtimeCandidate?.alreadyInstalled == false)
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+            shadowElevation = 6.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 12.dp, bottom = 78.dp)
+                .offset { IntOffset(0, handleOffsetY.roundToInt()) }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        handleOffsetY = (handleOffsetY + dragAmount.y).coerceIn(-600f, 120f)
+                    }
+                }
+                .semantics { contentDescription = "打开控制面板" }
+                .clickable {
+                    recentLogs = runtimeManager.readRecentOutput()
+                    scope.launch {
+                        remoteStatus = withContext(Dispatchers.IO) {
+                            runCatching { runtimeManager.remoteAccessStatus() }.getOrNull()
+                        }
+                    }
+                    showControlSheet = true
+                },
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .background(
+                            if (hasPendingUpdate) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                            CircleShape,
+                        ),
+                )
+                Text("控制", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+    }
+
+    if (showControlSheet) {
+        OplControlSheet(
+            snapshot = snapshot,
+            remoteStatus = remoteStatus,
+            runtimeAvailableVersion = runtimeCandidate?.takeIf { !it.alreadyInstalled }?.manifest?.studioVersion,
+            runtimeProgress = runtimeProgress,
+            runtimeMessage = runtimeMessage,
+            appUpdateState = appUpdateState,
+            recentLogs = recentLogs,
+            onDismiss = { showControlSheet = false },
+            onReloadWebView = { webViewController.reload() },
+            onRestartRuntime = {
+                scope.launch {
+                    session = null
+                    withContext(Dispatchers.IO) { runtimeManager.stop() }
+                    OplRuntimeForegroundService.runtimeStopped(context)
+                    bootRuntimeAndOpenSession()
+                }
+            },
+            onStopRuntime = {
+                scope.launch {
+                    session = null
+                    snapshot = withContext(Dispatchers.IO) { runtimeManager.stop() }
+                    OplRuntimeForegroundService.runtimeStopped(context)
+                }
+            },
+            onRefreshRemote = {
+                scope.launch {
+                    remoteStatus = withContext(Dispatchers.IO) {
+                        runCatching { runtimeManager.remoteAccessStatus() }.getOrNull()
+                    }
+                }
+            },
+            onToggleRemote = { enable ->
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { runtimeManager.setRemoteAccess(enable) } }
+                        .onSuccess { remoteStatus = it }
+                        .onFailure { runtimeMessage = it.message }
+                }
+            },
+            pairingResult = pairingResult,
+            pairingBusy = pairingBusy,
+            onDismissPairing = { pairingResult = null },
+            onCreatePairing = {
+                if (pairingBusy) return@OplControlSheet
+                scope.launch {
+                    pairingBusy = true
+                    val res = withContext(Dispatchers.IO) { runCatching { runtimeManager.createRemotePairing() } }
+                    pairingBusy = false
+                    res.onSuccess { pairingResult = it }
+                        .onFailure { runtimeMessage = "生成配对码失败：${it.message ?: it::class.java.simpleName}" }
+                }
+            },
+            onQuickGatewayLogin = { email, password ->
+                scope.launch {
+                    runtimeMessage = "正在登录 OPL Gateway 并激活 Codex / Antigravity…"
+                    val res = withContext(Dispatchers.IO) { runCatching { runtimeManager.loginGatewayAccount(email, password) } }
+                    res.fold(
+                        onSuccess = { next ->
+                            remoteStatus = next
+                            runtimeMessage = "本机 OPL Gateway 已同步并激活双模型与远程接入。"
+                            webViewController.reload()
+                        },
+                        onFailure = { err ->
+                            runtimeMessage = err.message ?: "账号同步失败。"
+                        },
+                    )
+                }
+            },
+            onCheckRuntimeUpdate = { scope.launch { checkRuntimeUpdates(silentIfCurrent = false) } },
+            onInstallRuntimeUpdate = { scope.launch { installOnlineRuntime() } },
+            onRollbackRuntime = {
+                scope.launch {
+                    session = null
+                    withContext(Dispatchers.IO) { runtimeManager.stop() }
+                    OplRuntimeForegroundService.runtimeStopped(context)
+                    snapshot = withContext(Dispatchers.IO) { runtimeManager.rollback() }
+                    if (snapshot.status == LocalRuntimeStatus.VERIFIED) {
+                        bootRuntimeAndOpenSession()
+                    }
+                }
+            },
+            onCheckAppUpdate = { scope.launch { checkAppUpdates(silentIfCurrent = false) } },
+            onDownloadAndInstallApp = {
+                val release = appUpdateState.availableRelease ?: return@OplControlSheet
+                scope.launch {
+                    appUpdateState = appUpdateState.copy(downloadProgress = 0f, statusText = "正在下载安装包…")
+                    val apkResult = withContext(Dispatchers.IO) {
+                        runCatching {
+                            appUpdater.downloadAndVerify(release) { done, total ->
+                                if (total > 0L) {
+                                    appUpdateState = appUpdateState.copy(
+                                        downloadProgress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    appUpdateState = appUpdateState.copy(downloadProgress = null)
+                    apkResult.fold(
+                        onSuccess = { apk ->
+                            when (val launch = appUpdater.launchInstaller(apk)) {
+                                is OplInstallLaunchResult.LaunchedInstaller ->
+                                    appUpdateState = appUpdateState.copy(statusText = "正在调起系统安装器升级 v${release.version}…")
+                                is OplInstallLaunchResult.NeedsInstallPermission -> {
+                                    appUpdateState = appUpdateState.copy(statusText = "请先允许安装未知应用以完成升级。")
+                                    context.startActivity(launch.settingsIntent)
+                                }
+                            }
+                        },
+                        onFailure = { err ->
+                            appUpdateState = appUpdateState.copy(statusText = "升级失败：${err.message ?: err::class.java.simpleName}")
+                        },
+                    )
+                }
+            },
+        )
+    }
+
+    if (showAppDialog) {
+        val release = appUpdateState.availableRelease
+        if (release != null) {
+            val sizeLabel = if (release.sizeBytes > 0L) "（${release.sizeBytes / (1024 * 1024)} MB）" else ""
+            AlertDialog(
+                onDismissRequest = { showAppDialog = false },
+                title = { Text("发现新版 One Person Lab v${release.version}") },
+                text = { Text("已从官方 GitHub Release 获取签名更新包$sizeLabel，将自动校验 SHA-256 与签名证书后安装。") },
+                confirmButton = {
+                    Button(onClick = {
+                        showAppDialog = false
+                        recentLogs = runtimeManager.readRecentOutput()
+                        showControlSheet = true
+                    }) { Text("前往更新") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAppDialog = false }) { Text("稍后") }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MinimalRuntimeBootstrapScreen(
+    snapshot: LocalRuntimeSnapshot,
+    starting: Boolean,
+    runtimeProgress: Float?,
+    runtimeMessage: String?,
+    appUpdateState: OplAppUpdateUiState,
+    onBoot: () -> Unit,
+    onInstallOnline: () -> Unit,
+    onImportLocal: () -> Unit,
+    onOpenWorkspace: () -> Unit,
+    onCheckAppUpdate: () -> Unit,
+) {
+    Box(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        ) {
+            Column(
+                modifier = Modifier.padding(28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("OPL", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
+                    Column {
+                        Text("One Person Lab", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Android 全屏桌面级工作台 · v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    when {
+                        starting -> "正在启动本机 Linux ARM64 内核，启动后将自动全屏进入 OPL 工作台…"
+                        snapshot.status == LocalRuntimeStatus.VERIFIED ->
+                            "已安装已验签运行环境 v${snapshot.version}，准备启动全屏工作台。"
+                        snapshot.status == LocalRuntimeStatus.FAILED -> snapshot.detail
+                        else -> "首次使用需下载或导入已签名 Linux ARM64 运行环境（内置 OPL App Core、Codex 与 Antigravity），安装后自动全屏启动。"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                runtimeMessage?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                runtimeProgress?.let { progress ->
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                }
+                if (starting && runtimeProgress == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("PRoot + seccomp + link2symlink 启动中…", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when {
+                        starting || runtimeProgress != null -> Unit
+                        snapshot.status == LocalRuntimeStatus.VERIFIED -> {
+                            Button(onClick = onBoot, modifier = Modifier.weight(1f)) { Text("进入工作台") }
+                            OutlinedButton(onClick = onOpenWorkspace) { Text("工作区") }
+                        }
+                        else -> {
+                            Button(onClick = onInstallOnline, modifier = Modifier.weight(1f)) { Text("在线下载并安装运行环境") }
+                            OutlinedButton(onClick = onImportLocal) { Text("本地导入") }
+                        }
+                    }
+                }
+
+                if (!starting && runtimeProgress == null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onCheckAppUpdate) { Text("检查应用更新") }
+                        if (snapshot.status != LocalRuntimeStatus.VERIFIED) {
+                            TextButton(onClick = onOpenWorkspace) { Text("本机工作区") }
+                        }
+                        appUpdateState.statusText?.let { status ->
+                            Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
