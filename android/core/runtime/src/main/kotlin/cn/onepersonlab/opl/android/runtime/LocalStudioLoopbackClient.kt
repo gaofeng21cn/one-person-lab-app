@@ -5,11 +5,30 @@ import java.net.Proxy
 import java.net.URI
 import java.net.URL
 
+data class LocalRemoteHarness(
+    val id: String,
+    val kind: String,
+    val name: String,
+    val mode: String,
+    val online: Boolean,
+    val enabled: Boolean,
+    val statusDetail: String? = null,
+)
+
+data class LocalRemoteDevice(
+    val id: String,
+    val name: String,
+    val lastSeenAtMillis: Long = 0L,
+)
+
 data class LocalRemoteAccessStatus(
     val status: String,
     val enabled: Boolean,
     val reasonCode: String? = null,
     val deviceCount: Int = 0,
+    val hostMode: String? = null,
+    val harnesses: List<LocalRemoteHarness> = emptyList(),
+    val devices: List<LocalRemoteDevice> = emptyList(),
 )
 
 data class LocalRemotePairing(
@@ -92,12 +111,47 @@ object LocalStudioLoopbackClient {
             ?.takeIf { it.startsWith("opllink://pair?", ignoreCase = true) }
             ?: throw IllegalStateException("本机 OPL App 未返回有效的配对链接。")
         val fingerprint = (payload["hostFingerprint"] ?: payload["fingerprint"])?.string?.trim().orEmpty()
-        val expiresAtMillis = when (val raw = payload["expiresAt"]) {
-            is JsonValue.Number -> raw.value.toLong()
-            is JsonValue.StringValue -> runCatching { java.time.Instant.parse(raw.value).toEpochMilli() }.getOrDefault(0L)
-            else -> 0L
-        }
+        val expiresAtMillis = parseTimestampMillis(payload["expiresAt"])
         return LocalRemotePairing(link = link, fingerprint = fingerprint, expiresAtMillis = expiresAtMillis)
+    }
+
+    fun setRemoteHarnesses(port: Int, password: String, harnesses: List<String>): LocalRemoteAccessStatus {
+        val origin = "http://127.0.0.1:$port"
+        val session = loginWebSession(port, password)
+        val headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf)
+        val response = request(
+            origin = origin,
+            path = "/api/link-management/harnesses",
+            method = "POST",
+            headers = headers,
+            body = jsonObject("harnesses" to JsonValue.Array(harnesses.map(::jsonString))),
+        )
+        require(response.status == 200) {
+            val detail = runCatching { response.json()["error"]?.get("message")?.string }.getOrNull()
+            detail ?: "更新远控工具开关失败（HTTP ${response.status}）。"
+        }
+        return runCatching { readRemoteAccess(port, password) }
+            .getOrElse { parseRemoteDevices(response.json()) }
+    }
+
+    fun revokeRemoteDevice(port: Int, password: String, deviceId: String): LocalRemoteAccessStatus {
+        require(deviceId.isNotBlank()) { "设备 ID 不能为空。" }
+        val origin = "http://127.0.0.1:$port"
+        val session = loginWebSession(port, password)
+        val headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf)
+        val response = request(
+            origin = origin,
+            path = "/api/link-management/revoke",
+            method = "POST",
+            headers = headers,
+            body = jsonObject("id" to jsonString(deviceId.trim())),
+        )
+        require(response.status == 200) {
+            val detail = runCatching { response.json()["error"]?.get("message")?.string }.getOrNull()
+            detail ?: "断开远控设备失败（HTTP ${response.status}）。"
+        }
+        return runCatching { readRemoteAccess(port, password) }
+            .getOrElse { parseRemoteDevices(response.json()) }
     }
 
     fun loginGatewayAccount(
@@ -165,13 +219,50 @@ object LocalStudioLoopbackClient {
         return status
     }
 
-    private fun parseRemoteDevices(value: JsonValue): LocalRemoteAccessStatus {
-        val devices = (value["devices"] as? JsonValue.Array)?.values?.size ?: 0
+    internal fun parseRemoteDevices(value: JsonValue): LocalRemoteAccessStatus {
+        val rawDevices = (value["devices"] as? JsonValue.Array)?.values.orEmpty()
+        val parsedDevices = rawDevices.mapNotNull { entry ->
+            val id = (entry["id"] ?: entry["deviceId"])?.string?.trim().orEmpty()
+            val name = (entry["name"] ?: entry["deviceName"] ?: entry["label"])?.string?.trim()
+                ?.takeIf { it.isNotEmpty() } ?: id
+            if (id.isEmpty() && name.isEmpty()) return@mapNotNull null
+            LocalRemoteDevice(
+                id = id,
+                name = name,
+                lastSeenAtMillis = parseTimestampMillis(entry["lastSeenAt"] ?: entry["pairedAt"]),
+            )
+        }
+        val harnesses = ((value["harnesses"] as? JsonValue.Array)?.values.orEmpty()).mapNotNull { entry ->
+            val id = entry["id"]?.string?.trim().orEmpty()
+            if (id.isEmpty()) return@mapNotNull null
+            LocalRemoteHarness(
+                id = id,
+                kind = entry["kind"]?.string?.trim().orEmpty().ifEmpty { id },
+                name = entry["name"]?.string?.trim().orEmpty().ifEmpty { id },
+                mode = entry["mode"]?.string?.trim().orEmpty().ifEmpty { "readwrite" },
+                online = entry["online"]?.boolean == true,
+                enabled = entry["enabled"]?.boolean ?: true,
+                statusDetail = entry["statusDetail"]?.string?.trim()?.takeIf { it.isNotEmpty() },
+            )
+        }
+        val hostMode = value["hostMode"]?.string?.trim()?.takeIf { it.isNotEmpty() }
         val internet = value["internet"]
-        return parseRemoteInternetObject(internet, devices)
+        return parseRemoteInternetObject(
+            internet = internet,
+            deviceCount = maxOf(rawDevices.size, parsedDevices.size),
+            hostMode = hostMode,
+            harnesses = harnesses,
+            devices = parsedDevices,
+        )
     }
 
-    private fun parseRemoteInternetObject(internet: JsonValue?, deviceCount: Int): LocalRemoteAccessStatus {
+    private fun parseRemoteInternetObject(
+        internet: JsonValue?,
+        deviceCount: Int,
+        hostMode: String? = null,
+        harnesses: List<LocalRemoteHarness> = emptyList(),
+        devices: List<LocalRemoteDevice> = emptyList(),
+    ): LocalRemoteAccessStatus {
         val status = internet?.get("status")?.string?.trim().orEmpty().ifEmpty { "disabled" }
         val enabled = internet?.get("enabled")?.boolean ?: (status !in setOf("disabled", "off"))
         val reason = internet?.get("reasonCode")?.string?.trim()?.takeIf { it.isNotEmpty() }
@@ -180,7 +271,16 @@ object LocalStudioLoopbackClient {
             enabled = enabled,
             reasonCode = reason,
             deviceCount = deviceCount,
+            hostMode = hostMode,
+            harnesses = harnesses,
+            devices = devices,
         )
+    }
+
+    private fun parseTimestampMillis(raw: JsonValue?): Long = when (raw) {
+        is JsonValue.Number -> runCatching { raw.value.toLong() }.getOrDefault(0L)
+        is JsonValue.StringValue -> runCatching { java.time.Instant.parse(raw.value).toEpochMilli() }.getOrDefault(0L)
+        else -> 0L
     }
 
     private fun request(
@@ -242,6 +342,8 @@ object LocalStudioLoopbackClient {
         "/api/link-management/disable",
         "/api/link-management/reconnect",
         "/api/link-management/pair",
+        "/api/link-management/revoke",
+        "/api/link-management/harnesses",
         "/api/opl-runtime/gateway-account-login",
         "/api/opl/action",
     )

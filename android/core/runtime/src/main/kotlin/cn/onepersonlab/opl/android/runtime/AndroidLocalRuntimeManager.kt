@@ -130,6 +130,18 @@ class AndroidLocalRuntimeManager(context: Context) {
         return LocalStudioLoopbackClient.loginGatewayAccount(expectedPort, password, email, accountPassword)
     }
 
+    @Synchronized
+    fun setRemoteHarnesses(harnesses: List<String>): LocalRemoteAccessStatus {
+        val (expectedPort, password) = runningAdminCredentials()
+        return LocalStudioLoopbackClient.setRemoteHarnesses(expectedPort, password, harnesses)
+    }
+
+    @Synchronized
+    fun revokeRemoteDevice(deviceId: String): LocalRemoteAccessStatus {
+        val (expectedPort, password) = runningAdminCredentials()
+        return LocalStudioLoopbackClient.revokeRemoteDevice(expectedPort, password, deviceId)
+    }
+
     private fun runningAdminCredentials(): Pair<Int, String> {
         val expectedPort = checkNotNull(port) { "本机内核尚未启动。" }
         check(process?.isAlive == true && current.status == LocalRuntimeStatus.RUNNING) { "本机内核未在运行。" }
@@ -300,6 +312,7 @@ class AndroidLocalRuntimeManager(context: Context) {
                 "OPL_HEADLESS_PORT" to "0",
                 "OPL_LINK_ALLOW_LOOPBACK_HTTP" to "1",
                 "OPL_LINK_HOST_NAME" to localHostName(),
+                "OPL_LINK_HOST_PLATFORM" to "android",
                 // Route OPL Gateway Gemini turns through opl-studio's built-in embedded_gemini_l2 harness without spawning OAuth-only agy binary.
                 "OPL_AGY_RUNTIME_SOURCE" to "opl_managed_current",
                 "OPL_AGY_EXECUTION_TIER" to "embedded_gemini_l2",
