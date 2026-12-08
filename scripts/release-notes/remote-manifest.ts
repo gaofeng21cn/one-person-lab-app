@@ -3,6 +3,45 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
+export function extractShellShaFromReleaseManifest(payload: any): string | null {
+  if (!payload || typeof payload !== 'object') {
+    return null;
+  }
+  const candidates = [
+    payload?.source_cohort?.shell_sha,
+    payload?.carrier_context?.shell_sha,
+    payload?.shell_commit,
+    payload?.shell?.commit,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && /^[0-9a-f]{40}$/i.test(candidate.trim())) {
+      return candidate.trim().toLowerCase();
+    }
+  }
+  return null;
+}
+
+export function readRemotePreviousShellRef(repo: string, tag: string | null): string | null {
+  if (!repo || !tag || process.env.OPL_RELEASE_NOTES_SKIP_REMOTE_FAMILY_REPOS === '1') {
+    return null;
+  }
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-release-notes-cohort-'));
+  try {
+    for (const assetName of ['opl-app-component-manifest.json', 'opl-release-manifest.json']) {
+      const parsed = downloadManifestAsset(repo, tag, assetName, tempRoot);
+      const sha = extractShellShaFromReleaseManifest(parsed);
+      if (sha) {
+        return sha;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+}
+
 export function readRemoteFullPackageManifest(repo: string, tag: string) {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-release-notes-manifest-'));
   try {

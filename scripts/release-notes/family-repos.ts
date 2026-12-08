@@ -111,9 +111,11 @@ export function buildFamilyRepoChanges(currentManifest: any, previousManifest: a
         currentManifest?.components?.[spec.componentKey],
         previousManifest?.components?.[spec.componentKey],
       );
-      const changeSubjects = remoteCompare.change_subjects.length > 0
+      const rawSubjects: string[] = (remoteCompare.change_subjects.length > 0
         ? remoteCompare.change_subjects
-        : localSubjects.slice(0, 8);
+        : localSubjects).map(String);
+      const nonMerge = rawSubjects.filter((s: string) => !/^Merge (?:pull request|commit|branch)\b/i.test(s));
+      const changeSubjects: string[] = [...new Set<string>(nonMerge.length > 0 ? nonMerge : rawSubjects)].slice(0, 8);
       const changed = previous.ref !== current.ref || previous.version !== current.version || changeSubjects.length > 0;
       if (!changed) {
         return null;
@@ -176,7 +178,7 @@ export function buildAppAndShellRepoChanges(input: {
       compare_url: remoteCompare.compare_url,
       compare_status: remoteCompare.compare_status,
       commit_count: remoteCompare.commit_count ?? input.shellSubjects.length,
-      change_subjects: remoteCompare.change_subjects.length > 0 ? remoteCompare.change_subjects : input.shellSubjects.slice(0, 8),
+      change_subjects: [...new Set<string>((remoteCompare.change_subjects.length > 0 ? remoteCompare.change_subjects : input.shellSubjects).map(String).filter((s: string) => !/^Merge (?:pull request|commit|branch)\b/i.test(s)))].slice(0, 8),
       change_summary_hint: fallbackChangeSummaryHint(input.shellLabel, input.shellSubjects),
     });
   }
