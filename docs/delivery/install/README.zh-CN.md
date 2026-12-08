@@ -151,7 +151,13 @@ record 获取 Docker/WebUI installer，并保存绑定身份的本地缓存。�
 | --- | --- |
 | Desktop App | 所选 Desktop 载体；Full 仍使用 Standard 更新路径 |
 | Docker WebUI | Docker WebUI host installer/管理员，默认跟随 `:stable` |
+| One Person Lab Android | 独立签名 APK（`OnePersonLab-Android-arm64.apk`）+ Linux ARM64 运行时双通道在线 OTA（GitHub Releases `android-v*` + `dl.medopl.com` 镜像白名单，内置 SHA-256 / 证书指纹 / Ed25519 SSHSIG 校验与回滚，见 [`android/README.md`](../../../android/README.md)） |
 | OPL Base / Packages | Framework 与各 Package carrier |
+
+## Android 安装与保活提示
+
+- **安装与双端分离**：完整本机运行环境版见 `OnePersonLab-Android-arm64.apk`（包名 `cn.onepersonlab.opl`）；纯远程控制伴侣端见 [OPL Link Android](https://github.com/gaofeng21cn/opl-link-android)（包名 `cn.onepersonlab.opl.link`）。
+- **权限建议**：首次应用内升级 APK 时按提示开启「允许安装未知应用」；在控制面板中进入「后台保活白名单」关闭电池优化，确保平板锁屏或切后台后本机核心与 `link.medopl.com` 远程链路不被系统冻结。
 
 维护侧产品边界见
 [`distribution-and-install-ssot.md`](../distribution-and-install-ssot.md)。

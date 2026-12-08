@@ -447,6 +447,7 @@ class OplAppUpdater(
             "github.com",
             "objects.githubusercontent.com",
             "release-assets.githubusercontent.com",
+            "dl.medopl.com",
         )
 
         private fun formatVersion(semVer: OplSemVer): String =

@@ -5,9 +5,18 @@ Standalone fullscreen Android edition of [One Person Lab](https://github.com/gao
 ## Capabilities
 
 - **100% Fullscreen Studio WebUI**: Automatically boots the verified local runtime and enters the fullscreen `opl-studio` workbench with proper edge-to-edge safe-area & soft-keyboard insets.
-- **Unobtrusive Native Control Sheet**: Draggable edge pill and notification actions provide kernel restart/stop, APK + runtime dual OTA updates with atomic rollback, SAF `/projects` workspace import/export, OPL Link remote pairing, and sanitized runtime logs.
-- **On-Device Engine Stack**: PRoot with `seccomp-bpf` hardware acceleration, `--link2symlink` emulation, live DNS synchronization, `NODE_COMPILE_CACHE`, foreground keep-alive (`WAKE_LOCK` + `WIFI_MODE_FULL_LOW_LATENCY`), and dual backends (**Codex** + **Antigravity / `agy`**).
+- **Unobtrusive Native Control Sheet**: Draggable edge pill and notification actions provide kernel restart/stop, 1-tap APK + runtime dual OTA updates with atomic rollback, SAF `/projects` workspace import/export, OPL Link remote pairing, and sanitized runtime logs.
+- **On-Device Engine Stack**: PRoot with cached `seccomp-bpf` hardware acceleration, `--link2symlink` emulation, live DNS synchronization, `NODE_COMPILE_CACHE`, foreground keep-alive (`WAKE_LOCK` + `WIFI_MODE_FULL_LOW_LATENCY`), and dual backends (**Codex** + **Antigravity / `agy`**).
 - **Companion Separation**: Pure remote-control companion duties live in the sibling [OPL Link Android](https://github.com/gaofeng21cn/opl-link-android) (`cn.onepersonlab.opl.link`) repository, which can remotely control this Android device or desktop hosts via `link.medopl.com`.
+
+## Installation & OTA Channels
+
+- **Distribution**: Signed release APKs (`OnePersonLab-Android-arm64.apk`) and signed Linux ARM64 runtimes (`opl-studio-android-<version>-linux-arm64.tar.gz{,.json,.json.sig}`) are published via GitHub Releases (`android-v*` tags / `.github/workflows/release-android.yml`) and allowlisted for `dl.medopl.com`.
+- **Android Sideload Checklist**:
+  1. Enable **Install unknown apps** when prompted by the in-app OTA installer (`REQUEST_INSTALL_PACKAGES`).
+  2. Disable **Battery optimization** for `One Person Lab` (via Control Sheet -> 后台保活白名单) so background local tasks and `link.medopl.com` remote access stay alive.
+  3. Grant **Notifications** if desired for foreground status indicator.
+- **OTA Verification**: APK downloads enforce HTTPS allowlists, `Android-SHA256SUMS.txt`, and pinned signing-certificate SHA-256; Linux ARM64 runtime downloads enforce pinned Ed25519 SSHSIG verification and atomic rollback (`active` / `previous` pointers).
 
 ## Local Build & Test
 

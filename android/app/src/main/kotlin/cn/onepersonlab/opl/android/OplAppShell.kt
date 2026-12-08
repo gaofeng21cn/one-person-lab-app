@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,6 +43,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -63,7 +67,6 @@ import cn.onepersonlab.opl.android.runtime.RuntimeOnlineUpdater
 import cn.onepersonlab.opl.android.runtime.StudioWebSession
 import cn.onepersonlab.opl.android.runtime.WorkspaceActivity
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -271,6 +274,41 @@ internal fun OplAppShell(
         )
     }
 
+    fun startAppUpdateDownload() {
+        val release = appUpdateState.availableRelease ?: return
+        if (appUpdateState.downloadProgress != null) return
+        scope.launch {
+            appUpdateState = appUpdateState.copy(downloadProgress = 0f, statusText = "正在下载安装包…")
+            val apkResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    appUpdater.downloadAndVerify(release) { done, total ->
+                        if (total > 0L) {
+                            appUpdateState = appUpdateState.copy(
+                                downloadProgress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f),
+                            )
+                        }
+                    }
+                }
+            }
+            appUpdateState = appUpdateState.copy(downloadProgress = null)
+            apkResult.fold(
+                onSuccess = { apk ->
+                    when (val launch = appUpdater.launchInstaller(apk)) {
+                        is OplInstallLaunchResult.LaunchedInstaller ->
+                            appUpdateState = appUpdateState.copy(statusText = "正在调起系统安装器升级 v${release.version}…")
+                        is OplInstallLaunchResult.NeedsInstallPermission -> {
+                            appUpdateState = appUpdateState.copy(statusText = "请先允许安装未知应用以完成升级。")
+                            context.startActivity(launch.settingsIntent)
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    appUpdateState = appUpdateState.copy(statusText = "升级失败：${err.message ?: err::class.java.simpleName}")
+                },
+            )
+        }
+    }
+
     // Startup bootstrap: auto-start verified runtime and launch silent update checks once running.
     LaunchedEffect(runtimeManager) {
         val current = withContext(Dispatchers.IO) { runtimeManager.refresh() }
@@ -287,15 +325,38 @@ internal fun OplAppShell(
         launch { checkRuntimeUpdates(silentIfCurrent = true) }
     }
 
-    // Watch active Workbench session while running so unexpected exit cleanly returns to status screen.
-    LaunchedEffect(session) {
-        val activeSession = session ?: return@LaunchedEffect
-        while (withContext(Dispatchers.IO) { runtimeManager.isWorkbenchActive(activeSession) }) {
-            delay(1_000)
+    // Event-driven monitoring via runtime snapshot callbacks and lifecycle ON_RESUME health verification.
+    DisposableEffect(runtimeManager, context) {
+        val unsubscribe = runtimeManager.addSnapshotListener { updated ->
+            scope.launch(Dispatchers.Main.immediate) {
+                snapshot = updated
+                if (updated.status != LocalRuntimeStatus.RUNNING) {
+                    session = null
+                    OplRuntimeForegroundService.runtimeStopped(context)
+                }
+            }
         }
-        session = null
-        snapshot = withContext(Dispatchers.IO) { runtimeManager.refresh() }
-        OplRuntimeForegroundService.runtimeStopped(context)
+        val lifecycleOwner = context as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val activeSession = session ?: return@LifecycleEventObserver
+                scope.launch(Dispatchers.IO) {
+                    if (!runtimeManager.isWorkbenchActive(activeSession)) {
+                        val refreshed = runtimeManager.refresh()
+                        withContext(Dispatchers.Main.immediate) {
+                            session = null
+                            snapshot = refreshed
+                            OplRuntimeForegroundService.runtimeStopped(context)
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose {
+            lifecycleOwner?.lifecycle?.removeObserver(observer)
+            unsubscribe()
+        }
     }
 
     Box(
@@ -374,7 +435,11 @@ internal fun OplAppShell(
                             CircleShape,
                         ),
                 )
-                Text("控制", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    if (hasPendingUpdate) "更新" else "控制",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
         }
     }
@@ -462,39 +527,7 @@ internal fun OplAppShell(
                 }
             },
             onCheckAppUpdate = { scope.launch { checkAppUpdates(silentIfCurrent = false) } },
-            onDownloadAndInstallApp = {
-                val release = appUpdateState.availableRelease ?: return@OplControlSheet
-                scope.launch {
-                    appUpdateState = appUpdateState.copy(downloadProgress = 0f, statusText = "正在下载安装包…")
-                    val apkResult = withContext(Dispatchers.IO) {
-                        runCatching {
-                            appUpdater.downloadAndVerify(release) { done, total ->
-                                if (total > 0L) {
-                                    appUpdateState = appUpdateState.copy(
-                                        downloadProgress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    appUpdateState = appUpdateState.copy(downloadProgress = null)
-                    apkResult.fold(
-                        onSuccess = { apk ->
-                            when (val launch = appUpdater.launchInstaller(apk)) {
-                                is OplInstallLaunchResult.LaunchedInstaller ->
-                                    appUpdateState = appUpdateState.copy(statusText = "正在调起系统安装器升级 v${release.version}…")
-                                is OplInstallLaunchResult.NeedsInstallPermission -> {
-                                    appUpdateState = appUpdateState.copy(statusText = "请先允许安装未知应用以完成升级。")
-                                    context.startActivity(launch.settingsIntent)
-                                }
-                            }
-                        },
-                        onFailure = { err ->
-                            appUpdateState = appUpdateState.copy(statusText = "升级失败：${err.message ?: err::class.java.simpleName}")
-                        },
-                    )
-                }
-            },
+            onDownloadAndInstallApp = { startAppUpdateDownload() },
         )
     }
 
@@ -505,13 +538,14 @@ internal fun OplAppShell(
             AlertDialog(
                 onDismissRequest = { showAppDialog = false },
                 title = { Text("发现新版 One Person Lab v${release.version}") },
-                text = { Text("已从官方 GitHub Release 获取签名更新包$sizeLabel，将自动校验 SHA-256 与签名证书后安装。") },
+                text = { Text("已从官方发布渠道获取签名更新包$sizeLabel，将自动校验 SHA-256 与签名证书后安装。") },
                 confirmButton = {
                     Button(onClick = {
                         showAppDialog = false
                         recentLogs = runtimeManager.readRecentOutput()
                         showControlSheet = true
-                    }) { Text("前往更新") }
+                        startAppUpdateDownload()
+                    }) { Text("立即下载并升级") }
                 },
                 dismissButton = {
                     TextButton(onClick = { showAppDialog = false }) { Text("稍后") }

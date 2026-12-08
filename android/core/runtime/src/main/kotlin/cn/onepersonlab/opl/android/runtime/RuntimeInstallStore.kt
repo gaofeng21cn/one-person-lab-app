@@ -21,7 +21,12 @@ class RuntimeInstallStore(private val directory: File) {
         val rootfs: File,
     )
 
-    fun install(manifest: ByteArray, signature: ByteArray, sourceArchive: File): InstalledRuntime = synchronized(lock) {
+    fun install(
+        manifest: ByteArray,
+        signature: ByteArray,
+        sourceArchive: File,
+        moveSource: Boolean = false,
+    ): InstalledRuntime = synchronized(lock) {
         val parsed = AndroidRuntimeArtifactVerifier.verifySignedManifest(manifest, signature)
         require(sourceArchive.isFile) { "Runtime artifact is not a file" }
         Files.createDirectories(directory.toPath())
@@ -34,7 +39,11 @@ class RuntimeInstallStore(private val directory: File) {
         val previousActiveName = readValidActiveName()
         try {
             val archive = File(staging, parsed.artifactName)
-            copyBounded(sourceArchive, archive, parsed.artifactBytes)
+            if (moveSource) {
+                moveOrCopyBounded(sourceArchive, archive, parsed.artifactBytes)
+            } else {
+                copyBounded(sourceArchive, archive, parsed.artifactBytes)
+            }
             AndroidRuntimeArtifactVerifier.verifyAndExtract(manifest, signature, archive, File(staging, "rootfs"))
             Files.deleteIfExists(archive.toPath())
             File(staging, "manifest.json").writeBytes(manifest)
@@ -185,6 +194,17 @@ class RuntimeInstallStore(private val directory: File) {
                 StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally {
             Files.deleteIfExists(temporary.toPath())
+        }
+    }
+
+    private fun moveOrCopyBounded(source: File, target: File, expectedBytes: Long) {
+        require(!Files.isSymbolicLink(source.toPath())) { "Runtime artifact cannot be a symbolic link" }
+        require(source.length() == expectedBytes) { "Runtime artifact length does not match its manifest" }
+        try {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            require(target.length() == expectedBytes) { "Runtime artifact length mismatch after move" }
+        } catch (_: IOException) {
+            copyBounded(source, target, expectedBytes)
         }
     }
 

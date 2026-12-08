@@ -127,6 +127,8 @@ internal class OplStudioBrowser(
         settings.setSupportMultipleWindows(true)
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         settings.cacheMode = WebSettings.LOAD_DEFAULT
+        settings.offscreenPreRaster = true
+        setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         cookies.setAcceptThirdPartyCookies(this, false)
 
         webViewClient = object : WebViewClient() {
@@ -232,7 +234,16 @@ internal class OplStudioBrowser(
     }
 }
 
+private val cspCache = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 16
+}
+
 internal fun studioContentSecurityPolicy(origin: String, port: Int, html: ByteArray): String {
+    val htmlHash = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(html))
+    val cacheKey = "$origin|$port|$htmlHash"
+    synchronized(cspCache) {
+        cspCache[cacheKey]?.let { return it }
+    }
     val inlineHashes = INLINE_SCRIPT_TAG.findAll(html.toString(Charsets.UTF_8))
         .mapNotNull { match ->
             val attributes = match.groupValues[1]
@@ -245,10 +256,14 @@ internal fun studioContentSecurityPolicy(origin: String, port: Int, html: ByteAr
         .distinct()
         .joinToString(" ")
     val scripts = listOf("'self'", "'unsafe-eval'", inlineHashes).filter(String::isNotEmpty).joinToString(" ")
-    return "default-src 'none'; script-src $scripts; style-src 'self' 'unsafe-inline'; " +
+    val policy = "default-src 'none'; script-src $scripts; style-src 'self' 'unsafe-inline'; " +
         "img-src 'self' data: blob:; font-src 'self' data:; connect-src $origin ws://127.0.0.1:$port; " +
         "media-src 'self' blob:; object-src 'none'; frame-src 'none'; worker-src 'none'; " +
         "base-uri $origin; form-action 'none'; frame-ancestors 'none'"
+    synchronized(cspCache) {
+        cspCache[cacheKey] = policy
+    }
+    return policy
 }
 
 private val INLINE_SCRIPT_TAG = Regex("<script\\b([^>]*)>([\\s\\S]*?)</script\\s*>", RegexOption.IGNORE_CASE)

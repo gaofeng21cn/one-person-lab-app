@@ -8,7 +8,7 @@ import { validateWorkflows } from '../../scripts/validate-workflows.ts';
 
 const appRoot = path.resolve(import.meta.dirname, '../..');
 
-test('repository ships exactly the 4 flat workflows and all local references are valid', () => {
+test('repository ships exactly the 5 flat workflows and all local references are valid', () => {
   const issues = validateWorkflows(appRoot);
   assert.deepEqual(issues, []);
 });
@@ -33,7 +33,7 @@ test('validateWorkflows rejects Bash 4+ case-modification expansions incompatibl
   try {
     fs.mkdirSync(path.join(tmpDir, '.github', 'workflows'), { recursive: true });
     fs.copyFileSync(path.join(appRoot, '.opl-release.json'), path.join(tmpDir, '.opl-release.json'));
-    for (const name of ['ci.yml', 'release-nightly.yml', 'release-webui.yml']) {
+    for (const name of ['ci.yml', 'release-nightly.yml', 'release-webui.yml', 'release-android.yml']) {
       fs.writeFileSync(path.join(tmpDir, '.github', 'workflows', name), 'name: stub\non: workflow_dispatch\njobs: {}\n');
     }
     fs.writeFileSync(

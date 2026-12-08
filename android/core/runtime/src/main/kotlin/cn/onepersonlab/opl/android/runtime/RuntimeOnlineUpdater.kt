@@ -34,6 +34,7 @@ object RuntimeOnlineUpdater {
         "github.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
+        "dl.medopl.com",
     )
     private const val MAX_API_BYTES = 2 * 1024 * 1024
     private const val MAX_WEB_BYTES = 256 * 1024
@@ -193,7 +194,7 @@ object RuntimeOnlineUpdater {
                 }
             }
             onProgress("verifying", expectedBytes, expectedBytes)
-            return manager.install(candidate.manifestBytes, candidate.signatureBytes, tempFile)
+            return manager.install(candidate.manifestBytes, candidate.signatureBytes, tempFile, moveSource = true)
         } finally {
             tempFile.delete()
         }

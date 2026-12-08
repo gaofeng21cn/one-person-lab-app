@@ -1,5 +1,6 @@
 package cn.onepersonlab.opl.android.runtime
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import org.json.JSONObject
@@ -10,6 +11,7 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -40,12 +42,28 @@ class AndroidLocalRuntimeManager(context: Context) {
     private var port: Int? = null
     private var instanceGeneration = 0L
     private var seccompSupported: Boolean? = null
+    private val perfPrefs by lazy {
+        runCatching { applicationContext.getSharedPreferences("opl_runtime_perf", Context.MODE_PRIVATE) }.getOrNull()
+    }
+    private val snapshotListeners = CopyOnWriteArraySet<(LocalRuntimeSnapshot) -> Unit>()
     private var current = LocalRuntimeSnapshot(LocalRuntimeStatus.NOT_INSTALLED, "尚未安装已验签的 Linux ARM64 运行环境。")
     private val outputLock = Any()
     private val recentOutput = ArrayDeque<String>(MAX_OUTPUT_LINES)
 
     @Synchronized
     fun snapshot(): LocalRuntimeSnapshot = current
+
+    fun addSnapshotListener(listener: (LocalRuntimeSnapshot) -> Unit): () -> Unit {
+        snapshotListeners.add(listener)
+        listener(snapshot())
+        return { snapshotListeners.remove(listener) }
+    }
+
+    private fun publishSnapshot(next: LocalRuntimeSnapshot): LocalRuntimeSnapshot {
+        current = next
+        snapshotListeners.forEach { listener -> runCatching { listener(next) } }
+        return next
+    }
 
     @Synchronized
     fun activeManifest(): AndroidRuntimeArtifactVerifier.Manifest? =
@@ -121,24 +139,31 @@ class AndroidLocalRuntimeManager(context: Context) {
     }
 
     @Synchronized
-    fun install(manifest: ByteArray, signature: ByteArray, archive: File): LocalRuntimeSnapshot {
+    fun install(
+        manifest: ByteArray,
+        signature: ByteArray,
+        archive: File,
+        moveSource: Boolean = false,
+    ): LocalRuntimeSnapshot {
         require(process?.isAlive != true) { "停止本机内核后才能升级运行环境" }
         return try {
-            val installed = installStore.install(manifest, signature, archive)
-            current = LocalRuntimeSnapshot(
-                status = LocalRuntimeStatus.VERIFIED,
-                detail = "运行环境已验签并安装到应用私有目录。",
-                version = installed.manifest.studioVersion,
-                previousVersion = installStore.previousVersion(),
+            val installed = installStore.install(manifest, signature, archive, moveSource = moveSource)
+            publishSnapshot(
+                LocalRuntimeSnapshot(
+                    status = LocalRuntimeStatus.VERIFIED,
+                    detail = "运行环境已验签并安装到应用私有目录。",
+                    version = installed.manifest.studioVersion,
+                    previousVersion = installStore.previousVersion(),
+                ),
             )
-            current
         } catch (error: Throwable) {
-            current = LocalRuntimeSnapshot(
-                status = LocalRuntimeStatus.FAILED,
-                detail = "运行环境安装失败：${error.message ?: error::class.java.simpleName}",
-                previousVersion = previousVersion(),
+            publishSnapshot(
+                LocalRuntimeSnapshot(
+                    status = LocalRuntimeStatus.FAILED,
+                    detail = "运行环境安装失败：${error.message ?: error::class.java.simpleName}",
+                    previousVersion = previousVersion(),
+                ),
             )
-            current
         }
     }
 
@@ -146,17 +171,18 @@ class AndroidLocalRuntimeManager(context: Context) {
     fun rollback(): LocalRuntimeSnapshot {
         require(process?.isAlive != true) { "停止本机内核后才能回滚运行环境" }
         val rolledBack = installStore.rollback()
-        current = if (rolledBack != null) {
-            LocalRuntimeSnapshot(
-                status = LocalRuntimeStatus.VERIFIED,
-                detail = "已回滚到上一个已验签版本 v${rolledBack.manifest.studioVersion}。",
-                version = rolledBack.manifest.studioVersion,
-                previousVersion = installStore.previousVersion(),
+        return if (rolledBack != null) {
+            publishSnapshot(
+                LocalRuntimeSnapshot(
+                    status = LocalRuntimeStatus.VERIFIED,
+                    detail = "已回滚到上一个已验签版本 v${rolledBack.manifest.studioVersion}。",
+                    version = rolledBack.manifest.studioVersion,
+                    previousVersion = installStore.previousVersion(),
+                ),
             )
         } else {
             refresh()
         }
-        return current
     }
 
     @Synchronized
@@ -164,20 +190,21 @@ class AndroidLocalRuntimeManager(context: Context) {
         val running = process
         val prev = previousVersion()
         if (running?.isAlive == true) {
-            current = LocalRuntimeSnapshot(
-                LocalRuntimeStatus.RUNNING,
-                "本机 OPL App 内核正在运行。",
-                current.version,
-                port,
-                seccompSupported,
-                prev,
+            return publishSnapshot(
+                LocalRuntimeSnapshot(
+                    LocalRuntimeStatus.RUNNING,
+                    "本机 OPL App 内核正在运行。",
+                    current.version,
+                    port,
+                    seccompSupported,
+                    prev,
+                ),
             )
-            return current
         }
         dnsSync.close()
         process = null
         port = null
-        current = try {
+        val next = try {
             val installed = installStore.active()
             if (installed == null) {
                 LocalRuntimeSnapshot(LocalRuntimeStatus.NOT_INSTALLED, "尚未安装已验签的 Linux ARM64 运行环境。", previousVersion = prev)
@@ -187,7 +214,7 @@ class AndroidLocalRuntimeManager(context: Context) {
         } catch (error: Throwable) {
             LocalRuntimeSnapshot(LocalRuntimeStatus.FAILED, "运行环境校验失败：${error.message ?: error::class.java.simpleName}", previousVersion = prev)
         }
-        return current
+        return publishSnapshot(next)
     }
 
     @Synchronized
@@ -199,28 +226,26 @@ class AndroidLocalRuntimeManager(context: Context) {
         val installed = try {
             installStore.active()
         } catch (error: Throwable) {
-            current = LocalRuntimeSnapshot(LocalRuntimeStatus.FAILED, "运行环境校验失败：${error.message ?: error::class.java.simpleName}", previousVersion = prev)
-            return current
+            return publishSnapshot(LocalRuntimeSnapshot(LocalRuntimeStatus.FAILED, "运行环境校验失败：${error.message ?: error::class.java.simpleName}", previousVersion = prev))
         } ?: run {
-            current = LocalRuntimeSnapshot(LocalRuntimeStatus.NOT_INSTALLED, "尚未安装已验签的 Linux ARM64 运行环境。", previousVersion = prev)
-            return current
+            return publishSnapshot(LocalRuntimeSnapshot(LocalRuntimeStatus.NOT_INSTALLED, "尚未安装已验签的 Linux ARM64 运行环境。", previousVersion = prev))
         }
         val native = try {
             LocalNativeRuntimeFiles.ensure(applicationContext)
         } catch (error: Throwable) {
-            current = LocalRuntimeSnapshot(LocalRuntimeStatus.FAILED, "无法准备本机 PRoot 依赖：${error.message ?: error::class.java.simpleName}", installed.manifest.studioVersion, previousVersion = prev)
-            return current
+            return publishSnapshot(LocalRuntimeSnapshot(LocalRuntimeStatus.FAILED, "无法准备本机 PRoot 依赖：${error.message ?: error::class.java.simpleName}", installed.manifest.studioVersion, previousVersion = prev))
         }
         val proot = File(native, "libproot.so")
         val loader = File(native, "libloader.so")
         if (!proot.isFile || !loader.isFile) {
-            current = LocalRuntimeSnapshot(
-                LocalRuntimeStatus.FAILED,
-                "安装包缺少 PRoot 启动器（libproot.so/libloader.so）。",
-                installed.manifest.studioVersion,
-                previousVersion = prev,
+            return publishSnapshot(
+                LocalRuntimeSnapshot(
+                    LocalRuntimeStatus.FAILED,
+                    "安装包缺少 PRoot 启动器（libproot.so/libloader.so）。",
+                    installed.manifest.studioVersion,
+                    previousVersion = prev,
+                ),
             )
-            return current
         }
         var startedProcess: Process? = null
         return try {
@@ -232,8 +257,17 @@ class AndroidLocalRuntimeManager(context: Context) {
             dnsSync.start()
             rotateSecret(data, "webui-password")
             rotateSecret(data, "webui-session-secret")
-            val useSeccomp = seccompSupported ?: probeSeccomp(proot, loader, native, installed.rootfs, temporary)
-                .also { seccompSupported = it }
+            val seccompCacheKey = "seccomp:${Build.FINGERPRINT}:${installed.manifest.artifactSha256}"
+            val cachedSeccomp = perfPrefs?.let { prefs ->
+                if (prefs.contains(seccompCacheKey)) prefs.getBoolean(seccompCacheKey, true) else null
+            }
+            val useSeccomp = seccompSupported ?: cachedSeccomp
+                ?: probeSeccomp(proot, loader, native, installed.rootfs, temporary).also { probed ->
+                    runCatching { perfPrefs?.edit()?.putBoolean(seccompCacheKey, probed)?.apply() }
+                }
+            seccompSupported = useSeccomp
+            val maxOldSpaceMb = resolvedNodeMaxOldSpaceMb()
+            val uvThreadPoolSize = Runtime.getRuntime().availableProcessors().coerceIn(4, 8).toString()
             // --link2symlink emulates hard-link(2) (denied by Android SELinux) so gateway locks & Codex instruction saves succeed.
             val command = listOf(
                 proot.absolutePath,
@@ -259,14 +293,16 @@ class AndroidLocalRuntimeManager(context: Context) {
                 "TMPDIR" to "/tmp",
                 "PATH" to "/opt/opl-framework/bin:/opt/codex/bin:/opt/agy/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                 "NODE_COMPILE_CACHE" to "/data/.opl-studio/node-compile-cache",
-                "NODE_OPTIONS" to "--max-old-space-size=1536",
-                "UV_THREADPOOL_SIZE" to "4",
+                "NODE_OPTIONS" to "--max-old-space-size=$maxOldSpaceMb",
+                "UV_THREADPOOL_SIZE" to uvThreadPoolSize,
+                "MALLOC_ARENA_MAX" to "2",
                 "OPL_HEADLESS_HOST" to "127.0.0.1",
                 "OPL_HEADLESS_PORT" to "0",
                 "OPL_LINK_ALLOW_LOOPBACK_HTTP" to "1",
                 "OPL_LINK_HOST_NAME" to localHostName(),
                 // Route OPL Gateway Gemini turns through opl-studio's built-in embedded_gemini_l2 harness without spawning OAuth-only agy binary.
                 "OPL_AGY_RUNTIME_SOURCE" to "opl_managed_current",
+                "OPL_AGY_EXECUTION_TIER" to "embedded_gemini_l2",
                 "AGY_CLI_COMMAND" to "/dev/null",
                 "OPL_WEBUI_PASSWORD_FILE" to "/data/.opl-studio/webui-password",
                 "OPL_WEBUI_SESSION_SECRET_FILE" to "/data/.opl-studio/webui-session-secret",
@@ -283,28 +319,30 @@ class AndroidLocalRuntimeManager(context: Context) {
             process = started
             val detectedPort = awaitReportedPort(started)
             port = detectedPort
-            current = LocalRuntimeSnapshot(
-                LocalRuntimeStatus.RUNNING,
-                "本机 OPL App 已在回环地址启动" + if (useSeccomp) "（seccomp 加速）。" else "。",
-                installed.manifest.studioVersion,
-                detectedPort,
-                useSeccomp,
-                prev,
+            publishSnapshot(
+                LocalRuntimeSnapshot(
+                    LocalRuntimeStatus.RUNNING,
+                    "本机 OPL App 已在回环地址启动" + if (useSeccomp) "（seccomp 加速）。" else "。",
+                    installed.manifest.studioVersion,
+                    detectedPort,
+                    useSeccomp,
+                    prev,
+                ),
             )
-            current
         } catch (error: Throwable) {
             startedProcess?.let { started -> stopProcess(started) }
             dnsSync.close()
             process = null
             port = null
-            current = LocalRuntimeSnapshot(
-                LocalRuntimeStatus.FAILED,
-                "本机内核启动失败：${error.message ?: error::class.java.simpleName}",
-                installed.manifest.studioVersion,
-                seccompAccelerated = seccompSupported,
-                previousVersion = prev,
+            publishSnapshot(
+                LocalRuntimeSnapshot(
+                    LocalRuntimeStatus.FAILED,
+                    "本机内核启动失败：${error.message ?: error::class.java.simpleName}",
+                    installed.manifest.studioVersion,
+                    seccompAccelerated = seccompSupported,
+                    previousVersion = prev,
+                ),
             )
-            current
         }
     }
 
@@ -323,14 +361,14 @@ class AndroidLocalRuntimeManager(context: Context) {
             val code = connection.responseCode
             connection.disconnect()
             require(code in 200..299) { "Studio health check returned HTTP $code" }
-            current = current.copy(detail = "本机 OPL App 健康检查通过。")
-            current
+            publishSnapshot(current.copy(detail = "本机 OPL App 健康检查通过。"))
         } catch (error: Throwable) {
-            current = current.copy(
-                status = LocalRuntimeStatus.FAILED,
-                detail = "本机内核健康检查失败：${error.message ?: error::class.java.simpleName}",
+            publishSnapshot(
+                current.copy(
+                    status = LocalRuntimeStatus.FAILED,
+                    detail = "本机内核健康检查失败：${error.message ?: error::class.java.simpleName}",
+                ),
             )
-            current
         }
     }
 
@@ -451,6 +489,23 @@ class AndroidLocalRuntimeManager(context: Context) {
         }
     }
 
+    private fun handleProcessExit(exited: Process) {
+        synchronized(this) {
+            if (process === exited) refresh()
+        }
+    }
+
+    private fun resolvedNodeMaxOldSpaceMb(): Int {
+        val am = runCatching { applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager }.getOrNull()
+        val totalMb = if (am != null) {
+            val info = ActivityManager.MemoryInfo()
+            runCatching { am.getMemoryInfo(info); info.totalMem / (1024L * 1024L) }.getOrDefault(0L)
+        } else {
+            0L
+        }
+        return if (totalMb >= 12_000L) 2048 else 1536
+    }
+
     private fun awaitReportedPort(started: Process): Int {
         val reportedPort = AtomicInteger(0)
         val ready = CountDownLatch(1)
@@ -477,6 +532,10 @@ class AndroidLocalRuntimeManager(context: Context) {
                 }
             } finally {
                 ready.countDown()
+                if (reportedPort.get() in 1..65535) {
+                    if (started.isAlive) runCatching { started.waitFor() }
+                    handleProcessExit(started)
+                }
             }
         }, "opl-studio-output").apply {
             isDaemon = true
