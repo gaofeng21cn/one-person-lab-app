@@ -1,0 +1,27 @@
+{
+  "schema": "opl_studio_android_runtime.v1",
+  "platform": "linux/arm64",
+  "artifact": {
+    "name": "opl-studio-android-0.1.19-linux-arm64.tar.gz",
+    "bytes": 834893034,
+    "sha256": "13138f28e8e77f8488708da2fd42b9ca7e36206822e7c7315357c99cdacc22b3"
+  },
+  "rootfsBytes": 2589972480,
+  "studioVersion": "0.1.19",
+  "studioCommit": "89b293e76a72bc151d20bd13278bc4c03fcb7264",
+  "appCommit": "310b3921439c35844379bba50e4fe6bd14ae6000",
+  "frameworkCommit": "4a1056466eef45df38431659a462fe9b85e6f44e",
+  "codexVersion": "0.172.0",
+  "entrypoint": "/usr/local/bin/opl-android-studio",
+  "rootfsLayout": "Debian ARM64 root filesystem with OPL Studio, Framework, and Codex",
+  "hostBindings": {
+    "data": "/data",
+    "projects": "/projects"
+  },
+  "loopback": {
+    "host": "127.0.0.1",
+    "configuredPort": 0,
+    "webuiPasswordRequired": true,
+    "sessionSecretRequired": true
+  }
+}

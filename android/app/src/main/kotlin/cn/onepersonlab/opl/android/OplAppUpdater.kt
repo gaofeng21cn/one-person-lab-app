@@ -1,0 +1,514 @@
+package cn.onepersonlab.opl.android
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.util.Locale
+
+data class OplAppReleaseInfo(
+    val tag: String,
+    val version: String,
+    val assetName: String,
+    val downloadUrl: String,
+    val sizeBytes: Long,
+    val expectedSha256: String?,
+    val notes: String,
+    val prerelease: Boolean,
+)
+
+sealed interface OplAppUpdateCheckResult {
+    data class UpdateAvailable(val currentVersion: String, val release: OplAppReleaseInfo) : OplAppUpdateCheckResult
+    data class UpToDate(val currentVersion: String, val latestTag: String?) : OplAppUpdateCheckResult
+}
+
+sealed interface OplInstallLaunchResult {
+    data object LaunchedInstaller : OplInstallLaunchResult
+    data class NeedsInstallPermission(val settingsIntent: Intent) : OplInstallLaunchResult
+}
+
+internal data class OplSemVer(
+    val major: Int,
+    val minor: Int,
+    val patch: Int,
+    val preTag: String?,
+    val preNumber: Int?,
+) : Comparable<OplSemVer> {
+    override fun compareTo(other: OplSemVer): Int {
+        compareValues(major, other.major).let { if (it != 0) return it }
+        compareValues(minor, other.minor).let { if (it != 0) return it }
+        compareValues(patch, other.patch).let { if (it != 0) return it }
+        val thisPre = preTag
+        val otherPre = other.preTag
+        if (thisPre == null && otherPre == null) return 0
+        if (thisPre == null) return 1
+        if (otherPre == null) return -1
+        thisPre.compareTo(otherPre).let { if (it != 0) return it }
+        return compareValues(preNumber ?: 0, other.preNumber ?: 0)
+    }
+
+    companion object {
+        private val PATTERN = Regex("^(?:android-)?v?(\\d+)\\.(\\d+)\\.(\\d+)(?:-([A-Za-z]+)(?:\\.(\\d+))?)?$")
+
+        fun parse(raw: String): OplSemVer? {
+            val match = PATTERN.matchEntire(raw.trim()) ?: return null
+            return OplSemVer(
+                major = match.groupValues[1].toIntOrNull() ?: return null,
+                minor = match.groupValues[2].toIntOrNull() ?: return null,
+                patch = match.groupValues[3].toIntOrNull() ?: return null,
+                preTag = match.groupValues[4].takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT),
+                preNumber = match.groupValues[5].toIntOrNull(),
+            )
+        }
+    }
+}
+
+/**
+ * Self-contained APK OTA updater for One Person Lab Android (`cn.onepersonlab.opl`).
+ * Supports `api.github.com` and rate-limit-resilient `releases.atom` + `expanded_assets` fallback,
+ * enforces allowlisted HTTPS URLs, verifies SHA-256 + pinned release certificate, and avoids downgrade.
+ */
+class OplAppUpdater(
+    private val context: Context,
+    private val currentVersionName: String,
+    private val currentVersionCode: Long,
+    private val debugBuild: Boolean,
+    private val apkUriProvider: (File) -> Uri,
+) {
+    private val appContext = context.applicationContext
+
+    fun cleanupCache() {
+        val dir = updatesDir()
+        if (!dir.isDirectory) return
+        dir.listFiles().orEmpty().forEach { file ->
+            if (file.isFile && (file.name.endsWith(".part") || file.name.endsWith(".apk"))) {
+                file.delete()
+            }
+        }
+    }
+
+    fun checkForUpdate(includePrereleases: Boolean = true): OplAppUpdateCheckResult {
+        val currentSemVer = OplSemVer.parse(currentVersionName)
+        var best: Pair<OplSemVer, OplAppReleaseInfo>? = null
+        var latestTagSeen: String? = null
+        var succeededAny = false
+        var lastError: Throwable? = null
+
+        val apiResult = runCatching {
+            val body = fetchAllowlistedBytes(
+                url = "https://api.github.com/repos/$REPO/releases?per_page=20",
+                accept = "application/vnd.github+json",
+                apiHeaders = true,
+                limitBytes = MAX_API_BYTES,
+                errorPrefix = "检查应用更新失败",
+            )
+            JSONArray(body.toString(Charsets.UTF_8))
+        }
+        if (apiResult.isSuccess) {
+            succeededAny = true
+            val array = apiResult.getOrThrow()
+            for (i in 0 until array.length()) {
+                val entry = array.optJSONObject(i) ?: continue
+                if (entry.optBoolean("draft", false)) continue
+                val prerelease = entry.optBoolean("prerelease", false)
+                if (!includePrereleases && prerelease) continue
+                val tag = entry.optString("tag_name").trim()
+                val semVer = OplSemVer.parse(tag) ?: continue
+                if (latestTagSeen == null) latestTagSeen = tag
+                val assets = entry.optJSONArray("assets") ?: continue
+                val targetAsset = findAsset(assets, EXPECTED_ASSET) ?: continue
+                val downloadUrl = targetAsset.optString("browser_download_url")
+                if (runCatching { requireAllowlistedHttpsUrl(downloadUrl) }.isFailure) continue
+                val size = targetAsset.optLong("size", 0L)
+                if (size <= 0L || size > MAX_APK_BYTES) continue
+                val digest = parseSha256Digest(targetAsset.optString("digest", "").ifBlank { null })
+                    ?: findChecksumFromAssets(assets, EXPECTED_ASSET)
+                val info = OplAppReleaseInfo(
+                    tag = tag,
+                    version = formatVersion(semVer),
+                    assetName = EXPECTED_ASSET,
+                    downloadUrl = downloadUrl,
+                    sizeBytes = size,
+                    expectedSha256 = digest,
+                    notes = entry.optString("body").trim(),
+                    prerelease = prerelease,
+                )
+                if (best == null || semVer > best.first) best = semVer to info
+            }
+        } else {
+            lastError = apiResult.exceptionOrNull()
+            val atomResult = runCatching { checkViaAtom(includePrereleases) }
+            if (atomResult.isSuccess) {
+                succeededAny = true
+                val (seenTag, candidate) = atomResult.getOrThrow()
+                if (seenTag != null) latestTagSeen = seenTag
+                if (candidate != null) best = candidate
+            } else {
+                lastError = atomResult.exceptionOrNull()
+            }
+        }
+
+        if (!succeededAny && lastError != null) throw lastError
+        val candidate = best ?: return OplAppUpdateCheckResult.UpToDate(currentVersionName, latestTagSeen)
+        val isNewer = isCandidateNewer(currentSemVer, currentVersionName, candidate.first, candidate.second.tag)
+        return if (isNewer) {
+            OplAppUpdateCheckResult.UpdateAvailable(currentVersionName, candidate.second)
+        } else {
+            OplAppUpdateCheckResult.UpToDate(currentVersionName, candidate.second.tag)
+        }
+    }
+
+    private fun checkViaAtom(includePrereleases: Boolean): Pair<String?, Pair<OplSemVer, OplAppReleaseInfo>?> {
+        val atomXml = fetchAllowlistedBytes(
+            url = "https://github.com/$REPO/releases.atom",
+            accept = "application/atom+xml, application/xml, text/xml",
+            apiHeaders = false,
+            limitBytes = MAX_WEB_BYTES,
+            errorPrefix = "检查应用更新失败",
+        ).toString(Charsets.UTF_8)
+        val tags = parseAtomReleaseTags(atomXml, REPO)
+        val prioritized = (tags.filter { it.contains("android", ignoreCase = true) } + tags)
+            .distinct()
+            .mapNotNull { tag ->
+                val semVer = OplSemVer.parse(tag) ?: return@mapNotNull null
+                if (!includePrereleases && semVer.preTag != null) return@mapNotNull null
+                semVer to tag
+            }
+            .sortedByDescending { it.first }
+        val latestSeen = prioritized.firstOrNull()?.second
+        for ((semVer, tag) in prioritized.take(8)) {
+            val html = runCatching {
+                fetchAllowlistedBytes(
+                    url = "https://github.com/$REPO/releases/expanded_assets/$tag",
+                    accept = "text/html",
+                    apiHeaders = false,
+                    limitBytes = MAX_WEB_BYTES,
+                    errorPrefix = "读取发行资产失败",
+                ).toString(Charsets.UTF_8)
+            }.getOrNull() ?: continue
+            val names = parseExpandedAssetNames(html, REPO, tag)
+            if (EXPECTED_ASSET !in names) continue
+            val downloadUrl = "https://github.com/$REPO/releases/download/$tag/$EXPECTED_ASSET"
+            if (runCatching { requireAllowlistedHttpsUrl(downloadUrl) }.isFailure) continue
+            val checksumFile = CHECKSUM_ASSETS.firstOrNull { it in names }
+            val sha = checksumFile?.let { name ->
+                runCatching {
+                    val text = fetchAllowlistedBytes(
+                        url = "https://github.com/$REPO/releases/download/$tag/$name",
+                        accept = "text/plain",
+                        apiHeaders = false,
+                        limitBytes = MAX_WEB_BYTES,
+                        errorPrefix = "读取校验摘要失败",
+                    ).toString(Charsets.UTF_8)
+                    parseChecksumFromText(text, EXPECTED_ASSET)
+                }.getOrNull()
+            }
+            return latestSeen to (
+                semVer to OplAppReleaseInfo(
+                    tag = tag,
+                    version = formatVersion(semVer),
+                    assetName = EXPECTED_ASSET,
+                    downloadUrl = downloadUrl,
+                    sizeBytes = 0L,
+                    expectedSha256 = sha,
+                    notes = "",
+                    prerelease = semVer.preTag != null,
+                )
+            )
+        }
+        return latestSeen to null
+    }
+
+    fun downloadAndVerify(
+        release: OplAppReleaseInfo,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): File {
+        requireAllowlistedHttpsUrl(release.downloadUrl)
+        require(release.assetName == EXPECTED_ASSET) { "安装包文件名不匹配。" }
+        val dir = updatesDir().apply { mkdirs() }
+        val safeTag = release.tag.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val target = File(dir, "$safeTag-${release.assetName}")
+        val part = File(dir, "$safeTag-${release.assetName}.part")
+        part.delete()
+        val digest = MessageDigest.getInstance("SHA-256")
+        try {
+            openAllowlistedGet(release.downloadUrl, accept = "application/octet-stream", apiHeaders = false, timeoutMs = 120_000) { conn ->
+                val contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: release.sizeBytes
+                require(contentLength in 1L..MAX_APK_BYTES) { "更新包体积异常。" }
+                conn.inputStream.use { input ->
+                    FileOutputStream(part).use { output ->
+                        val buffer = ByteArray(128 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            require(total <= MAX_APK_BYTES) { "更新包超过允许大小。" }
+                            digest.update(buffer, 0, read)
+                            output.write(buffer, 0, read)
+                            onProgress(total, contentLength)
+                        }
+                        output.fd.sync()
+                        require(release.sizeBytes <= 0L || total == release.sizeBytes) {
+                            "下载大小不匹配（已下载 $total，预期 ${release.sizeBytes}）。"
+                        }
+                    }
+                }
+            }
+            val actualSha = digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
+            release.expectedSha256?.let { expected ->
+                require(actualSha.equals(expected, ignoreCase = true)) { "更新包 SHA-256 校验失败。" }
+            }
+            verifyDownloadedApkArchive(part)
+            if (target.exists()) target.delete()
+            check(part.renameTo(target)) { "保存已验证的安装包失败。" }
+            return target
+        } catch (error: Throwable) {
+            part.delete()
+            throw error
+        }
+    }
+
+    fun launchInstaller(apkFile: File): OplInstallLaunchResult {
+        require(apkFile.isFile) { "安装包不存在。" }
+        verifyDownloadedApkArchive(apkFile)
+        if (!appContext.packageManager.canRequestPackageInstalls()) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${appContext.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return OplInstallLaunchResult.NeedsInstallPermission(intent)
+        }
+        val uri = apkUriProvider(apkFile)
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        appContext.startActivity(installIntent)
+        return OplInstallLaunchResult.LaunchedInstaller
+    }
+
+    private fun verifyDownloadedApkArchive(apkFile: File) {
+        val pm = appContext.packageManager
+        val archiveInfo = pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+            ?: throw SecurityException("无法解析下载的安装包。")
+        require(archiveInfo.packageName == appContext.packageName) {
+            "更新包标识不匹配：${archiveInfo.packageName}"
+        }
+        val nextCode = archiveInfo.longVersionCode
+        require(nextCode >= currentVersionCode) {
+            "拒绝降级安装包（versionCode $nextCode < 当前 $currentVersionCode）。"
+        }
+        val archiveSigners = extractSignerSha256(archiveInfo)
+        require(archiveSigners.isNotEmpty()) { "更新包缺少签名证书。" }
+        val installedSigners = extractInstalledSignerSha256()
+        require(archiveSigners == installedSigners) {
+            "更新包签名证书与当前已安装应用不一致。"
+        }
+        if (!debugBuild) {
+            require(archiveSigners == setOf(PINNED_RELEASE_CERT_SHA256)) {
+                "正式版更新包未通过固定签名证书校验。"
+            }
+        }
+    }
+
+    private fun extractInstalledSignerSha256(): Set<String> {
+        val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            appContext.packageManager.getPackageInfo(
+                appContext.packageName,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            appContext.packageManager.getPackageInfo(appContext.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        }
+        return extractSignerSha256(pkgInfo)
+    }
+
+    private fun extractSignerSha256(info: android.content.pm.PackageInfo): Set<String> {
+        val signingInfo = info.signingInfo ?: return emptySet()
+        val signatures = if (signingInfo.hasMultipleSigners()) {
+            signingInfo.apkContentsSigners
+        } else {
+            signingInfo.signingCertificateHistory
+        }.orEmpty()
+        return signatures.map { sig ->
+            MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+                .joinToString("") { "%02x".format(Locale.ROOT, it) }
+        }.toSet()
+    }
+
+    private fun findAsset(assets: JSONArray, name: String): JSONObject? {
+        for (i in 0 until assets.length()) {
+            val item = assets.optJSONObject(i) ?: continue
+            if (item.optString("name") == name) return item
+        }
+        return null
+    }
+
+    private fun findChecksumFromAssets(assets: JSONArray, targetAsset: String): String? {
+        for (sumName in CHECKSUM_ASSETS) {
+            val sumAsset = findAsset(assets, sumName) ?: continue
+            val url = sumAsset.optString("browser_download_url")
+            if (runCatching { requireAllowlistedHttpsUrl(url) }.isFailure) continue
+            val text = runCatching {
+                fetchAllowlistedBytes(url, "text/plain", false, MAX_WEB_BYTES, "读取校验摘要失败").toString(Charsets.UTF_8)
+            }.getOrNull() ?: continue
+            parseChecksumFromText(text, targetAsset)?.let { return it }
+        }
+        return null
+    }
+
+    private fun fetchAllowlistedBytes(
+        url: String,
+        accept: String,
+        apiHeaders: Boolean,
+        limitBytes: Int,
+        errorPrefix: String,
+    ): ByteArray = openAllowlistedGet(url, accept, apiHeaders, 20_000) { conn ->
+        if (conn.responseCode !in 200..299) throw IOException("$errorPrefix（HTTP ${conn.responseCode}）。")
+        conn.inputStream.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val read = input.read(buf)
+                if (read < 0) break
+                require(read <= limitBytes - out.size()) { "更新元数据超出大小限制。" }
+                out.write(buf, 0, read)
+            }
+            out.toByteArray()
+        }
+    }
+
+    private fun <T> openAllowlistedGet(
+        initialUrl: String,
+        accept: String,
+        apiHeaders: Boolean,
+        timeoutMs: Int,
+        block: (HttpURLConnection) -> T,
+    ): T {
+        var current = initialUrl
+        repeat(6) {
+            requireAllowlistedHttpsUrl(current)
+            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 15_000
+                readTimeout = timeoutMs
+                requestMethod = "GET"
+                setRequestProperty("Accept", accept)
+                setRequestProperty("User-Agent", "one-person-lab-android/$currentVersionName")
+                if (apiHeaders) setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+            }
+            val code = conn.responseCode
+            if (code in setOf(301, 302, 303, 307, 308)) {
+                val location = conn.getHeaderField("Location")
+                conn.disconnect()
+                require(!location.isNullOrBlank()) { "Redirect missing Location" }
+                current = URI(current).resolve(location).toString()
+                return@repeat
+            }
+            try {
+                if (code !in 200..299) throw IOException("下载更新失败（HTTP $code）。")
+                return block(conn)
+            } finally {
+                conn.disconnect()
+            }
+        }
+        throw IOException("检查更新重定向次数过多。")
+    }
+
+    private fun updatesDir(): File = File(appContext.cacheDir, "updates")
+
+    companion object {
+        internal const val REPO = "gaofeng21cn/one-person-lab-app"
+        internal const val EXPECTED_ASSET = "OnePersonLab-Android-arm64.apk"
+        private val CHECKSUM_ASSETS = listOf("Android-SHA256SUMS.txt", "SHA256SUMS.txt")
+        internal const val PINNED_RELEASE_CERT_SHA256 =
+            "06656ff9f6f32d4e42670b3128391a8f6d5d350057ad816e049114b41923e814"
+        private const val MAX_API_BYTES = 2 * 1024 * 1024
+        private const val MAX_WEB_BYTES = 256 * 1024
+        private const val MAX_APK_BYTES = 256L * 1024 * 1024
+        internal val ALLOWED_GITHUB_HOSTS = setOf(
+            "api.github.com",
+            "github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com",
+        )
+
+        private fun formatVersion(semVer: OplSemVer): String =
+            "${semVer.major}.${semVer.minor}.${semVer.patch}" +
+                (semVer.preTag?.let { "-$it" + (semVer.preNumber?.let { n -> ".$n" } ?: "") } ?: "")
+
+        internal fun parseAtomReleaseTags(xml: String, repo: String): List<String> {
+            val pattern = Regex("/${Regex.escape(repo)}/releases/tag/([^\"<\\s?#]+)")
+            return pattern.findAll(xml).mapNotNull { match ->
+                runCatching { URLDecoder.decode(match.groupValues[1], "UTF-8").trim() }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+            }.distinct().toList()
+        }
+
+        internal fun parseExpandedAssetNames(html: String, repo: String, tag: String): Set<String> {
+            val encodedTag = URLEncoder.encode(tag, "UTF-8").replace("+", "%20")
+            val tagPattern = "(?:${Regex.escape(tag)}|${Regex.escape(encodedTag)})"
+            val pattern = Regex("/${Regex.escape(repo)}/releases/download/$tagPattern/([^\"<\\s?#]+)")
+            return pattern.findAll(html).mapNotNull { match ->
+                runCatching { URLDecoder.decode(match.groupValues[1], "UTF-8").trim() }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+            }.toSet()
+        }
+
+        internal fun requireAllowlistedHttpsUrl(rawUrl: String) {
+            val uri = URI(rawUrl)
+            val scheme = uri.scheme?.lowercase(Locale.ROOT)
+            val host = uri.host?.lowercase(Locale.ROOT)
+            require(scheme == "https" && uri.rawUserInfo == null && host in ALLOWED_GITHUB_HOSTS) {
+                "拒绝访问未授权的更新域名：$host"
+            }
+        }
+
+        internal fun parseSha256Digest(raw: String?): String? {
+            val trimmed = raw?.trim()?.lowercase(Locale.ROOT) ?: return null
+            val hex = if (trimmed.startsWith("sha256:")) trimmed.removePrefix("sha256:") else trimmed
+            return hex.takeIf { it.matches(Regex("^[0-9a-f]{64}$")) }
+        }
+
+        internal fun parseChecksumFromText(text: String, assetName: String): String? {
+            for (line in text.lineSequence()) {
+                val trimmed = line.trim()
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+                val parts = trimmed.split(Regex("\\s+"), limit = 2)
+                if (parts.size != 2) continue
+                val digest = parseSha256Digest(parts[0]) ?: continue
+                val file = parts[1].removePrefix("*").substringAfterLast('/')
+                if (file == assetName) return digest
+            }
+            return null
+        }
+
+        internal fun isCandidateNewer(
+            currentSemVer: OplSemVer?,
+            currentVersionName: String,
+            candidateSemVer: OplSemVer,
+            candidateTag: String,
+        ): Boolean {
+            if (currentSemVer == null) {
+                return candidateTag.removePrefix("android-").removePrefix("v") != currentVersionName
+            }
+            return candidateSemVer > currentSemVer
+        }
+    }
+}

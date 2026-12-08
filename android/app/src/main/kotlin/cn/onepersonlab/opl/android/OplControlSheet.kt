@@ -1,0 +1,318 @@
+package cn.onepersonlab.opl.android
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import cn.onepersonlab.opl.android.runtime.LocalRemoteAccessStatus
+import cn.onepersonlab.opl.android.runtime.LocalRemotePairing
+import cn.onepersonlab.opl.android.runtime.LocalRuntimeSnapshot
+import cn.onepersonlab.opl.android.runtime.LocalRuntimeStatus
+import cn.onepersonlab.opl.android.runtime.WorkspaceActivity
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun OplControlSheet(
+    snapshot: LocalRuntimeSnapshot,
+    remoteStatus: LocalRemoteAccessStatus?,
+    runtimeAvailableVersion: String?,
+    runtimeProgress: Float?,
+    runtimeMessage: String?,
+    appUpdateState: OplAppUpdateUiState,
+    recentLogs: List<String>,
+    onDismiss: () -> Unit,
+    onReloadWebView: () -> Unit,
+    onRestartRuntime: () -> Unit,
+    onStopRuntime: () -> Unit,
+    onRefreshRemote: () -> Unit,
+    onToggleRemote: (Boolean) -> Unit,
+    pairingResult: LocalRemotePairing?,
+    pairingBusy: Boolean,
+    onDismissPairing: () -> Unit,
+    onCreatePairing: () -> Unit,
+    onQuickGatewayLogin: (email: String, password: String) -> Unit,
+    onCheckRuntimeUpdate: () -> Unit,
+    onInstallRuntimeUpdate: () -> Unit,
+    onRollbackRuntime: () -> Unit,
+    onCheckAppUpdate: () -> Unit,
+    onDownloadAndInstallApp: () -> Unit,
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var showSyncForm by remember { mutableStateOf(false) }
+    var syncEmail by remember { mutableStateOf("") }
+    var syncPassword by remember { mutableStateOf("") }
+    var showLogs by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("One Person Lab · 设备控制", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        buildString {
+                            append("内核 v${snapshot.version ?: "--"}")
+                            if (snapshot.seccompAccelerated == true) append(" · seccomp 加速")
+                            append(" · link2symlink")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onDismiss) { Text("完成") }
+            }
+
+            // 1. Kernel & WebView section
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("本机运行环境", style = MaterialTheme.typography.titleSmall)
+                    Text(snapshot.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (snapshot.status == LocalRuntimeStatus.RUNNING) {
+                            Button(onClick = { onReloadWebView(); onDismiss() }) { Text("刷新工作台") }
+                            OutlinedButton(onClick = onRestartRuntime) { Text("重启内核") }
+                            TextButton(onClick = { onStopRuntime(); onDismiss() }) { Text("停止") }
+                        } else {
+                            Button(onClick = onRestartRuntime) { Text("启动本机内核") }
+                        }
+                    }
+                }
+            }
+
+            // 2. Remote Link access section (for controlling this tablet from OPL Link iOS / Android / Web)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("跨设备远控接入（OPL Link）", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        TextButton(onClick = onRefreshRemote) { Text("刷新") }
+                    }
+                    Text(
+                        describeRemoteAccess(remoteStatus),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (snapshot.status == LocalRuntimeStatus.RUNNING) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val enabled = remoteStatus?.enabled == true
+                            OutlinedButton(onClick = { onToggleRemote(!enabled) }) {
+                                Text(if (enabled) "关闭远控接入" else "开启远控接入")
+                            }
+                            OutlinedButton(enabled = !pairingBusy, onClick = onCreatePairing) {
+                                Text(if (pairingBusy) "生成中…" else "生成配对码")
+                            }
+                            TextButton(onClick = { showSyncForm = !showSyncForm }) { Text("OPL 账号登录") }
+                        }
+                        if (showSyncForm) {
+                            OutlinedTextField(
+                                value = syncEmail,
+                                onValueChange = { syncEmail = it },
+                                singleLine = true,
+                                label = { Text("OPL Gateway 账号邮箱") },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = syncPassword,
+                                onValueChange = { syncPassword = it },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                label = { Text("密码") },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    enabled = syncEmail.isNotBlank() && syncPassword.isNotEmpty(),
+                                    onClick = {
+                                        val pw = syncPassword
+                                        syncPassword = ""
+                                        showSyncForm = false
+                                        onQuickGatewayLogin(syncEmail.trim(), pw)
+                                    },
+                                ) { Text("登录并激活双模型") }
+                                TextButton(onClick = { syncPassword = ""; showSyncForm = false }) { Text("取消") }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Dual OTA updates (Android APK + Linux ARM64 runtime + rollback)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("自动更新与回滚", style = MaterialTheme.typography.titleSmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("安卓客户端 v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
+                            appUpdateState.statusText?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (appUpdateState.availableRelease != null && appUpdateState.downloadProgress == null) {
+                            Button(onClick = onDownloadAndInstallApp) { Text("升级 v${appUpdateState.availableRelease.version}") }
+                        } else {
+                            OutlinedButton(enabled = !appUpdateState.checking && appUpdateState.downloadProgress == null, onClick = onCheckAppUpdate) {
+                                Text(if (appUpdateState.checking) "检查中…" else "检查应用更新")
+                            }
+                        }
+                    }
+                    appUpdateState.downloadProgress?.let { progress ->
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    }
+
+                    HorizontalDivider()
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Linux ARM64 运行环境 v${snapshot.version ?: "--"}", style = MaterialTheme.typography.bodyMedium)
+                            runtimeMessage?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        if (runtimeAvailableVersion != null) {
+                            Button(enabled = runtimeProgress == null, onClick = onInstallRuntimeUpdate) {
+                                Text("升级 v$runtimeAvailableVersion")
+                            }
+                        } else {
+                            OutlinedButton(enabled = runtimeProgress == null, onClick = onCheckRuntimeUpdate) { Text("检查内核更新") }
+                        }
+                    }
+                    runtimeProgress?.let { progress ->
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    }
+                    snapshot.previousVersion?.let { prev ->
+                        TextButton(enabled = runtimeProgress == null, onClick = onRollbackRuntime) {
+                            Text("回滚到上一版本 v$prev")
+                        }
+                    }
+                }
+            }
+
+            // 4. Workspace & System Keep-Alive & Logs
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = { context.startActivity(Intent(context, WorkspaceActivity::class.java)) },
+                ) { Text("工作区 (/projects)") }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                    },
+                ) { Text("后台保活白名单") }
+            }
+
+            TextButton(onClick = { showLogs = !showLogs }) {
+                Text(if (showLogs) "收起最近内核日志" else "查看最近内核日志（${recentLogs.size} 行）")
+            }
+            if (showLogs) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = if (recentLogs.isEmpty()) "暂无输出日志。" else recentLogs.takeLast(35).joinToString("\n"),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+    }
+
+    pairingResult?.let { pairing ->
+        AlertDialog(
+            onDismissRequest = onDismissPairing,
+            title = { Text("本机远程配对码（120 秒有效）") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (pairing.fingerprint.isNotBlank()) {
+                        Text("主机指纹：${pairing.fingerprint}", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text(pairing.link, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    clipboard.setText(AnnotatedString(pairing.link))
+                    onDismissPairing()
+                }) { Text("复制配对链接") }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissPairing) { Text("关闭") }
+            },
+        )
+    }
+}
+
+internal fun describeRemoteAccess(status: LocalRemoteAccessStatus?): String {
+    if (status == null) return "远程状态同步中…在工作台内登录 OPL Gateway 后即可被其他设备发现与连接。"
+    val reason = status.reasonCode
+    return when {
+        status.status == "account_required" || reason == "account_required" ->
+            "需在工作台或上方登录 OPL Gateway 账号后才能开启跨设备远控。"
+        status.status in setOf("connected", "online", "ready") && status.enabled ->
+            "远控在线 · 跨设备可达（link.medopl.com，已授权设备 ${status.deviceCount} 台）"
+        status.status in setOf("connecting", "reconnecting") && status.enabled ->
+            "正在连接 OPL Link 远控中继…"
+        !status.enabled || status.status in setOf("disabled", "off") ->
+            "远控接入已关闭，点击「开启远控接入」可由 iPhone / Mac / OPL Link 远程连接这台设备。"
+        else -> "当前状态：${status.status}" + (reason?.let { "（$it）" } ?: "")
+    }
+}
