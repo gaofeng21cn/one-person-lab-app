@@ -177,7 +177,9 @@ export function prepareStandardReleasePayload(env: NodeJS.ProcessEnv = process.e
     contract: shellPaths.contract,
     shellRoot: shellPaths.shellRoot,
   });
-  const fleetBridgePayload = process.platform === 'darwin' || env.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD === 'true'
+  const fleetBridgePayload = process.platform === 'darwin'
+    || process.platform === 'win32'
+    || env.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD === 'true'
     ? prepareFleetBridgePayload(shellPaths.shellRoot, env)
     : null;
   if (resolveShellAdapterIdentity(shellPaths.contract) === 'opl-studio') {

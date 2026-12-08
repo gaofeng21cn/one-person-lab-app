@@ -2,12 +2,40 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const archiveName = 'OPL-Fleet-Bridge-Embedded.tar.zst';
+const defaultArchiveByPlatform = {
+  darwin: 'OPL-Fleet-Bridge-Embedded.tar.zst',
+  win32: 'OPL-Fleet-Bridge-Windows-Embedded.zip',
+} as const;
 const manifestName = 'manifest.json';
 const resourceDirectory = 'opl-fleet-bridge';
 const schema = 'opl_fleet_bridge_embedded_bundle.v1';
 
-function payloadFiles(resourcesRoot: string) {
+function defaultArchiveName(platform: NodeJS.Platform = process.platform): string {
+  return platform === 'win32' ? defaultArchiveByPlatform.win32 : defaultArchiveByPlatform.darwin;
+}
+
+function readDeclaredArchiveName(manifestPath: string, fallbackPlatform: NodeJS.Platform = process.platform): string {
+  try {
+    const record = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (typeof record?.archive_name === 'string' && record.archive_name.trim()) {
+      const candidate = record.archive_name.trim();
+      if (candidate.includes('/') || candidate.includes('\\') || candidate === '.' || candidate === '..') {
+        throw new Error(`Invalid Fleet Bridge archive_name in manifest: ${manifestPath}`);
+      }
+      return candidate;
+    }
+    if (record?.platform === 'win32' || record?.platform === 'darwin') {
+      return defaultArchiveName(record.platform);
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Invalid Fleet Bridge archive_name')) {
+      throw error;
+    }
+  }
+  return defaultArchiveName(fallbackPlatform);
+}
+
+function payloadFiles(resourcesRoot: string, archiveName = defaultArchiveName()) {
   const directory = path.join(resourcesRoot, resourceDirectory);
   return {
     directory,
@@ -40,22 +68,34 @@ function verifyPayload(archive: string, manifest: string): string {
   return actual;
 }
 
-export function verifyFleetBridgePayload(resourcesRoot: string, required = false) {
-  const { directory, archive, manifest } = payloadFiles(resourcesRoot);
-  const stat = fs.lstatSync(directory, { throwIfNoEntry: false });
-  if (!stat || (stat.isDirectory() && !fs.lstatSync(archive, { throwIfNoEntry: false }))) {
+export function verifyFleetBridgePayload(
+  resourcesRoot: string,
+  required = false,
+  platform: NodeJS.Platform = process.platform,
+) {
+  const initial = payloadFiles(resourcesRoot, defaultArchiveName(platform));
+  const stat = fs.lstatSync(initial.directory, { throwIfNoEntry: false });
+  if (!stat) {
+    if (required) throw new Error(`Required Fleet Bridge payload is missing: ${initial.archive}`);
+    return null;
+  }
+  if (!stat.isDirectory()) throw new Error(`Fleet Bridge resource path must be a directory: ${initial.directory}`);
+  const archiveName = fs.lstatSync(initial.manifest, { throwIfNoEntry: false })
+    ? readDeclaredArchiveName(initial.manifest, platform)
+    : defaultArchiveName(platform);
+  const { directory, archive, manifest } = payloadFiles(resourcesRoot, archiveName);
+  if (!fs.lstatSync(archive, { throwIfNoEntry: false }) && !fs.lstatSync(manifest, { throwIfNoEntry: false })) {
     if (required) throw new Error(`Required Fleet Bridge payload is missing: ${archive}`);
     return null;
   }
-  if (!stat.isDirectory()) throw new Error(`Fleet Bridge resource path must be a directory: ${directory}`);
   return { directory, archive, manifest, sha256: verifyPayload(archive, manifest) };
 }
 
-function materializePayload(resourcesRoot: string, archive: string, manifest: string) {
+function materializePayload(resourcesRoot: string, archive: string, manifest: string, archiveName: string) {
   fs.mkdirSync(resourcesRoot, { recursive: true });
-  const target = payloadFiles(resourcesRoot);
+  const target = payloadFiles(resourcesRoot, archiveName);
   const stage = fs.mkdtempSync(path.join(resourcesRoot, '.opl-fleet-bridge-'));
-  const staged = payloadFiles(stage);
+  const staged = payloadFiles(stage, archiveName);
   const previous = path.join(stage, 'previous');
   let keepPrevious = false;
   try {
@@ -94,7 +134,8 @@ export function prepareFleetBridgePayload(shellRoot: string, env: NodeJS.Process
       throw new Error('Set both OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE and OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST.');
     }
     verifyPayload(archive, manifest);
-    return materializePayload(resourcesRoot, archive, manifest);
+    const resolvedArchiveName = readDeclaredArchiveName(manifest);
+    return materializePayload(resourcesRoot, archive, manifest, resolvedArchiveName);
   }
   return verifyFleetBridgePayload(resourcesRoot, env.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD === 'true');
 }
@@ -110,5 +151,5 @@ export function syncFleetBridgePayload(
     && fs.readFileSync(existing.manifest).equals(fs.readFileSync(payload.manifest))) {
     return existing;
   }
-  return materializePayload(resourcesRoot, payload.archive, payload.manifest);
+  return materializePayload(resourcesRoot, payload.archive, payload.manifest, path.basename(payload.archive));
 }

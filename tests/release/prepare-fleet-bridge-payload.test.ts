@@ -103,3 +103,43 @@ test('macOS Fleet Bridge provisioning honors opt-out, headless and explicit skip
   assert.equal(invalid.status, 1);
   assert.equal(fs.existsSync(receipt), false);
 });
+
+test('Windows Fleet Bridge zip payload resolves manifest archive_name and rejects unsafe names', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-fleet-bridge-win-test-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const archive = path.join(root, 'source.zip');
+  const manifest = path.join(root, 'source.manifest.json');
+  const bytes = Buffer.from('win-zip-fixture');
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  fs.writeFileSync(archive, bytes);
+  fs.writeFileSync(manifest, JSON.stringify({
+    schema: 'opl_fleet_bridge_embedded_bundle.v1',
+    platform: 'win32',
+    arch: 'x64',
+    version: '1.0.14',
+    build: '1001400',
+    archive_name: 'OPL-Fleet-Bridge-Windows-Embedded.zip',
+    size_bytes: bytes.length,
+    sha256,
+  }));
+  const shellRoot = path.join(root, 'shell');
+  const prepared = prepareFleetBridgePayload(shellRoot, {
+    OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE: archive,
+    OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST: manifest,
+  })!;
+  assert.equal(path.basename(prepared.archive), 'OPL-Fleet-Bridge-Windows-Embedded.zip');
+  assert.deepEqual(verifyFleetBridgePayload(path.join(shellRoot, 'resources'), true), prepared);
+
+  fs.writeFileSync(manifest, JSON.stringify({
+    schema: 'opl_fleet_bridge_embedded_bundle.v1',
+    platform: 'win32',
+    build: '1001400',
+    archive_name: '../escape.zip',
+    size_bytes: bytes.length,
+    sha256,
+  }));
+  assert.throws(() => prepareFleetBridgePayload(shellRoot, {
+    OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE: archive,
+    OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST: manifest,
+  }), /Invalid Fleet Bridge archive_name/);
+});
