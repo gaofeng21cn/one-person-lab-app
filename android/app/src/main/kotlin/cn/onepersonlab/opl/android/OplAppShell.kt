@@ -484,6 +484,25 @@ internal fun OplAppShell(
                         .onFailure { runtimeMessage = it.message }
                 }
             },
+            onToggleRemoteHarness = { toggleIds, enable ->
+                scope.launch {
+                    val targetSet = toggleIds.toSet()
+                    val currentHarnesses = remoteStatus?.harnesses.orEmpty()
+                    val nextIds = currentHarnesses
+                        .filter { if (it.id in targetSet) enable else it.enabled }
+                        .map { it.id }
+                    runCatching { withContext(Dispatchers.IO) { runtimeManager.setRemoteHarnesses(nextIds) } }
+                        .onSuccess { remoteStatus = it }
+                        .onFailure { runtimeMessage = it.message }
+                }
+            },
+            onRevokeRemoteDevice = { deviceId ->
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { runtimeManager.revokeRemoteDevice(deviceId) } }
+                        .onSuccess { remoteStatus = it }
+                        .onFailure { runtimeMessage = it.message }
+                }
+            },
             pairingResult = pairingResult,
             pairingBusy = pairingBusy,
             onDismissPairing = { pairingResult = null },

@@ -23,6 +23,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +40,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import cn.onepersonlab.opl.android.runtime.LocalRemoteAccessStatus
+import cn.onepersonlab.opl.android.runtime.LocalRemoteDevice
+import cn.onepersonlab.opl.android.runtime.LocalRemoteHarness
 import cn.onepersonlab.opl.android.runtime.LocalRemotePairing
 import cn.onepersonlab.opl.android.runtime.LocalRuntimeSnapshot
 import cn.onepersonlab.opl.android.runtime.LocalRuntimeStatus
@@ -60,6 +63,8 @@ internal fun OplControlSheet(
     onStopRuntime: () -> Unit,
     onRefreshRemote: () -> Unit,
     onToggleRemote: (Boolean) -> Unit,
+    onToggleRemoteHarness: (harnessIds: List<String>, enabled: Boolean) -> Unit = { _, _ -> },
+    onRevokeRemoteDevice: (deviceId: String) -> Unit = {},
     pairingResult: LocalRemotePairing?,
     pairingBusy: Boolean,
     onDismissPairing: () -> Unit,
@@ -181,6 +186,46 @@ internal fun OplControlSheet(
                                     },
                                 ) { Text("登录并激活双模型") }
                                 TextButton(onClick = { syncPassword = ""; showSyncForm = false }) { Text("取消") }
+                            }
+                        }
+                        val harnessGroups = groupRemoteHarnesses(remoteStatus?.harnesses.orEmpty())
+                        if (harnessGroups.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text("可远程访问的引擎", style = MaterialTheme.typography.labelLarge)
+                            harnessGroups.forEach { group ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(group.title, style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            group.detail,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = group.enabled,
+                                        onCheckedChange = { checked ->
+                                            onToggleRemoteHarness(group.harnessIds, checked)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        val devices = remoteStatus?.devices.orEmpty()
+                        if (devices.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text("已授权远控设备", style = MaterialTheme.typography.labelLarge)
+                            devices.forEach { device ->
+                                RemoteDeviceRow(
+                                    device = device,
+                                    onRevoke = {
+                                        if (device.id.isNotBlank()) onRevokeRemoteDevice(device.id)
+                                    },
+                                )
                             }
                         }
                     }
@@ -314,5 +359,73 @@ internal fun describeRemoteAccess(status: LocalRemoteAccessStatus?): String {
         !status.enabled || status.status in setOf("disabled", "off") ->
             "远控接入已关闭，点击「开启远控接入」可由 iPhone / Mac / OPL Link 远程连接这台设备。"
         else -> "当前状态：${status.status}" + (reason?.let { "（$it）" } ?: "")
+    }
+}
+
+private data class RemoteHarnessGroupUi(
+    val key: String,
+    val title: String,
+    val detail: String,
+    val enabled: Boolean,
+    val harnessIds: List<String>,
+)
+
+private fun groupRemoteHarnesses(harnesses: List<LocalRemoteHarness>): List<RemoteHarnessGroupUi> {
+    if (harnesses.isEmpty()) return emptyList()
+    val grouped = LinkedHashMap<String, MutableList<LocalRemoteHarness>>()
+    for (item in harnesses) {
+        val key = if (item.id == "antigravity-cli" || item.id == "antigravity-desktop" || item.kind == "antigravity") {
+            "antigravity"
+        } else {
+            item.id
+        }
+        grouped.getOrPut(key) { mutableListOf() }.add(item)
+    }
+    return grouped.entries.map { (key, items) ->
+        val first = items.first()
+        val enabledItems = items.filter { it.enabled }
+        val enabled = enabledItems.isNotEmpty()
+        val online = enabledItems.any { it.online }
+        val readOnly = online && enabledItems.filter { it.online }.all { it.mode == "readonly" }
+        val title = when (key) {
+            "codex" -> "Codex"
+            "antigravity" -> "Antigravity"
+            else -> first.name
+        }
+        val detail = when {
+            !enabled -> "已关闭，不对手机暴露"
+            readOnly -> "在线 · 实时只读监控中"
+            online -> "在线 · 可远程发起与继续对话"
+            else -> first.statusDetail ?: "未检测到可用运行态"
+        }
+        RemoteHarnessGroupUi(
+            key = key,
+            title = title,
+            detail = detail,
+            enabled = enabled,
+            harnessIds = items.map { it.id },
+        )
+    }
+}
+
+@Composable
+private fun RemoteDeviceRow(
+    device: LocalRemoteDevice,
+    onRevoke: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(device.name.ifBlank { device.id }, style = MaterialTheme.typography.bodyMedium)
+            if (device.id.isNotBlank() && device.id != device.name) {
+                Text(device.id, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (device.id.isNotBlank()) {
+            TextButton(onClick = onRevoke) { Text("断开") }
+        }
     }
 }

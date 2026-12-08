@@ -5,8 +5,8 @@ Standalone fullscreen Android edition of [One Person Lab](https://github.com/gao
 ## Capabilities
 
 - **100% Fullscreen Studio WebUI**: Automatically boots the verified local runtime and enters the fullscreen `opl-studio` workbench with proper edge-to-edge safe-area & soft-keyboard insets.
-- **Unobtrusive Native Control Sheet**: Draggable edge pill and notification actions provide kernel restart/stop, 1-tap APK + runtime dual OTA updates with atomic rollback, SAF `/projects` workspace import/export, OPL Link remote pairing, and sanitized runtime logs.
-- **On-Device Engine Stack**: PRoot with cached `seccomp-bpf` hardware acceleration, `--link2symlink` emulation, live DNS synchronization, `NODE_COMPILE_CACHE`, foreground keep-alive (`WAKE_LOCK` + `WIFI_MODE_FULL_LOW_LATENCY`), and dual backends (**Codex** + **Antigravity / `agy`**).
+- **Unobtrusive Native Control Sheet**: Draggable edge pill and notification actions provide kernel restart/stop, 1-tap APK + runtime dual OTA updates with atomic rollback, SAF `/projects` workspace import/export, unified OPL Link pairing with per-harness (`Codex` + `Antigravity`) remote switches and paired-device revocation, and sanitized runtime logs.
+- **On-Device Engine Stack & Unified Link Host**: PRoot with cached `seccomp-bpf` hardware acceleration, `--link2symlink` emulation, live DNS synchronization, `NODE_COMPILE_CACHE`, foreground keep-alive (`WAKE_LOCK` + `WIFI_MODE_FULL_LOW_LATENCY`), dual backends (**Codex** + **Antigravity / `embedded_gemini_l2`**), and in-process `@one-person-lab/opl-link-host` embedding (`OPL_LINK_HOST_PLATFORM=android`) matching Desktop OPL Fleet Bridge and Cloud WebUI capabilities.
 - **Companion Separation**: Pure remote-control companion duties live in the sibling [OPL Link Android](https://github.com/gaofeng21cn/opl-link-android) (`cn.onepersonlab.opl.link`) repository, which can remotely control this Android device or desktop hosts via `link.medopl.com`.
 
 ## Installation & OTA Channels

@@ -80,7 +80,7 @@
         "capabilities"
       ],
       "optional_output": {
-        "harnesses": "standalone_host_descriptors_with_id_kind_name_mode_online_and_capabilities; absent_for_integrated_studio"
+        "harnesses": "host_descriptors_with_id_kind_name_mode_online_and_capabilities_across_standalone_and_embedded_hosts"
       }
     },
     "POST /invoke": {
