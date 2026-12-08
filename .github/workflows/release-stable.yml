@@ -1186,7 +1186,11 @@ jobs:
             binary="$(find "$tool_root" -type f -name "$tool" -print -quit)"
             [ -n "$binary" ] || { echo "$tool executable missing from verified archive" >&2; exit 1; }
             chmod +x "$binary"
-            echo "OPL_FULL_${tool^^}_BIN=$binary" >> "$GITHUB_ENV"
+            if [ -f "$(dirname "$binary")/${tool}.bin" ]; then
+              chmod +x "$(dirname "$binary")/${tool}.bin"
+            fi
+            tool_upper="$(printf '%s' "$tool" | tr '[:lower:]' '[:upper:]')"
+            echo "OPL_FULL_${tool_upper}_BIN=$binary" >> "$GITHUB_ENV"
             echo "$(dirname "$binary")" >> "$GITHUB_PATH"
           done
 
