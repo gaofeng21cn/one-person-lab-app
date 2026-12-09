@@ -513,6 +513,13 @@ internal fun OplAppShell(
                         .onFailure { runtimeMessage = it.message }
                 }
             },
+            onSetRemoteApprovalMode = { mode ->
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { runtimeManager.setRemoteApprovalMode(mode) } }
+                        .onSuccess { remoteStatus = it }
+                        .onFailure { runtimeMessage = it.message }
+                }
+            },
             onRevokeRemoteDevice = { deviceId ->
                 scope.launch {
                     runCatching { withContext(Dispatchers.IO) { runtimeManager.revokeRemoteDevice(deviceId) } }
@@ -677,7 +684,7 @@ private fun MinimalRuntimeBootstrapScreen(
                 if (starting && runtimeProgress == null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("PRoot + seccomp + link2symlink 启动中…", style = MaterialTheme.typography.labelMedium)
+                        Text("本地运行环境启动中…", style = MaterialTheme.typography.labelMedium)
                     }
                 }
 

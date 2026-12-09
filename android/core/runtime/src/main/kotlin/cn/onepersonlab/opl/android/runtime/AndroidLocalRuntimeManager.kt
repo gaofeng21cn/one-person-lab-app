@@ -137,6 +137,12 @@ class AndroidLocalRuntimeManager(context: Context) {
     }
 
     @Synchronized
+    fun setRemoteApprovalMode(approvalMode: String): LocalRemoteAccessStatus {
+        val (expectedPort, password) = runningAdminCredentials()
+        return LocalStudioLoopbackClient.setRemoteApprovalMode(expectedPort, password, approvalMode)
+    }
+
+    @Synchronized
     fun revokeRemoteDevice(deviceId: String): LocalRemoteAccessStatus {
         val (expectedPort, password) = runningAdminCredentials()
         return LocalStudioLoopbackClient.revokeRemoteDevice(expectedPort, password, deviceId)

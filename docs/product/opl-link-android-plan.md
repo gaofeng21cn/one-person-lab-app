@@ -5,7 +5,7 @@ Purpose: `android_product_architecture_and_delivery_plan`
 State: `phase1_delivered_p2_deferred_local_host`
 Related SSOT: [`opl-link.md`](opl-link.md) · [`app-remote-companion.json`](../../contracts/app-remote-companion.json) · [`app-remote-companion-wire.json`](../../contracts/app-remote-companion-wire.json) · [`app-remote-companion-internet.json`](../../contracts/app-remote-companion-internet.json) · [`app-remote-companion-extensions.json`](../../contracts/app-remote-companion-extensions.json) · [`app-shell-adapter.json`](../../contracts/app-shell-adapter.json)
 
-> **跨端定位（2026-12 更新）**：OPL Link 全生态已确立 **Cloud 端（`web/` + `host/` + `service/`，公网入口 `https://remote.medopl.com`）P0 主战场 → iOS / macOS P1 → Android P2 非日常维护（仅按需批量对齐发版）**。Android 用户默认优先推荐直接通过 Chrome / 浏览器访问 **Cloud Web PWA（`https://remote.medopl.com`，支持安装到主屏幕）** 获得与主线零时差的新能力；原生 `opl-link-android` (`baseRelease`) 面向需要系统 Keystore、Share Sheet 接入、原生 WebRTC 穿透与离线草稿的用户提供服务。Phase 0 本机 ARM64 PRoot + Studio + Codex 链路已在 AVD 上证实技术可行，`localHost` 模块与[Android 本机节点合同](../../contracts/app-android-local-host.json) 予以保留但**暂缓投入产品化与上架**，待明确外部离线 Codex 需求或 Android 15/16+ AVF（Linux Terminal）成熟后再评估解冻。[多 Harness 宿主设计](opl-link-universal-host.md) · [Android 交付进度](https://github.com/gaofeng21cn/opl-link-android/blob/main/docs/delivery-plan.md)
+> **跨端定位（2026-12 更新）**：OPL Link 全生态已确立 **Cloud 端（`web/` + `host/` + `service/`，公网入口 `https://link.medopl.com`）P0 主战场 → iOS / macOS P1 → Android P2 非日常维护（仅按需批量对齐发版）**。Android 用户默认优先推荐直接通过 Chrome / 浏览器访问 **Cloud Web PWA（`https://link.medopl.com`，支持安装到主屏幕）** 获得与主线零时差的新能力；原生 `opl-link-android` (`baseRelease`) 面向需要系统 Keystore、Share Sheet 接入、原生 WebRTC 穿透与离线草稿的用户提供服务。Phase 0 本机 ARM64 PRoot + Studio + Codex 链路已在 AVD 上证实技术可行，`localHost` 模块与[Android 本机节点合同](../../contracts/app-android-local-host.json) 予以保留但**暂缓投入产品化与上架**，待明确外部离线 Codex 需求或 Android 15/16+ AVF（Linux Terminal）成熟后再评估解冻。[多 Harness 宿主设计](opl-link-universal-host.md) · [Android 交付进度](https://github.com/gaofeng21cn/opl-link-android/blob/main/docs/delivery-plan.md)
 
 ---
 
@@ -213,4 +213,4 @@ flowchart LR
 | **1. 源码仓布局** | 独立 **`opl-link-android`** 仓库，不放入 `opl-link/android/` | `opl-link` 专注 Cloud Web/Host/Service（P0）与 iOS/macOS（P1）；`opl-link-android` 专司 Android Kotlin/Gradle 栈 |
 | **2. 测试与验证基线** | 本地采用 **ARM64 Android 15/16 AVD（小米手机与平板 Profile）** 验证 | 本地门禁仅代表 `emulator_qualified`；真机 HyperOS 与蜂窝网表现靠灰度反馈收集 |
 | **3. 本机工作区存储** | 私有高速内部存储（`filesDir` POSIX 目录）+ `DocumentsProvider` + SAF 导入/导出 | 已在 `localHostDebug` 落地；保障原生 POSIX 语义与外部文件可读性 |
-| **4. 端侧优先级与默认入口** | **P0 Cloud Web (`https://remote.medopl.com` PWA) 主战 → P1 iOS/macOS → P2 Android 原生按需对齐** | 优先推荐 Android 用户通过浏览器将 Cloud Web 安装为 PWA；原生 `base` APK (`v0.2.x-beta`) 服务高原生需求与外部反馈用户，Phase 2/3 暂缓 |
+| **4. 端侧优先级与默认入口** | **P0 Cloud Web (`https://link.medopl.com` PWA) 主战 → P1 iOS/macOS → P2 Android 原生按需对齐** | 优先推荐 Android 用户通过浏览器将 Cloud Web 安装为 PWA；原生 `base` APK (`v0.2.x-beta`) 服务高原生需求与外部反馈用户，Phase 2/3 暂缓 |

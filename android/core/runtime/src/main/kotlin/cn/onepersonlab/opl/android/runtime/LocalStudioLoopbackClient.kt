@@ -19,6 +19,7 @@ data class LocalRemoteDevice(
     val id: String,
     val name: String,
     val lastSeenAtMillis: Long = 0L,
+    val connected: Boolean? = null,
 )
 
 data class LocalRemoteAccessStatus(
@@ -27,6 +28,7 @@ data class LocalRemoteAccessStatus(
     val reasonCode: String? = null,
     val deviceCount: Int = 0,
     val hostMode: String? = null,
+    val approvalMode: String = "auto",
     val harnesses: List<LocalRemoteHarness> = emptyList(),
     val devices: List<LocalRemoteDevice> = emptyList(),
 )
@@ -134,6 +136,26 @@ object LocalStudioLoopbackClient {
             .getOrElse { parseRemoteDevices(response.json()) }
     }
 
+    fun setRemoteApprovalMode(port: Int, password: String, approvalMode: String): LocalRemoteAccessStatus {
+        val normalized = if (approvalMode.trim().lowercase() == "manual") "manual" else "auto"
+        val origin = "http://127.0.0.1:$port"
+        val session = loginWebSession(port, password)
+        val headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf)
+        val response = request(
+            origin = origin,
+            path = "/api/link-management/preferences",
+            method = "POST",
+            headers = headers,
+            body = jsonObject("approvalMode" to jsonString(normalized)),
+        )
+        require(response.status == 200) {
+            val detail = runCatching { response.json()["error"]?.get("message")?.string }.getOrNull()
+            detail ?: "更新远控审批策略失败（HTTP ${response.status}）。"
+        }
+        return runCatching { readRemoteAccess(port, password) }
+            .getOrElse { parseRemoteDevices(response.json()) }
+    }
+
     fun revokeRemoteDevice(port: Int, password: String, deviceId: String): LocalRemoteAccessStatus {
         require(deviceId.isNotBlank()) { "设备 ID 不能为空。" }
         val origin = "http://127.0.0.1:$port"
@@ -230,6 +252,7 @@ object LocalStudioLoopbackClient {
                 id = id,
                 name = name,
                 lastSeenAtMillis = parseTimestampMillis(entry["lastSeenAt"] ?: entry["pairedAt"]),
+                connected = entry["connected"]?.boolean,
             )
         }
         val harnesses = ((value["harnesses"] as? JsonValue.Array)?.values.orEmpty()).mapNotNull { entry ->
@@ -246,11 +269,14 @@ object LocalStudioLoopbackClient {
             )
         }
         val hostMode = value["hostMode"]?.string?.trim()?.takeIf { it.isNotEmpty() }
+        val approvalMode = value["approvalMode"]?.string?.trim()?.lowercase()
+            ?.takeIf { it == "auto" || it == "manual" } ?: "auto"
         val internet = value["internet"]
         return parseRemoteInternetObject(
             internet = internet,
             deviceCount = maxOf(rawDevices.size, parsedDevices.size),
             hostMode = hostMode,
+            approvalMode = approvalMode,
             harnesses = harnesses,
             devices = parsedDevices,
         )
@@ -260,6 +286,7 @@ object LocalStudioLoopbackClient {
         internet: JsonValue?,
         deviceCount: Int,
         hostMode: String? = null,
+        approvalMode: String = "auto",
         harnesses: List<LocalRemoteHarness> = emptyList(),
         devices: List<LocalRemoteDevice> = emptyList(),
     ): LocalRemoteAccessStatus {
@@ -272,6 +299,7 @@ object LocalStudioLoopbackClient {
             reasonCode = reason,
             deviceCount = deviceCount,
             hostMode = hostMode,
+            approvalMode = approvalMode,
             harnesses = harnesses,
             devices = devices,
         )
@@ -344,6 +372,7 @@ object LocalStudioLoopbackClient {
         "/api/link-management/pair",
         "/api/link-management/revoke",
         "/api/link-management/harnesses",
+        "/api/link-management/preferences",
         "/api/opl-runtime/gateway-account-login",
         "/api/opl/action",
     )
