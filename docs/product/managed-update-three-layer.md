@@ -304,7 +304,7 @@ origin differences. Local developer checkouts (`local_or_user_managed_source`), 
 packages (`user_disabled_package`), and packages lacking usable sources or healthy carriers
 remain excluded from silent overwrite. No background update forces a running App to restart;
 when plugin updates are staged (`dshPluginRestartRequired`), or when a user explicitly clicks
-restart for plugins, Billion Context, or Framework activation, `performDesktopRestart` closes
+restart for plugins or Framework activation, `performDesktopRestart` closes
 the Host cleanly and relaunches the Desktop App.
 
 Managed maintenance retains failure, retry, and restart guidance across renderer reloads and
