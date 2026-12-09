@@ -6,7 +6,7 @@ State: `active_design`
 Related contracts: [`app-remote-companion.json`](../../contracts/app-remote-companion.json) · [`app-remote-companion-wire.json`](../../contracts/app-remote-companion-wire.json) · [`app-remote-companion-internet.json`](../../contracts/app-remote-companion-internet.json)
 Primary baseline: [`opl-link.md`](opl-link.md)
 
-本文定义 OPL Link 秒开移动加载投影与跨平台独立多 Harness 远程宿主（`opl-fleet-link`）的技术架构与职责边界。
+本文定义 OPL Link 秒开移动加载投影与跨平台独立多 Harness 远程宿主（`opl-fleet-bridge` 内置 `modules/fleet-link`）的技术架构与职责边界。
 
 ## 一、背景与真实瓶颈
 
@@ -40,11 +40,11 @@ Primary baseline: [`opl-link.md`](opl-link.md)
 - 容量上限：总计 50 MiB、最多 100 条对话，按文件修改时间 LRU 淘汰；**撤销设备、退出 OPL Gateway 账号或退出演示时立即清空**。
 - 权威边界：**缓存仅供只读首屏秒开，不是第二份历史数据库**。每次点开对话先 0 ms 展示缓存（如有），随后带 `ifRevision` 向宿主端核对；一切写入、审批、待处理请求仍 100% 以在线宿主端权威回读为准。
 
-## 三、通用多 Harness 后台宿主（`OPL Fleet Link`）
+## 三、通用多 Harness 后台宿主（`OPL Fleet Bridge · Link Host`）
 
 ### 1. 独立电脑端守护进程与三仓物理归属
 - One Person Lab App 是面向复杂知识工作的桌面工作台，用户不会长期保持开启，且无头 Linux 工作站 / GPU 服务器并不运行桌面 GUI。
-- 电脑端远程宿主与 macOS 状态栏伴侣独立归属 **[`gaofeng21cn/opl-fleet-link`](https://github.com/gaofeng21cn/opl-fleet-link)**（对外产品名 **OPL Fleet Link**，内含 `host/` 守护进程 `opl-link-host` 与原生 `Sources/OPLFleetLinkMenuBar/`），与统一纯远程伴侣/Web/Relay 仓库 **[`gaofeng21cn/opl-link`](https://github.com/gaofeng21cn/opl-link)** 及独立安卓工作台 **[`gaofeng21cn/one-person-lab-app`](https://github.com/gaofeng21cn/one-person-lab-app)**（`android/`）正交解耦：
+- 电脑端远程宿主与 macOS 状态栏伴侣统一归属 **[`gaofeng21cn/opl-fleet-bridge`](https://github.com/gaofeng21cn/opl-fleet-bridge)**（对外产品名 **OPL Fleet Bridge**，内含 `modules/fleet-link/host/` 守护进程 `opl-link-host` 与嵌入式 Link 控制模块），与三端合一远程伴侣/Web/Relay 仓库 **[`gaofeng21cn/opl-link`](https://github.com/gaofeng21cn/opl-link)**（`web/` + iOS `Sources/` + Android `android/` + `service/`）及独立安卓本机运行工作台 **[`gaofeng21cn/one-person-lab-app`](https://github.com/gaofeng21cn/one-person-lab-app)**（`android/`）正交解耦：
   - 统一托管 DSH Remote（Noise IK + WebRTC/TURN/WSS Relay）、OPL Cloud 账号授权、单次 QR 配对、30 天设备令牌与 Wire v2+ 瘦身投影层。
   - 各自 Harness 的**对话历史、执行循环、模型凭据与权限沙箱仍完全归属原宿主**，Host 仅作安全路由器与投影适配器，不创建第二套 Agent Runtime 或历史数据库。
   - **不放入 `OPL Fleet Agent`**：Fleet Agent 保持“纯只读吞吐与燃料配额采集、不读取或转发对话正文”的硬信任边界。
@@ -73,13 +73,13 @@ Primary baseline: [`opl-link.md`](opl-link.md)
 3. **能力驱动 UI**：按钮（新建、`steer`、停止、模型选择、重命名/归档、只读提示条）严格以宿主 `/bootstrap` 声明的 Harness `capabilities` 和对话 `readOnly` 属性为准，绝不渲染必然报错的假按钮。
 4. **新建对话目标选择**：存在多个在线可写“电脑 × Harness”组合时，弹窗明确让用户选择目标。
 
-## 四、桌面控制形态、舰桥选主与智能单图标协同
+## 四、桌面控制形态、统一舰桥与智能单图标协同
 
-电脑端 `OPL Fleet Link.app`（`OPLFleetLinkMenuBar`，选主权重 `60`）同时兼容**单品独立安装**与**全栈舰桥合体**两类场景，底层严格保持**单一后台引擎（`opl-link-host`，兼容 LaunchAgent `com.onepersonlab.link-host`）**：
+电脑端 `OPL Fleet Bridge.app`（内嵌 `modules/fleet-link` 状态栏面板与 `opl-link-host` 守护，兼容 LaunchAgent `com.onepersonlab.link-host`）将宿主机执行、燃料脉冲与多 Harness 加密远控收敛为单一主舰桥状态栏入口：
 
-1. **全栈舰队合体态（同机运行 `OPL Fleet Host [100]` 或 `OPL Fleet Agent [80]`）**：通过 `OPLFleetBridgeKit` 本地槽位总线（`~/.local/state/opl-fleet/bridge/slots/link.json`）自动礼让隐藏自身状态栏图标，将远程总开关、内联账号/2FA 登录、120 秒配对二维码、已授权设备管理与 OPL App 窗口快捷入口完整注入主舰桥弹窗的「手机远控」标签页。
-2. **只用 OPL App（不开常驻远程）**：保持 OPL App 原生 Electron 托盘图标与菜单；退出 OPL App 时主程序与全部内置进程彻底退出，零残留后台。
-3. **独立安装 `OPL Fleet Link`（未装其他舰队组件）**：自举显示 18×18pt 单色模板矢量图标（`isTemplate = true`），在与 OPL App 同时在线时通知 OPL App 礼让重复 Electron 托盘并嵌入实心工作台核；一旦退出 OPL App，主程序立即释放桌面内存，同一图标恢复为空心双环继续保持手机在线。
+1. **统一舰桥状态栏（`OPL Fleet Bridge`）**：在主舰桥弹窗内直接提供远程总开关、内联账号/2FA 登录、120 秒配对二维码、已授权设备管理与 OPL App 窗口快捷入口（启动时自动清理历史独立 `OPL Fleet Link` / `OPL Fleet Host` / `OPL Fleet Agent` 遗留进程与自启项）。
+2. **只用 OPL App（不开常驻舰桥/远程）**：保持 OPL App 原生 Electron 托盘图标与菜单；退出 OPL App 时主程序与全部内置进程彻底退出，零残留后台。
+3. **舰桥在线与桌面工作台协同**：`OPL Fleet Bridge` 在线时采用 18×18pt 单色模板矢量图标（`isTemplate = true`），在与 OPL App 同时运行时可协同收起重复托盘；退出 OPL App 后主程序立即释放桌面内存，舰桥后台继续保持手机与网页端在线。
 4. **异常兜底与独立后台接管边界**：
-   - 若状态栏助手隐藏或退出，`opl-app-bridge`（私有 `0600` Unix Socket）立即通知 OPL App 自动恢复显示 Electron 原生托盘，确保桌面窗口入口始终可达。
+   - 若状态栏舰桥隐藏或退出，`opl-app-bridge`（私有 `0600` Unix Socket）立即通知 OPL App 自动恢复显示 Electron 原生托盘，确保桌面窗口入口始终可达。
    - `opl-studio` 启动与轮询期间若探测到本机 `opl-link-host`（`~/.opl-link-host/control.sock`）在线，自动停用自身内置的重复 `linkInternet` 连接并将「设置 → OPL Link」面板无缝代理为同一后台的遥控界面，杜绝手机端出现两台重复同名电脑。
