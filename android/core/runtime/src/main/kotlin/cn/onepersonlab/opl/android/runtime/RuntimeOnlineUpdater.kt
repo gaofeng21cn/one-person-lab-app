@@ -225,7 +225,7 @@ object RuntimeOnlineUpdater {
                 currentActive = currentActive,
                 fallbackArchiveUrl = fallbackBase?.let { "$it/$archiveName" },
                 fallbackManifestUrl = fallbackBase?.let { "$it/$archiveName.json" },
-                fallbackSigUrl = fallbackBase?.let { "$it/$archiveName.sig".removeSuffix(".sig") + ".json.sig" },
+                fallbackSigUrl = fallbackBase?.let { "$it/$archiveName.json.sig" },
                 sourceLabel = sourceLabel,
             ) ?: continue
             if (!includePrereleases && isPrereleaseVersionOrTag(candidate.manifest.studioVersion)) continue

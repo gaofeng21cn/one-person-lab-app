@@ -67,8 +67,9 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
     (step: any) => step.name === 'Upload Linux AppImage & DEB artifacts',
   );
   assert.ok(buildLinuxUpload);
+  assert.match(String(buildLinuxUpload.with.path), /linux-x64\.deb/);
   assert.match(String(buildLinuxUpload.with.path), /linux-x64\.AppImage/);
-  assert.match(String(buildLinuxUpload.with.path), /linux-x64\.AppImage\.blockmap/);
+  assert.doesNotMatch(String(buildLinuxUpload.with.path), /AppImage\.blockmap/);
   assert.match(String(buildLinuxUpload.with.path), /latest-linux\.yml/);
 
   const macStdStep = workflow.jobs['build-macos-standard'].steps.find(
@@ -102,12 +103,46 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
     assert.match(String(workflow.jobs[jobId].if), /inputs\.targets == 'all'/);
     assert.match(String(workflow.jobs[jobId].if), /inputs\.targets == 'full'/);
   }
+  const linuxFullStep = workflow.jobs['build-linux-full'].steps.find(
+    (step: any) => String(step.name).startsWith('Materialize Linux x64 Python, uv, Node'),
+  );
+  assert.ok(linuxFullStep);
+  assert.doesNotMatch(String(linuxFullStep.run), /opl-node\.tar\.xz/);
+  assert.match(String(linuxFullStep.run), /\*\.tar\.gz\|\*\.tgz/);
+
   const linuxFullBuildStep = workflow.jobs['build-linux-full'].steps.find(
     (step: any) => step.name === 'Build Linux x64 Full AppImage',
   );
   assert.equal(linuxFullBuildStep?.env?.OPL_EMBED_FULL_RUNTIME, '1');
   assert.match(String(linuxFullBuildStep?.if), /inputs\.targets == 'all'/);
   assert.match(String(linuxFullBuildStep?.if), /inputs\.targets == 'full'/);
+  assert.match(String(linuxFullBuildStep?.run), /if \[ -f "one-person-lab-app\/\$\{shell_root\}\/out\/One-Person-Lab-\$\{OPL_RELEASE_VERSION\}-linux-x64\.AppImage\.blockmap" \]/);
+
+  const linuxFullUploadStep = workflow.jobs['build-linux-full'].steps.find(
+    (step: any) => step.name === 'Upload Linux x64 Full AppImage artifact',
+  );
+  assert.ok(linuxFullUploadStep);
+  assert.doesNotMatch(String(linuxFullUploadStep.with.path), /AppImage\.blockmap/);
+
+  assert.equal(workflow.on.workflow_dispatch.inputs.publish_release.default, true);
+  for (const gatedJobId of [
+    'publish-standard',
+    'publish-full',
+    'publish-homebrew',
+    'webui',
+    'emit-stable-receipt',
+    'emit-stable-full-receipt',
+    'publish-cross-platform-full',
+  ]) {
+    assert.match(
+      String(workflow.jobs[gatedJobId].if),
+      /inputs\.publish_release != false/,
+      `${gatedJobId} must be gated by inputs.publish_release != false`,
+    );
+  }
+  assert.equal(androidJob.with.build_runtime, true);
+  assert.equal(androidJob.with.studio_ref, '${{ needs.prepare.outputs.shell_ref }}');
+  assert.equal(androidJob.with.publish_release, '${{ inputs.publish_release != false }}');
 
   const prepareWslBuildStep = workflow.jobs['prepare-wsl-host'].steps.find(
     (step: any) => step.name === 'Build Studio WSL guest payload',
