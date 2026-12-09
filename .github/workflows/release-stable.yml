@@ -377,6 +377,7 @@ jobs:
 
       - name: Install App tooling and resolve Standard dependencies
         env:
+          GH_TOKEN: ${{ github.token }}
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
@@ -388,6 +389,18 @@ jobs:
             --app-root . --framework-root dependency-framework-source \
             --dependency codex-cli --platform darwin --arch arm64 --output standard-dependency-resolution
           echo "OPL_RELEASE_DEPENDENCY_MANIFEST=$GITHUB_WORKSPACE/standard-dependency-resolution/qualification-input-manifest.json" >> "$GITHUB_ENV"
+          if [ -z "${OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE:-}" ]; then
+            mkdir -p fleet-bridge-mac
+            if gh release download --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
+              --pattern "OPL-Fleet-Bridge-Embedded.tar.zst" \
+              --pattern "OPL-Fleet-Bridge-Embedded.manifest.json" \
+              --dir fleet-bridge-mac --clobber 2>/dev/null; then
+              if [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst" ] && [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json" ]; then
+                export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst"
+                export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json"
+              fi
+            fi
+          fi
           OPL_RELEASE_DEPENDENCY_MANIFEST="$GITHUB_WORKSPACE/standard-dependency-resolution/qualification-input-manifest.json" \
             node --experimental-strip-types scripts/prepare-standard-release-payload.ts
 
@@ -761,7 +774,7 @@ jobs:
           retention-days: 14
 
   build-linux:
-    name: Build Linux x64 DEB package
+    name: Build Linux x64 AppImage & DEB packages
     needs: [prepare]
     if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'linux') }}
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_LINUX_X64_RUNNER_LABELS || '["ubuntu-latest"]') }}
@@ -803,7 +816,7 @@ jobs:
           OPL_RELEASE_DEPENDENCY_MANIFEST="$GITHUB_WORKSPACE/standard-dependency-resolution/qualification-input-manifest.json" \
             node --experimental-strip-types scripts/prepare-standard-release-payload.ts
 
-      - name: Build and verify Linux x64 DEB
+      - name: Build and verify Linux x64 AppImage & DEB
         working-directory: ${{ needs.prepare.outputs.shell_root }}
         env:
           OPL_APP_REPO_ROOT: ${{ github.workspace }}
@@ -817,7 +830,7 @@ jobs:
           node scripts/desktop/build-release.mjs --platform linux --arch x64
           node scripts/validate-desktop-package.mjs --distribution --identity stable --version "$OPL_RELEASE_VERSION"
 
-      - name: Upload Linux DEB artifact
+      - name: Upload Linux AppImage & DEB artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: standard-linux-x64-${{ github.run_id }}
@@ -893,6 +906,7 @@ jobs:
           set -euo pipefail
           mkdir -p raw-artifacts raw-artifacts-by-name
           gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern "standard-*-${SOURCE_RUN_ID}" --dir raw-artifacts-by-name
+          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "opl-wsl-base-x64-${SOURCE_RUN_ID}" --dir raw-artifacts-by-name/wsl-base 2>/dev/null || true
           for sub in raw-artifacts-by-name/*; do
             [ -d "$sub" ] && cp -a "$sub"/. raw-artifacts/
           done
@@ -910,9 +924,13 @@ jobs:
           tag='${{ needs.prepare.outputs.tag }}'
 
           if [ -f "raw-artifacts/One-Person-Lab-${version}-mac-arm64.dmg" ]; then
+            skip_linux_args=()
+            if [ "${{ needs['build-linux'].result }}" != 'success' ] && [ ! -f "raw-artifacts/One-Person-Lab-${version}-linux-x64.deb" ]; then
+              skip_linux_args=(--skip-linux-desktop-payload)
+            fi
             node --experimental-strip-types scripts/prepare-release-assets.ts \
               raw-artifacts release-upload \
-              ${{ inputs.targets == 'standard' && '--skip-linux-desktop-payload' || '' }}
+              "${skip_linux_args[@]}"
           fi
           for pat in \
             "One-Person-Lab-${version}-win-x64.exe" \
@@ -1294,6 +1312,8 @@ jobs:
 
       - name: Build, notarize, and verify Full macOS DMG
         env:
+          GH_TOKEN: ${{ github.token }}
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
           OPL_SHELL_FINGERPRINT: ${{ needs.prepare.outputs.shell_fingerprint }}
@@ -1343,6 +1363,19 @@ jobs:
           export OPL_FULL_MINERU_REF='${{ steps.full_inputs.outputs.mineru_ref }}'
           export OPL_FULL_MINERU_OPEN_API_BIN="$HOME/go/bin/mineru-open-api"
           export OPL_FULL_MINERU_DOCUMENT_EXTRACTOR_ROOT="$PWD/one-person-lab-app/assets/companion-skills/mineru-document-extractor"
+
+          if [ -z "${OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE:-}" ]; then
+            mkdir -p "$RUNNER_TEMP/fleet-bridge-mac"
+            if gh release download --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
+              --pattern "OPL-Fleet-Bridge-Embedded.tar.zst" \
+              --pattern "OPL-Fleet-Bridge-Embedded.manifest.json" \
+              --dir "$RUNNER_TEMP/fleet-bridge-mac" --clobber 2>/dev/null; then
+              if [ -f "$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst" ] && [ -f "$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json" ]; then
+                export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst"
+                export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json"
+              fi
+            fi
+          fi
 
           npm --prefix one-person-lab-app run release:full -- \
             --version "$OPL_RELEASE_VERSION" \
