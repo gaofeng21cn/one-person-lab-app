@@ -25,7 +25,7 @@ domain engine.
 | [`codex-configuration.md`](codex-configuration.md) | Codex user configuration ownership and Skill scope; model policy remains in its focused GUI reference. |
 | [`opl-link.md`](opl-link.md) | OPL Link 对话优先产品基线、任务/对话边界、跨仓 authority 和当前实现缺口。 |
 | [`opl-link-universal-host.md`](opl-link-universal-host.md) | OPL Link 四层移动加载优化（瘦身投影/gzip/分页/加密缓存）与独立多 Harness 后台宿主（Codex / Antigravity / DSH）演进设计。 |
-| [`opl-link-android-plan.md`](opl-link-android-plan.md) | OPL Link Android 的 P2 定位（Cloud Web PWA 优先）、远程伴侣技术选型及暂缓的本机 Codex 节点解冻条件。 |
+| [`opl-link-android-plan.md`](opl-link-android-plan.md) | Android 双产品拆分架构：`One Person Lab Android`（`one-person-lab-app/android/`，独立本机运行版）与收口至 `opl-link` 的纯远程伴侣端边界。 |
 | [`opl-persona-integration.md`](opl-persona-integration.md) | OPL Persona Package contribution, App consumer boundary, and production mount gates. |
 | [`gui/ideal-interaction-spec.md`](gui/ideal-interaction-spec.md) | Shell-independent target interaction model for the OPL App. |
 | [`gui/element-audit.md`](gui/element-audit.md) | Human review of ordinary user GUI elements, placement, gaps, and interaction logic. |

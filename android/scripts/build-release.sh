@@ -7,6 +7,8 @@ android_root="$(cd "$script_dir/.." && pwd)"
 cd "$android_root"
 
 : "${ANDROID_HOME:?ANDROID_HOME must point to the Android SDK}"
+# Default Keystore path and Keychain entry names keep the historical `opl-link-android*`
+# identifiers purely so installed APK upgrades preserve certificate 06656ff9... in place.
 OPL_ANDROID_RELEASE_KEYSTORE=${OPL_ANDROID_RELEASE_KEYSTORE:-"$HOME/Library/Application Support/OPL Link Android/signing/opl-link-android-release.jks"}
 OPL_ANDROID_RELEASE_KEY_ALIAS=${OPL_ANDROID_RELEASE_KEY_ALIAS:-opl-link-android}
 export OPL_ANDROID_RELEASE_KEYSTORE OPL_ANDROID_RELEASE_KEY_ALIAS

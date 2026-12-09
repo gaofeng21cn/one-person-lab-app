@@ -15,6 +15,7 @@ import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 enum class LocalRuntimeStatus {
     NOT_INSTALLED,
@@ -37,7 +38,13 @@ class AndroidLocalRuntimeManager(context: Context) {
     private val applicationContext = context.applicationContext
     private val installStore = RuntimeInstallStore(File(applicationContext.filesDir, "local-runtime"))
     private val etcDir = File(applicationContext.filesDir, "local-host/etc")
-    private val dnsSync = LocalRuntimeDnsSync(applicationContext, etcDir, preferIpv4Only = false)
+    private val lastAutoReconnectAtMillis = AtomicLong(0L)
+    private val dnsSync = LocalRuntimeDnsSync(
+        applicationContext,
+        etcDir,
+        preferIpv4Only = false,
+        onNetworkChanged = ::scheduleDebouncedRemoteReconnect,
+    )
     private var process: Process? = null
     private var port: Int? = null
     private var instanceGeneration = 0L
@@ -87,13 +94,9 @@ class AndroidLocalRuntimeManager(context: Context) {
         }
     }
 
-    @Synchronized
     fun openWorkbenchSession(): StudioWebSession {
-        val expectedPort = checkNotNull(port)
-        check(process?.isAlive == true && current.status == LocalRuntimeStatus.RUNNING)
-        val password = File(applicationContext.filesDir, "local-host/data/.opl-studio/webui-password")
-            .readText(Charsets.US_ASCII).trim()
-        return LocalStudioLoopbackClient.loginWebSession(expectedPort, password, instanceGeneration)
+        val (expectedPort, password, gen) = runningSessionTarget()
+        return LocalStudioLoopbackClient.loginWebSession(expectedPort, password, gen)
     }
 
     @Synchronized
@@ -101,59 +104,76 @@ class AndroidLocalRuntimeManager(context: Context) {
         current.status == LocalRuntimeStatus.RUNNING && session.origin == "http://127.0.0.1:$port" &&
         session.instanceGeneration == instanceGeneration
 
-    @Synchronized
     fun remoteAccessStatus(): LocalRemoteAccessStatus {
         val (expectedPort, password) = runningAdminCredentials()
         return LocalStudioLoopbackClient.readRemoteAccess(expectedPort, password)
     }
 
-    @Synchronized
     fun setRemoteAccess(enable: Boolean): LocalRemoteAccessStatus {
         val (expectedPort, password) = runningAdminCredentials()
         return LocalStudioLoopbackClient.setRemoteAccess(expectedPort, password, enable)
     }
 
-    @Synchronized
     fun reconnectRemoteAccess(): LocalRemoteAccessStatus {
         val (expectedPort, password) = runningAdminCredentials()
         return LocalStudioLoopbackClient.reconnectRemoteAccess(expectedPort, password)
     }
 
-    @Synchronized
     fun createRemotePairing(): LocalRemotePairing {
         val (expectedPort, password) = runningAdminCredentials()
         return LocalStudioLoopbackClient.createRemotePairing(expectedPort, password)
     }
 
-    @Synchronized
     fun loginGatewayAccount(email: String, accountPassword: String): LocalRemoteAccessStatus {
         val (expectedPort, password) = runningAdminCredentials()
         return LocalStudioLoopbackClient.loginGatewayAccount(expectedPort, password, email, accountPassword)
     }
 
-    @Synchronized
     fun setRemoteHarnesses(harnesses: List<String>): LocalRemoteAccessStatus {
         val (expectedPort, password) = runningAdminCredentials()
         return LocalStudioLoopbackClient.setRemoteHarnesses(expectedPort, password, harnesses)
     }
 
-    @Synchronized
     fun setRemoteApprovalMode(approvalMode: String): LocalRemoteAccessStatus {
         val (expectedPort, password) = runningAdminCredentials()
         return LocalStudioLoopbackClient.setRemoteApprovalMode(expectedPort, password, approvalMode)
     }
 
-    @Synchronized
     fun revokeRemoteDevice(deviceId: String): LocalRemoteAccessStatus {
         val (expectedPort, password) = runningAdminCredentials()
         return LocalStudioLoopbackClient.revokeRemoteDevice(expectedPort, password, deviceId)
     }
 
-    private fun runningAdminCredentials(): Pair<Int, String> {
-        val expectedPort = checkNotNull(port) { "本机内核尚未启动。" }
-        check(process?.isAlive == true && current.status == LocalRuntimeStatus.RUNNING) { "本机内核未在运行。" }
+    private fun scheduleDebouncedRemoteReconnect() {
+        if (snapshot().status != LocalRuntimeStatus.RUNNING) return
+        val now = System.currentTimeMillis()
+        val previous = lastAutoReconnectAtMillis.get()
+        if (!shouldTriggerDebouncedReconnect(now, previous)) return
+        if (!lastAutoReconnectAtMillis.compareAndSet(previous, now)) return
+        Thread({
+            val remote = runCatching { remoteAccessStatus() }.getOrNull()
+            if (remote?.enabled == true && remote.reasonCode != "account_required") {
+                runCatching { reconnectRemoteAccess() }
+            }
+        }, "opl-link-net-reconnect").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun runningSessionTarget(): Triple<Int, String, Long> {
+        val (expectedPort, gen) = synchronized(this) {
+            val portValue = checkNotNull(port) { "本机内核尚未启动。" }
+            check(process?.isAlive == true && current.status == LocalRuntimeStatus.RUNNING) { "本机内核未在运行。" }
+            portValue to instanceGeneration
+        }
         val password = File(applicationContext.filesDir, "local-host/data/.opl-studio/webui-password")
             .readText(Charsets.US_ASCII).trim()
+        return Triple(expectedPort, password, gen)
+    }
+
+    private fun runningAdminCredentials(): Pair<Int, String> {
+        val (expectedPort, password, _) = runningSessionTarget()
         return expectedPort to password
     }
 
@@ -378,31 +398,53 @@ class AndroidLocalRuntimeManager(context: Context) {
         }
     }
 
-    @Synchronized
-    fun health(): LocalRuntimeSnapshot {
-        val running = process
-        val currentPort = port
-        if (running?.isAlive != true || currentPort == null) return refresh()
+    fun health(publishFailure: Boolean = true): LocalRuntimeSnapshot {
+        val (running, currentPort, gen, baselineSnapshot) = synchronized(this) {
+            val activeProcess = process
+            val activePort = port
+            if (activeProcess?.isAlive != true || activePort == null) return refresh()
+            HealthTarget(activeProcess, activePort, instanceGeneration, current)
+        }
         return try {
             val connection = (URL("http://127.0.0.1:$currentPort/healthz").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 2_000
-                readTimeout = 2_000
+                connectTimeout = 3_500
+                readTimeout = 3_500
                 instanceFollowRedirects = false
                 requestMethod = "GET"
             }
             val code = connection.responseCode
             connection.disconnect()
             require(code in 200..299) { "Studio health check returned HTTP $code" }
-            publishSnapshot(current.copy(detail = "本机 OPL App 健康检查通过。"))
+            synchronized(this) {
+                if (process !== running || instanceGeneration != gen || current.status != LocalRuntimeStatus.RUNNING) {
+                    return current
+                }
+                publishSnapshot(current.copy(detail = "本机 OPL App 健康检查通过。"))
+            }
         } catch (error: Throwable) {
-            publishSnapshot(
-                current.copy(
-                    status = LocalRuntimeStatus.FAILED,
-                    detail = "本机内核健康检查失败：${error.message ?: error::class.java.simpleName}",
-                ),
+            val failure = baselineSnapshot.copy(
+                status = LocalRuntimeStatus.FAILED,
+                detail = "本机内核健康检查失败：${error.message ?: error::class.java.simpleName}",
             )
+            if (!publishFailure) return failure
+            synchronized(this) {
+                if (process !== running || instanceGeneration != gen) return current
+                publishSnapshot(
+                    current.copy(
+                        status = LocalRuntimeStatus.FAILED,
+                        detail = failure.detail,
+                    ),
+                )
+            }
         }
     }
+
+    private data class HealthTarget(
+        val process: Process,
+        val port: Int,
+        val generation: Long,
+        val baselineSnapshot: LocalRuntimeSnapshot,
+    )
 
     @Synchronized
     fun stop(): LocalRuntimeSnapshot {
@@ -639,6 +681,12 @@ class AndroidLocalRuntimeManager(context: Context) {
 
         internal fun isGracefulRestartExit(exitCode: Int?, stoppingByUser: Boolean): Boolean =
             !stoppingByUser && exitCode == GRACEFUL_RESTART_EXIT_CODE
+
+        internal fun shouldTriggerDebouncedReconnect(
+            nowMillis: Long,
+            lastAttemptMillis: Long,
+            minIntervalMillis: Long = 5_000L,
+        ): Boolean = lastAttemptMillis <= 0L || (nowMillis - lastAttemptMillis) >= minIntervalMillis
 
         fun sanitizeLogLine(line: String): String {
             val trimmed = line.trim()

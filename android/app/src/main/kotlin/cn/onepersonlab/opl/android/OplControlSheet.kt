@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +77,7 @@ internal fun OplControlSheet(
     onRestartRuntime: () -> Unit,
     onStopRuntime: () -> Unit,
     onRefreshRemote: () -> Unit,
+    onReconnectRemote: () -> Unit = {},
     onToggleRemote: (Boolean) -> Unit,
     onToggleRemoteHarness: (harnessIds: List<String>, enabled: Boolean) -> Unit = { _, _ -> },
     onSetRemoteApprovalMode: (String) -> Unit = {},
@@ -160,11 +162,19 @@ internal fun OplControlSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (snapshot.status == LocalRuntimeStatus.RUNNING) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             val enabled = remoteStatus?.enabled == true
                             val ready = enabled && remoteStatus?.status in setOf("connected", "online", "ready")
                             OutlinedButton(onClick = { onToggleRemote(!enabled) }) {
                                 Text(if (enabled) "关闭远控接入" else "开启远控接入")
+                            }
+                            if (enabled && !ready) {
+                                OutlinedButton(onClick = onReconnectRemote) {
+                                    Text("立即重连")
+                                }
                             }
                             OutlinedButton(enabled = !pairingBusy && ready, onClick = onCreatePairing) {
                                 Text(if (pairingBusy) "生成中…" else "生成配对码")
@@ -303,7 +313,7 @@ internal fun OplControlSheet(
                         Column(Modifier.weight(1f)) {
                             Text("Linux ARM64 运行环境 v${snapshot.version ?: "--"}", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "内置 Codex + 原生 AGY L1、7 个领域智能体与工具链；DSH 界面插件、OPL 底座、Codex/AGY 引擎及智能体均在工作台「软件与更新」按模块热更，此处仅用于底包环境升级或回滚。",
+                                "内置 Codex + 原生 AGY L1、8 个官方能力包（7 个领域智能体 + 媒体目录）与工具链；DSH 界面插件、OPL 底座、Codex/AGY 引擎及智能体均在工作台「软件与更新」按模块热更，此处仅用于底包环境升级或回滚。",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

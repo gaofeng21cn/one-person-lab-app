@@ -3,7 +3,7 @@
   "owner": "one-person-lab-app",
   "implementation_owners": {
     "client": "opl-link",
-    "android_client": "opl-link-android",
+    "android_client": "opl-link",
     "standalone_host": "opl-link/host",
     "host": "opl-studio"
   },

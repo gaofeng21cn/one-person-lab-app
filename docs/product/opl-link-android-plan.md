@@ -1,11 +1,14 @@
-# OPL Link Android 与本机 Codex 节点规划
+# Android 双产品拆分架构与本机运行时规划
 
 Owner: `one-person-lab-app`
 Purpose: `android_product_architecture_and_delivery_plan`
-State: `phase1_delivered_p2_deferred_local_host`
-Related SSOT: [`opl-link.md`](opl-link.md) · [`app-remote-companion.json`](../../contracts/app-remote-companion.json) · [`app-remote-companion-wire.json`](../../contracts/app-remote-companion-wire.json) · [`app-remote-companion-internet.json`](../../contracts/app-remote-companion-internet.json) · [`app-remote-companion-extensions.json`](../../contracts/app-remote-companion-extensions.json) · [`app-shell-adapter.json`](../../contracts/app-shell-adapter.json)
+State: `split_standalone_android_and_opl_link_companion`
+Related SSOT: [`opl-link.md`](opl-link.md) · [`app-android-local-host.json`](../../contracts/app-android-local-host.json) · [`app-remote-companion.json`](../../contracts/app-remote-companion.json) · [`app-remote-companion-wire.json`](../../contracts/app-remote-companion-wire.json) · [`app-remote-companion-internet.json`](../../contracts/app-remote-companion-internet.json)
 
-> **跨端定位（2026-12 更新）**：OPL Link 全生态已确立 **Cloud 端（`web/` + `host/` + `service/`，公网入口 `https://link.medopl.com`）P0 主战场 → iOS / macOS P1 → Android P2 非日常维护（仅按需批量对齐发版）**。Android 用户默认优先推荐直接通过 Chrome / 浏览器访问 **Cloud Web PWA（`https://link.medopl.com`，支持安装到主屏幕）** 获得与主线零时差的新能力；原生 `opl-link-android` (`baseRelease`) 面向需要系统 Keystore、Share Sheet 接入、原生 WebRTC 穿透与离线草稿的用户提供服务。Phase 0 本机 ARM64 PRoot + Studio + Codex 链路已在 AVD 上证实技术可行，`localHost` 模块与[Android 本机节点合同](../../contracts/app-android-local-host.json) 予以保留但**暂缓投入产品化与上架**，待明确外部离线 Codex 需求或 Android 15/16+ AVF（Linux Terminal）成熟后再评估解冻。[多 Harness 宿主设计](opl-link-universal-host.md) · [Android 交付进度](https://github.com/gaofeng21cn/opl-link-android/blob/main/docs/delivery-plan.md)
+> **架构定型（2026-12 收口）**：Android 端已完成清晰的**双产品解耦拆分**：
+> 1. **One Person Lab Android（本仓 `android/`，包名 `cn.onepersonlab.opl`）**：独立全屏安卓工作台（类似桌面 Electron 壳），内置 Linux ARM64 Zstd 运行时（Codex CLI + 原生 `agy` CLI L1 + 8 个官方能力包与 CLI 工具链）、`dl.medopl.com` 双通道在线 OTA、原子回滚与内置 `@one-person-lab/opl-link-host`（`platform=android`）。
+> 2. **OPL Link Android（收口至 [`gaofeng21cn/opl-link`](https://github.com/gaofeng21cn/opl-link)，包名 `cn.onepersonlab.opl.link`）**：纯轻量远程伴侣与商店合规客户端，专注通过 `link.medopl.com` 控制 Mac、Windows、Linux 或本平板。
+> 下文保留的早期选型分析仅作背景记录；当前实施与验收均以 `android/README.md` 与 `contracts/app-android-local-host.json` 为准。
 
 ---
 
@@ -55,17 +58,16 @@ flowchart LR
 
 | 职责域 | Owner | 边界与交付说明 |
 | --- | --- | --- |
-| **产品边界、跨端协议与本机节点合同** | `one-person-lab-app` | 维护 Android 产品规划；Phase 2 启动前新增本机节点机器合同与安全边界，不改坏既有 iOS `local_ios_runtime: false` 约束；定义跨端验收门禁 |
-| **Android 原生客户端与本地运行时宿主** | `opl-link-android`（独立新仓） | Kotlin/Compose UI、Android Keystore 凭据存储、WebRTC DataChannel + `Noise_IK`、PRoot 宿主进程、Foreground Service 保活、`DocumentsProvider` + SAF 工作区桥接、Android 能力扩展 |
-| **Headless Host 与 `/api/link` 桥接** | `opl-studio` | 复用既有 `/api/link` 路由、`scripts/headless/run.mjs` & `server.mjs`、`opl-codex-native`；Phase 2 提供 Android `linux/arm64` 精简 headless 产物清单 |
-| **CLI 与账号认证桥** | `one-person-lab`（Framework） | 提供 `opl` CLI 核心状态/动作接口、Gateway 同账号认证与配置读写能力 |
-| **公网中继与账号隔离服务** | `opl-link/service` & `opl-instance-medopl` | 既有托管 Relay / `coturn` 服务与部署；Android Phase 1 无需对服务端协议做破坏性改造 |
+| **产品边界、跨端协议与独立安卓壳** | `one-person-lab-app` | 维护 `android/` 独立应用（`cn.onepersonlab.opl`）、APK 签发 OTA、`app-android-local-host.json` 与跨端验收门禁 |
+| **纯远程伴侣（iOS / Web / Android）与中继** | `opl-link` | 统一承载纯远程控制端（`cn.onepersonlab.opl.link` 等）与 `link.medopl.com` Relay/TURN 服务 |
+| **Linux ARM64 运行时与 `/api/link` 宿主** | `opl-studio` | 构建签名 `opl-studio-android-<ver>-linux-arm64.tar.zst` Full 齐平运行包与 `opl-host-core` |
+| **CLI 与账号认证桥** | `one-person-lab`（Framework） | 提供 `opl` CLI 核心状态/动作接口、Gateway 同账号认证与 8 个官方能力包投影 |
+| **公网部署与容量限额** | `opl-instance-medopl` | 维护 `dl.medopl.com` 边缘镜像与 `link.medopl.com` 部署合同 |
 
-### 3. 为什么拆分为独立仓库 `opl-link-android`（而非放入 `opl-link/android/`）
+### 3. 双产品解耦而非单壳硬塞的原因
 
-- `opl-link` 根目录已由 iOS SwiftPM / XcodeGen 工程（`Package.swift`、`OPLLink.xcodeproj`）占用，并附带 `service/` 容器与对应 CI，强行塞入 `android/` 会让根目录工具链与 CI 边界混杂；
-- Android 与 iOS 虽共享同一产品定位和 `opl_link_studio_wire.v2` 协议，但工程栈完全独立（Kotlin / Compose / Gradle / NDK / Linux runner），且 Phase 1 需通过独立 GitHub Releases 发 APK 灰度、Phase 2 引入 PRoot/JNI 宿主与 ARM64 rootfs 运行时包后工程体量与发布节奏将与 iOS 彻底分离；
-- 跨端一致性继续由 `one-person-lab-app` 机器合同与公共协议 / Noise 测试向量保障，符合 OPL 家族按运行栈拆仓的边界。
+- 早先将本机 PRoot 运行时与 OPL Link 三栏原生壳混装会产生双顶栏/双侧栏割裂感，并受应用商店政策约束；
+- 拆分为 **`one-person-lab-app/android/`（全屏本机工作台）** 与 **`opl-link`（纯远程控制伴侣）** 后，前者追求与桌面 Full 对齐的 100% 全屏开箱即用体验，后者专注轻快远程协同且兼容商店合规，两者通过 `link.medopl.com` 无缝互通。
 
 ---
 
@@ -157,10 +159,10 @@ flowchart LR
 
 ### 6. 双形态分发策略
 
-| 分发渠道与形态 | `targetSdk` 与原生要求 | 包体与包含内容 | 目标用户与合规定位 |
+| 分发渠道与形态 | 包名与原生要求 | 包体与包含内容 | 目标用户与定位 |
 | --- | --- | --- | --- |
-| **Phase 1 基础纯净版**（当前 P2 唯一分发形态：GitHub Releases APK 灰度；底座保持商店合规） | `targetSdk >= 35`、所有 `.so` 强制 16KB 页对齐、无 `proot` 与动态可执行二进制下载 | 约 20–40 MB；纯原生 OPL Link 远程伴侣（`baseRelease`） | 面向需要原生系统能力（Keystore、Share Sheet、原生 WebRTC、离线草稿）的连接电脑用户；首发走 GitHub Releases 灰度，日常轻量使用推荐直接安装 P0 Cloud Web PWA |
-| **Phase 2 本地引擎增强版**（**已暂缓 / 实验性保留**；暂不公开发版） | 含 `jniLibs/arm64-v8a/libproot.so` 与装载器；严格校验可下载产物 | 底座约 35–50 MB；当前 `0.1.19` ARM64 rootfs 解压约 2.59 GB | 代码与合同按实验分支保留（`localHostDebug` 仅供本地研发与 AVD 验证，`localHostRelease` 默认关闭）；仅在触发解冻条件时再做 rootfs 瘦身与侧载分发 |
+| **OPL Link Android（纯远程伴侣）** | `cn.onepersonlab.opl.link`，`targetSdk >= 35`、16KB 页对齐、无 PRoot/可执行下载 | 纯原生远程伴侣，归属 `opl-link` | 面向商店分发与远程控制 Mac/Linux/平板的场景 |
+| **One Person Lab Android（独立本机版）** | `cn.onepersonlab.opl`，`jniLibs/arm64-v8a/libproot.so` + 16KB 页对齐，strict SSHSIG + SHA-256 验签 | APK（~23 MB）+ Zstd Full 齐平运行时（Codex + 原生 `agy` L1 + 8 个官方能力包） | 面向侧载全屏本机 AI 工作台与内置 Link Host |
 
 ---
 
@@ -185,24 +187,15 @@ flowchart LR
 - **已通过项（`emulator_qualified`）**：`untrusted_app` 域 PRoot 启动与公网 HTTPS 连通、ELF 16 KiB 对齐、`opl-studio` `0.1.19` 签名 ARM64 归档的应用内验签/解包/启动、`/healthz` 与 `/api/link/bootstrap` 回读、Framework `opld` `app.state.get(profile=fast)`、官方 Codex `0.172.0` `app-server` `initialize` 与无凭据 `account/read`、平板同源鉴权 WebView `/first-run` 首屏渲染，以及 **15 分钟强制 Doze 恢复（900,001 ms）**。
 - **未补齐项（随 Phase 2 暂缓）**：真实登录态 Codex 10 轮联网会话、guest 动态 DNS `/etc/resolv.conf` 同步、双版本升降级与 `2.59 GB` rootfs 瘦身。因 Phase 2 转入暂缓观察，暂不再为追求全套 Go 门禁消耗跨仓维护成本。
 
-### Phase 1：OPL Link Android 原生远程伴侣（**已交付 Beta，完成真机封板修复后切入 P2 低频维护**）
+### Phase 1 & Phase 2 收敛成果：独立版与伴侣端双轨成型
 
-- **交付与对齐状态**：
-  - 已完成五模块 Kotlin + Compose + M3 Adaptive 工程，并经 GitHub Releases 发布首个预发布版 **`v0.2.1-beta.1`**（`app-base-release.apk`，`targetSdk 35` + 16 KiB 对齐 + 正式签名）；
-  - 收口硬化版 **`v0.2.2-beta.1`** 补齐断线自愈与网络切换监听（`NetworkObserver`）、热启动 Deep Link / Share Intent 响应、手机端返回手势、全分辨率二维码拍照识别、Adaptive Icon 桌面图标、主线 Cloud Grant 容错、连接路径胶囊（`evidence()`）、`Codex / AGY / DSH` 精简标签、消息头部噪点剥离与全模块 CI 单测；
-  - 此后 `opl-link-android` 进入 **P2 非日常维护态**：不随 P0 Cloud Web / P1 iOS 的日常提交同步发包，仅在外部用户反馈或重大协议升级时批量对齐；Google Play / 国内商店上架继续延后，仅保持 `base` 变体 `targetSdk >= 35` 与未压缩 16 KiB 页对齐架构不退化。
+- **One Person Lab Android (`one-person-lab-app/android/`)**：已完成 `:core:runtime` + `:app` 独立全屏应用、真机小米平板（HyperOS / Android 17）seccomp PRoot 验证、Zstd 运行时 + APK 双通道 `dl.medopl.com` 边缘 OTA 与原子回滚、双后端（Codex + 原生 `agy` L1）与 8 个官方能力包开箱即用。
+- **OPL Link Android (`opl-link`)**：聚焦纯远程伴侣，撤销本地混搭包袱。
 
-### Phase 2：本机 `OPL Studio / Codex` 节点 + 平板完整 WebUI 入口（**已证可行，暂停产品化推进 / Deferred**）
+### Phase 3：Android 原生系统深层扩展（**保持克制 / Non-goal**）
 
-- **现状与冻结边界**：[`app-android-local-host.json`](../../contracts/app-android-local-host.json) 与 `:core:local-runtime` / `localHostDebug` 已落地并完成 AVD 冒烟验证；**维持 `localHostRelease` 编译禁用**，暂不再持续向 `opl-studio` 主线（`0.2.3+`）追发 Android rootfs 归档、搭建公共运行时分发通道、或投入精力适配国产 ROM PRoot / 2.59 GB 存储瘦身。
-- **解冻触发条件**（满足任一后再启动重启评审）：
-  1. 明确收到来自外部 Android 用户的离线本机 Codex 强需求；或
-  2. Android 15/16+ 系统原生 **AVF（pKVM / Linux Terminal）** 生态成熟，可直接作为 `LocalHostRuntimeAdapter` 的硬件虚拟化后端替代 PRoot 与海量 rootfs。
-
-### Phase 3：Android 原生手机能力扩展（**P2 定位下明确搁置 / Deferred Non-goal**）
-
-- **已保留入口**：系统 Share Sheet（`SEND` / `SEND_MULTIPLE`）分享文本/图片/文件发起或继续远程对话，以及附件选择器上传。
-- **暂不推进**：日历、提醒、位置、相册摘要、通知上下文或无障碍屏幕采集等高敏原生权限模块均不再投入维护，避免给 P2 非主力端引入持续的国产 ROM 权限适配与隐私审核负担。
+- **已保留入口**：SAF 工作区导入导出、`DocumentsProvider` 与通知栏保活控制。
+- **暂不推进**：日历、提醒、位置、相册摘要、通知上下文或无障碍屏幕采集等高敏原生权限模块均不作为主工作台前置依赖。
 
 ---
 
@@ -210,7 +203,7 @@ flowchart LR
 
 | 决策项 | 已确认结论 | 说明与边界 |
 | --- | --- | --- |
-| **1. 源码仓布局** | 独立 **`opl-link-android`** 仓库，不放入 `opl-link/android/` | `opl-link` 专注 Cloud Web/Host/Service（P0）与 iOS/macOS（P1）；`opl-link-android` 专司 Android Kotlin/Gradle 栈 |
-| **2. 测试与验证基线** | 本地采用 **ARM64 Android 15/16 AVD（小米手机与平板 Profile）** 验证 | 本地门禁仅代表 `emulator_qualified`；真机 HyperOS 与蜂窝网表现靠灰度反馈收集 |
-| **3. 本机工作区存储** | 私有高速内部存储（`filesDir` POSIX 目录）+ `DocumentsProvider` + SAF 导入/导出 | 已在 `localHostDebug` 落地；保障原生 POSIX 语义与外部文件可读性 |
-| **4. 端侧优先级与默认入口** | **P0 Cloud Web (`https://link.medopl.com` PWA) 主战 → P1 iOS/macOS → P2 Android 原生按需对齐** | 优先推荐 Android 用户通过浏览器将 Cloud Web 安装为 PWA；原生 `base` APK (`v0.2.x-beta`) 服务高原生需求与外部反馈用户，Phase 2/3 暂缓 |
+| **1. 源码仓与产品拆分** | **独立 `One Person Lab Android` 归属 `one-person-lab-app/android/`**，纯远程伴侣归属 **`opl-link`** | 各自独立发布与演进，消除外框套娃与历史包袱 |
+| **2. 测试与验证基线** | 单测（JVM + Kotlin/TS 契约）+ **物理小米平板実测回读** | 本地校验涵盖 16KB 对齐、XDG 映射与真实 `link.medopl.com` 链路 |
+| **3. 本机工作区存储** | 私有高速内部存储（`filesDir` POSIX 目录）+ `DocumentsProvider` + SAF 导入/导出 | 保障原生 POSIX 语义、工作台性能与外部文件互通 |
+| **4. 自动构建与分发** | `dl.medopl.com` 香港边缘加速（`Range` 断点续传）+ GitHub Releases `android-v*` 预发布通道 | APK 验签指纹与运行时 Ed25519 SSHSIG 双重防线 |

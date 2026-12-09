@@ -19,9 +19,12 @@ class LocalRuntimeDnsSync(
     context: Context,
     private val etcDir: File,
     private val preferIpv4Only: Boolean = false,
+    private val onNetworkChanged: (() -> Unit)? = null,
 ) : Closeable {
     private val connectivity = context.applicationContext.getSystemService(ConnectivityManager::class.java)
     private var registered = false
+    private var lastNetwork: Network? = null
+    private var sawInitialNetwork = false
     private val lock = Any()
 
     val resolvConfFile: File get() = File(etcDir, "resolv.conf")
@@ -29,14 +32,28 @@ class LocalRuntimeDnsSync(
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            syncFromProperties(connectivity?.getLinkProperties(network))
+            val notify = synchronized(lock) {
+                syncFromProperties(connectivity?.getLinkProperties(network))
+                val changed = sawInitialNetwork && lastNetwork != network
+                lastNetwork = network
+                sawInitialNetwork = true
+                changed
+            }
+            if (notify) {
+                runCatching { onNetworkChanged?.invoke() }
+            }
         }
 
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
-            syncFromProperties(linkProperties)
+            synchronized(lock) {
+                syncFromProperties(linkProperties)
+            }
         }
 
         override fun onLost(network: Network) {
+            synchronized(lock) {
+                if (lastNetwork == network) lastNetwork = null
+            }
             syncNow()
         }
     }
@@ -44,6 +61,8 @@ class LocalRuntimeDnsSync(
     fun start() = synchronized(lock) {
         ensureStaticFiles()
         syncNow()
+        lastNetwork = runCatching { connectivity?.activeNetwork }.getOrNull()
+        sawInitialNetwork = true
         if (!registered && connectivity != null) {
             runCatching {
                 connectivity.registerDefaultNetworkCallback(callback)
@@ -59,6 +78,8 @@ class LocalRuntimeDnsSync(
     }
 
     override fun close() = synchronized(lock) {
+        lastNetwork = null
+        sawInitialNetwork = false
         if (registered && connectivity != null) {
             runCatching { connectivity.unregisterNetworkCallback(callback) }
             registered = false

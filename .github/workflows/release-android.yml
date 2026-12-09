@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Android release version tag (without android-v prefix, e.g. 1.0.1-beta.4)
+        description: Android release version tag (without android-v prefix, e.g. 1.0.1-beta.5)
         required: true
         type: string
       prerelease:
@@ -13,10 +13,25 @@ on:
         default: true
         type: boolean
       publish_release:
-        description: Create or update the GitHub Release and upload APK assets
+        description: Create or update the GitHub Release and upload APK/runtime assets
         required: false
         default: false
         type: boolean
+      build_runtime:
+        description: Also build and verify the Linux ARM64 runtime archive on ubuntu-24.04-arm
+        required: false
+        default: true
+        type: boolean
+      runtime_version:
+        description: Runtime version override (defaults to studio package.json version)
+        required: false
+        default: ''
+        type: string
+      studio_ref:
+        description: OPL Studio git ref for runtime builds (defaults to main)
+        required: false
+        default: main
+        type: string
   workflow_call:
     inputs:
       version:
@@ -38,6 +53,18 @@ on:
         required: false
         default: false
         type: boolean
+      build_runtime:
+        required: false
+        default: false
+        type: boolean
+      runtime_version:
+        required: false
+        default: ''
+        type: string
+      studio_ref:
+        required: false
+        default: main
+        type: string
 
 permissions:
   contents: write
@@ -124,22 +151,147 @@ jobs:
       - name: Upload APK build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: OnePersonLab-Android-arm64-${{ inputs.version }}
+          name: android-apk-${{ inputs.version }}
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/release/OnePersonLab-Android-arm64.apk
             android/app/build/outputs/apk/release/Android-SHA256SUMS.txt
           if-no-files-found: warn
 
+  build-runtime:
+    name: Build & Verify Android Linux ARM64 Runtime
+    if: ${{ inputs.build_runtime }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: Checkout App repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.app_ref || github.sha }}
+          fetch-depth: 0
+          path: app-repo
+
+      - name: Checkout Studio repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gaofeng21cn/opl-studio
+          ref: ${{ inputs.studio_ref || 'main' }}
+          fetch-depth: 0
+          path: studio-repo
+          token: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN || github.token }}
+
+      - name: Checkout Framework repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gaofeng21cn/one-person-lab
+          fetch-depth: 0
+          path: framework-repo
+          token: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN || github.token }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Install runtime packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zstd openssh-client python3
+
+      - name: Build Android Linux ARM64 runtime archive
+        working-directory: studio-repo
+        env:
+          OPL_RUNTIME_VERSION_OVERRIDE: ${{ inputs.runtime_version }}
+        run: |
+          set -euo pipefail
+          rt_ver="${OPL_RUNTIME_VERSION_OVERRIDE:-$(node -e 'console.log(JSON.parse(require("fs").readFileSync("package.json", "utf8")).version)')}"
+          out_dir="$GITHUB_WORKSPACE/runtime-artifacts"
+          mkdir -p "$out_dir"
+          archive="$out_dir/opl-studio-android-${rt_ver}-linux-arm64.tar.zst"
+          export OPL_APP_REPO_ROOT="$GITHUB_WORKSPACE/app-repo"
+          export OPL_FRAMEWORK_REPO_ROOT="$GITHUB_WORKSPACE/framework-repo"
+          node scripts/oci/build-android-runtime.mjs \
+            --version "$rt_ver" \
+            --output "$archive" \
+            --image "opl-studio-android-runtime:ci"
+          printf 'RUNTIME_VERSION=%s\n' "$rt_ver" >> "$GITHUB_ENV"
+          printf 'RUNTIME_ARCHIVE=%s\n' "$archive" >> "$GITHUB_ENV"
+          printf 'RUNTIME_MANIFEST=%s.json\n' "$archive" >> "$GITHUB_ENV"
+
+      - name: Container smoke test
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint /bin/sh opl-studio-android-runtime:ci -c \
+            'test -x /usr/local/bin/opl-android-studio && command -v codex && command -v agy && command -v opl'
+          docker run --rm --entrypoint /usr/bin/node opl-studio-android-runtime:ci -e '
+            Promise.all([
+              import("/app/plugins/core/opl-host-core/lib/link-internet.mjs"),
+              import("/app/plugins/core/opl-host-core/lib/service.mjs"),
+              import("/app/plugins/core/opl-framework-bridge/lib/workbench-services.mjs"),
+            ]).then(([linkInternet, hostService, workbench]) => {
+              if (!linkInternet || !hostService || !workbench) process.exit(1);
+              console.log("Android container smoke test passed");
+            });
+          '
+
+      - name: Sign & verify runtime manifest (conditional)
+        env:
+          SSHSIG_KEY: ${{ secrets.OPL_ANDROID_RUNTIME_SSHSIG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "${SSHSIG_KEY:-}" ]; then
+            key_file="$RUNNER_TEMP/opl-runtime-sshsig.key"
+            allowed_file="$RUNNER_TEMP/opl-runtime-allowed-signers"
+            trap 'rm -f "$key_file" "$allowed_file"' EXIT
+            printf '%s\n' "$SSHSIG_KEY" > "$key_file"
+            chmod 600 "$key_file"
+            ssh-keygen -Y sign -f "$key_file" -n opl-studio-android-runtime-v1 "$RUNTIME_MANIFEST"
+            printf '%s\n' 'opl@onepersonlab.cn ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJmVHoVORamPHEt9wkflSyh5aY9N3SAvbQ1vPdjrMU8/' > "$allowed_file"
+            ssh-keygen -Y verify -f "$allowed_file" -I opl@onepersonlab.cn -n opl-studio-android-runtime-v1 -s "${RUNTIME_MANIFEST}.sig" < "$RUNTIME_MANIFEST"
+          else
+            echo "OPL_ANDROID_RUNTIME_SSHSIG_PRIVATE_KEY not configured; skipping SSHSIG signing."
+          fi
+
+      - name: Upload Android runtime build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-runtime-${{ inputs.version }}
+          path: runtime-artifacts/*
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish Android GitHub Release & Warm CDN
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [build-android, build-runtime]
+    if: ${{ !cancelled() && inputs.publish_release && needs.build-android.result == 'success' && (needs.build-runtime.result == 'success' || needs.build-runtime.result == 'skipped') }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.app_ref || github.sha }}
+          fetch-depth: 1
+
       - name: Set up Node.js for Release Notes
-        if: ${{ inputs.publish_release }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
 
-      - name: Publish GitHub Release (optional)
-        if: ${{ inputs.publish_release }}
+      - name: Download APK build artifacts
+        uses: actions/download-artifact@d3f86a106a0bacd7b975239e89c9011fae077bb9 # v4.3.0
+        with:
+          name: android-apk-${{ inputs.version }}
+          path: release-stage
+
+      - name: Download Android runtime build artifacts
+        if: ${{ needs.build-runtime.result == 'success' }}
+        uses: actions/download-artifact@d3f86a106a0bacd7b975239e89c9011fae077bb9 # v4.3.0
+        with:
+          name: android-runtime-${{ inputs.version }}
+          path: release-stage
+
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN || github.token }}
           TAG: ${{ inputs.tag || format('android-v{0}', inputs.version) }}
@@ -147,21 +299,53 @@ jobs:
           OPL_RELEASE_NOTES_CODEX_API_KEY: ${{ secrets.OPL_RELEASE_NOTES_CODEX_API_KEY }}
         run: |
           set -euo pipefail
-          apk="android/app/build/outputs/apk/release/OnePersonLab-Android-arm64.apk"
-          sums="android/app/build/outputs/apk/release/Android-SHA256SUMS.txt"
+          mkdir -p "$RUNNER_TEMP/android-upload"
+          while IFS= read -r -d '' file; do
+            case "$(basename "$file")" in
+              OnePersonLab-Android-arm64.apk|opl-studio-android-*.tar.zst|opl-studio-android-*.tar.zst.json|opl-studio-android-*.tar.zst.json.sig)
+                cp "$file" "$RUNNER_TEMP/android-upload/$(basename "$file")"
+                ;;
+            esac
+          done < <(find release-stage -type f -print0)
+
+          apk="$RUNNER_TEMP/android-upload/OnePersonLab-Android-arm64.apk"
           [ -f "$apk" ] || { echo "Signed Release APK missing; configure signing secrets first." >&2; exit 1; }
+
+          (
+            cd "$RUNNER_TEMP/android-upload"
+            sha256sum OnePersonLab-Android-arm64.apk opl-studio-android-* 2>/dev/null || sha256sum OnePersonLab-Android-arm64.apk
+          ) > "$RUNNER_TEMP/android-upload/Android-SHA256SUMS.txt"
+
+          assets=("$RUNNER_TEMP/android-upload"/*)
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$apk" "$sums" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else
             notes_file="$RUNNER_TEMP/android-release-notes.md"
-            apk_sha="$(awk '{print $1}' "$sums")"
-            printf '## One Person Lab Android v%s\n\n- **APK Asset**: `OnePersonLab-Android-arm64.apk`\n- **SHA-256**: `%s`\n- **Source Commit**: `%s`\n' \
-              '${{ inputs.version }}' "$apk_sha" "$(git rev-parse HEAD)" > "$notes_file"
+            {
+              printf '## One Person Lab Android v%s\n\n' '${{ inputs.version }}'
+              printf '### SHA-256 Checksums\n\n```text\n'
+              cat "$RUNNER_TEMP/android-upload/Android-SHA256SUMS.txt"
+              printf '```\n\n- **Source Commit**: `%s`\n' "$(git rev-parse HEAD)"
+            } > "$notes_file"
             npm ci --ignore-scripts --no-audit --no-fund || true
             node scripts/prepare-shared-release-note-writer.mjs || true
             flags=()
             if [ "$IS_PRERELEASE" = "true" ]; then
               flags+=(--prerelease)
             fi
-            gh release create "$TAG" "$apk" "$sums" --repo "$GITHUB_REPOSITORY" --title "One Person Lab Android v${{ inputs.version }}" --notes-file "$notes_file" "${flags[@]}"
+            gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --title "One Person Lab Android v${{ inputs.version }}" --notes-file "$notes_file" "${flags[@]}"
           fi
+
+      - name: Warm dl.medopl.com edge cache (fail-open)
+        env:
+          TAG: ${{ inputs.tag || format('android-v{0}', inputs.version) }}
+        run: |
+          set +e
+          curl -fsSIL --max-time 15 "https://dl.medopl.com/feeds/one-person-lab-app/releases.atom" || true
+          curl -fsSIL --max-time 15 "https://dl.medopl.com/feeds/one-person-lab-app/expanded_assets/${TAG}" || true
+          for file in "$RUNNER_TEMP/android-upload"/*; do
+            [ -f "$file" ] || continue
+            name="$(basename "$file")"
+            curl -fsSL --max-time 20 -r 0-0 -o /dev/null "https://dl.medopl.com/app-releases/${TAG}/${name}" || true
+          done
+          exit 0

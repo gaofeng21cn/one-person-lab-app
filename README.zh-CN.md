@@ -46,6 +46,7 @@ Full 只增加离线 seed，模型服务仍需要所选账户或 provider 的连
 | macOS arm64 桌面 | Full / Standard `.dmg`，或 Homebrew cask | [图文安装教程](https://gaofeng21cn.github.io/one-person-lab-app/latest/macos-app-install/macos-app-install.html) |
 | Windows x64 桌面 | `.exe` 安装包 | [下载、校验与 WSL2 边界](https://gaofeng21cn.github.io/one-person-lab-app/latest/windows-app-install/windows-app-install.html) |
 | Linux x64 桌面及内置浏览器模式 | `.deb` + `opl-install.sh` | [安装指南](docs/delivery/install/README.zh-CN.md) |
+| Android arm64 独立版（Beta） | `OnePersonLab-Android-arm64.apk`（`android-v*`） | [Android 说明](android/README.md) · [安装与保活说明](docs/delivery/install/README.zh-CN.md#android-安装与保活提示) |
 | 服务器、NAS 或隔离宿主上的 Docker | `ghcr.io/gaofeng21cn/one-person-lab-webui:stable` | [容器安装教程](https://gaofeng21cn.github.io/one-person-lab-app/latest/docker-webui-install/docker-webui-install.html) |
 
 已使用 Homebrew 的用户可安装 Standard 桌面载体：

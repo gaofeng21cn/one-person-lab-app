@@ -49,6 +49,7 @@ The official Stable macOS arm64 [shell installer](install.sh) also downloads and
 | macOS arm64 desktop | Full / Standard `.dmg`, or Homebrew cask | [Illustrated installation](https://gaofeng21cn.github.io/one-person-lab-app/latest/macos-app-install/macos-app-install.html) |
 | Windows x64 desktop | `.exe` installer | [Download, verification and WSL2 boundary](https://gaofeng21cn.github.io/one-person-lab-app/latest/windows-app-install/windows-app-install.html) |
 | Linux x64 desktop / built-in browser mode | `.deb` + `opl-install.sh` | [Installation guide](docs/delivery/install/README.md) |
+| Android arm64 standalone (Beta) | `OnePersonLab-Android-arm64.apk` (`android-v*`) | [Android guide](android/README.md) · [Installation guide](docs/delivery/install/README.md#android-installation-and-keep-alive-notes) |
 | Docker on a server, NAS or isolated host | `ghcr.io/gaofeng21cn/one-person-lab-webui:stable` | [Container installation](https://gaofeng21cn.github.io/one-person-lab-app/latest/docker-webui-install/docker-webui-install.html) |
 
 Homebrew users can install the Standard desktop carrier:

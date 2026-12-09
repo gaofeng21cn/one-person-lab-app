@@ -208,15 +208,16 @@ export function validateRemoteCompanionInternetContract(internet: Record<string,
 }
 
 export function validateAndroidLocalHostContract(node: Record<string, any>): void {
-  fields(node, { schema: 'opl_android_local_host.v1', owner: 'one-person-lab-app', platform: 'android', distribution: 'localHost',
-    default_enabled: false, base_flavor_runtime: false, remote_companion_depends_on_local_host: false }, 'Android local node');
+  fields(node, { schema: 'opl_android_local_host.v1', owner: 'one-person-lab-app', consumer: 'one-person-lab-app/android',
+    application_id: 'cn.onepersonlab.opl', platform: 'android', distribution: 'standalone_apk',
+    default_enabled: true, base_flavor_runtime: false, remote_companion_depends_on_local_host: false }, 'Android local node');
   fields(node.runtime, { android_sandbox: 'app_uid_and_platform_execution_policy', native_page_alignment_bytes: 16384,
-    executor: 'opl-codex-native_with_official_codex_app_server', identity: 'distinct_host_device_id_and_private_codex_home' }, 'Android executor');
+    executor: 'opl-codex-native_and_agy_cli_with_official_full_seed', identity: 'distinct_host_device_id_and_private_codex_home' }, 'Android executor');
   fields(node.workspace, { root: 'context.filesDir/workspaces', external_storage_execution: false,
     runtime_and_credentials_exposed: false, remove_runtime_preserves_workspaces: true }, 'Android workspace');
   fields(node.local_http, { listen_address: '127.0.0.1', port: 'ephemeral', authentication: 'random_per_instance_secret',
     webview_origin: 'active_authenticated_local_node_only', external_navigation: false }, 'Android loopback');
-  requiredSet(node.qualification?.production_activation_requires, ['verified_runtime_artifact', 'phase_0_go', 'qualified_local_host_flavor'], 'Android activation');
+  requiredSet(node.qualification?.production_activation_requires, ['verified_runtime_artifact', 'signed_standalone_apk', 'physical_device_readback'], 'Android activation');
 }
 
 export function validateRemoteCompanionContract(policy: Record<string, any>, wire = readContract('app-remote-companion-wire.json')): void {

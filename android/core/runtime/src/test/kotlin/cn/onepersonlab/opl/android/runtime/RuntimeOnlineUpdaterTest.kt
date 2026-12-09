@@ -11,23 +11,24 @@ class RuntimeOnlineUpdaterTest {
         val xml = """
             <feed>
               <entry><link href="https://github.com/gaofeng21cn/one-person-lab-app/releases/tag/v1.0.1"/></entry>
-              <entry><link href="https://github.com/gaofeng21cn/opl-link-android/releases/tag/android-runtime-v0.1.19"/></entry>
+              <entry><link href="https://github.com/gaofeng21cn/one-person-lab-app/releases/tag/android-v1.0.1-beta.5"/></entry>
             </feed>
         """.trimIndent()
         assertEquals(
-            listOf("android-runtime-v0.1.19"),
-            RuntimeOnlineUpdater.parseAtomReleaseTags(xml, "gaofeng21cn/opl-link-android"),
+            listOf("v1.0.1", "android-v1.0.1-beta.5"),
+            RuntimeOnlineUpdater.parseAtomReleaseTags(xml, RuntimeOnlineUpdater.PRIMARY_REPO),
         )
+        assertFalse("gaofeng21cn/opl-link-android" in RuntimeOnlineUpdater.REPOS)
 
         val html = """
-            <a href="/gaofeng21cn/opl-link-android/releases/download/android-runtime-v0.1.19/opl-studio-android-0.1.19-linux-arm64.tar.gz">archive</a>
-            <a href="/gaofeng21cn/opl-link-android/releases/download/android-runtime-v0.1.19/opl-studio-android-0.1.19-linux-arm64.tar.gz.json">json</a>
-            <a href="/gaofeng21cn/opl-link-android/releases/download/android-runtime-v0.1.19/opl-studio-android-0.1.19-linux-arm64.tar.gz.json.sig">sig</a>
+            <a href="/gaofeng21cn/one-person-lab-app/releases/download/android-v1.0.1-beta.5/opl-studio-android-0.1.23-linux-arm64.tar.zst">archive</a>
+            <a href="/gaofeng21cn/one-person-lab-app/releases/download/android-v1.0.1-beta.5/opl-studio-android-0.1.23-linux-arm64.tar.zst.json">json</a>
+            <a href="/gaofeng21cn/one-person-lab-app/releases/download/android-v1.0.1-beta.5/opl-studio-android-0.1.23-linux-arm64.tar.zst.json.sig">sig</a>
         """.trimIndent()
-        val names = RuntimeOnlineUpdater.parseExpandedAssetNames(html, "gaofeng21cn/opl-link-android", "android-runtime-v0.1.19")
-        assertTrue("opl-studio-android-0.1.19-linux-arm64.tar.gz" in names)
-        assertTrue("opl-studio-android-0.1.19-linux-arm64.tar.gz.json" in names)
-        assertTrue("opl-studio-android-0.1.19-linux-arm64.tar.gz.json.sig" in names)
+        val names = RuntimeOnlineUpdater.parseExpandedAssetNames(html, RuntimeOnlineUpdater.PRIMARY_REPO, "android-v1.0.1-beta.5")
+        assertTrue("opl-studio-android-0.1.23-linux-arm64.tar.zst" in names)
+        assertTrue("opl-studio-android-0.1.23-linux-arm64.tar.zst.json" in names)
+        assertTrue("opl-studio-android-0.1.23-linux-arm64.tar.zst.json.sig" in names)
     }
 
     @Test
