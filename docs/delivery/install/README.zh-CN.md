@@ -8,15 +8,16 @@
 
 | 需求 | 安装路径 | 当前载体 |
 | --- | --- | --- |
-| 在个人电脑上使用 One Person Lab | Desktop | macOS arm64 DMG/Homebrew、Linux x64 DEB、Windows x64 EXE |
+| 在个人电脑上使用 One Person Lab | Desktop | macOS arm64 DMG/Homebrew、Linux x64 DEB/AppImage（Standard & Full）、Windows x64 EXE（Standard & Full） |
+| 在 Android 平板或手机上本机离线/在线运行 | Android 本机工作台 | 签名 `OnePersonLab-Android-arm64.apk` + 已签名 Linux ARM64 Zstd 运行时（Stable / Canary 双通道） |
 | 在 macOS 或 Linux 的浏览器中使用同一个 Desktop | Desktop 内置 WebUI | 同一 Desktop 安装包，启动时选择浏览器模式 |
-| 部署到服务器、NAS 或隔离环境 | Docker WebUI | 独立 GHCR 容器产品线 |
+| 部署到服务器、NAS 或隔离环境 | Docker WebUI | 独立 GHCR 多架构容器产品线（`amd64` / `arm64`） |
 | 只安装命令行和运行基础 | Headless | OPL Framework Base，不安装 App |
 
-`Standard` 与 `Full` 是 Desktop 安装包的载荷密度，不是两个更新频道。当前只有
-macOS arm64 同时公开 Standard 与 Full；Linux x64 和 Windows x64 使用各自同 tag
-Desktop 资产。Docker WebUI 使用独立版本和 GHCR 指针，不从 Desktop Stable 继承版本、
-资格或更新状态。
+`Standard` 与 `Full` 是 Desktop 安装包的载荷密度，不是两个更新频道。当前 macOS arm64、
+Linux x64（`Full` AppImage）和 Windows x64（`Full` EXE + 预烤 WSL2 基座）均支持同 tag
+追加 Full 首次安装包；日常更新统一走同一四层模块化热更与桌面载体更新路径。Docker WebUI
+使用独立版本和 GHCR 指针，不从 Desktop Stable 继承版本、资格或更新状态。
 
 在 macOS arm64 上，Standard 与 Full 都会默认打包并启用同一套 Studio 原生 DeepSeek
 Harness Computer Use（`@deepseek-ai/dsh-cua-mcp` + `@deepseek-ai/dsh-cua-macos`），
@@ -27,13 +28,14 @@ Recording，授权前只影响 Computer Use 就绪状态，不影响普通 OPL/C
 
 ## 当前 Stable Desktop artifact
 
-每个 Stable 版本只有一个 GitHub Release 和一个 `v<version>` tag。macOS Stable 发布集包含
-Standard 与 Full；Standard 可以先成为 Latest，Full 随后追加到同一 tag：
+每个 Stable 版本只有一个 GitHub Release 和一个 `v<version>` tag。Stable 发布集支持同 tag
+挂载各端 Standard 与 Full 产物，公开安装器默认优先通过 `dl.medopl.com` 边缘缓存加速下载，
+失败时自动无缝回退 GitHub Releases 并执行同一严格 SHA-256 与文件大小校验：
 
-- `One-Person-Lab-<version>-mac-arm64.dmg`：macOS Standard；
-- `One-Person-Lab-Full-<version>-mac-arm64.dmg`：macOS Full 首次安装包，可在 Standard 之后追加；
-- `One-Person-Lab-<version>-linux-x64.deb`：Linux x64 Desktop；
-- `One-Person-Lab-<version>-win-x64.exe`：Windows x64 Desktop；
+- `One-Person-Lab-<version>-mac-arm64.dmg` 与 `One-Person-Lab-Full-<version>-mac-arm64.dmg`：macOS Standard / Full；
+- `One-Person-Lab-<version>-linux-x64.deb`、`One-Person-Lab-<version>-linux-x64.AppImage` 与 `One-Person-Lab-Full-<version>-linux-x64.AppImage`：Linux x64 Standard / Full；
+- `One-Person-Lab-<version>-win-x64.exe`、`One-Person-Lab-Full-<version>-win-x64.exe` 与 `opl-wsl-base-x64.tar.zst`：Windows x64 Standard / Full 及预烤 WSL2 基座；
+- `OnePersonLab-Android-arm64.apk` 与 `opl-studio-android-<version>-linux-arm64.tar.zst`（含 `.json` 与 `.json.sig`）：Android 12+ ARM64 客户端与已签名运行时；
 - `opl-install.sh`、component manifest、Desktop platform manifest 和平台更新元数据。
 
 [打开当前 Latest Release](https://github.com/gaofeng21cn/one-person-lab-app/releases/latest)
@@ -67,10 +69,17 @@ HTTP 403，只有本机已安装 `gh`，且 `gh auth` 已登录 `github.com`，�
 
 ## Linux x64
 
-Linux 使用同一 Stable tag 的 `.deb` 与 `opl-install.sh`。从 Release 下载并校验脚本后：
+Linux 使用同一 Stable tag 的 `.deb` 或 `.AppImage` 与 `opl-install.sh`（支持 `--linux-format auto|appimage|deb`）。从 Release 下载并校验脚本后：
 
 ```bash
+# Debian / Ubuntu（默认优先 .deb，无 dpkg 环境自动切换免 root AppImage）
 ./opl-install.sh --desktop --standard --no-open
+
+# 免 root 安装 Standard AppImage（适用于 Fedora / Arch / openSUSE 等任意发行版）
+./opl-install.sh --desktop --standard --linux-format appimage --no-open
+
+# 安装包含离线种子的 Linux x64 Full AppImage
+./opl-install.sh --desktop --full --no-open
 ```
 
 需要在 headless host 上通过浏览器访问同一个 Desktop 时：
@@ -80,8 +89,7 @@ Linux 使用同一 Stable tag 的 `.deb` 与 `opl-install.sh`。从 Release 下�
 ```
 
 这里的 `--webui` 启动的是 Desktop 安装包自带的浏览器模式，不是已退役的独立 Native
-WebUI tarball，也不会改用 Docker。当前没有 Linux Full 载体；显式选择 `--full` 必须停止，
-不能回退到其他版本或平台。
+WebUI tarball，也不会改用 Docker。Linux 桌面端首次启动还会自动在 `systemd --user` 下配置并拉起常驻 `opl-link-host.service` 守护进程，使合盖或关闭主窗口后远端 OPL Link 仍可随时唤醒工作台。
 
 ## Windows 11 x64
 
@@ -151,13 +159,13 @@ record 获取 Docker/WebUI installer，并保存绑定身份的本地缓存。�
 | --- | --- |
 | Desktop App | 所选 Desktop 载体；Full 仍使用 Standard 更新路径 |
 | Docker WebUI | Docker WebUI host installer/管理员，默认跟随 `:stable` |
-| One Person Lab Android | 独立签名 APK（`OnePersonLab-Android-arm64.apk`）+ Linux ARM64 Full 齐平 Zstd 运行时双通道在线 OTA（优先经 `dl.medopl.com` 香港边缘加速并支持 HTTP `Range` 断点续传，自动回退 GitHub Releases `android-v*`；内置 Codex + 原生 `agy` L1 + 8 个官方能力包（7 个领域智能体 + 媒体目录）与工具链，强制 SHA-256 / 证书指纹 / Ed25519 SSHSIG 校验与原子回滚，见 [`android/README.md`](../../../android/README.md)） |
+| One Person Lab Android | 独立签名 APK（`OnePersonLab-Android-arm64.apk`）+ Linux ARM64 Full 齐平 Zstd 运行时双通道在线 OTA（控制面板支持 `Stable` / `Canary` 更新通道切换；优先经 `dl.medopl.com` 香港边缘加速并支持 HTTP `Range` 断点续传，自动回退 GitHub Releases；内置可写 `OPL Base` 热更槽位、Codex + 原生 `agy` L1 + 8 个官方能力包（7 个领域智能体 + 媒体目录）与工具链，强制 SHA-256 / 证书指纹 / Ed25519 SSHSIG 校验与原子回滚，见 [`android/README.md`](../../../android/README.md)） |
 | OPL Base / Packages | Framework 与各 Package carrier |
 
 ## Android 安装与保活提示
 
-- **安装与双端分离**：完整本机运行环境版见 `OnePersonLab-Android-arm64.apk`（包名 `cn.onepersonlab.opl`）；纯远程控制伴侣端见 [OPL Link](https://github.com/gaofeng21cn/opl-link)（包名 `cn.onepersonlab.opl.link`）。
-- **权限建议**：首次应用内升级 APK 时按提示开启「允许安装未知应用」；在控制面板中进入「后台保活白名单」关闭电池优化，确保平板锁屏或切后台后本机核心与 `link.medopl.com` 远程链路不被系统冻结。
+- **安装与双端分离**：完整本机运行环境版见 `OnePersonLab-Android-arm64.apk`（包名 `cn.onepersonlab.opl`）；纯远程控制伴侣端见三端统一的 [OPL Link](https://github.com/gaofeng21cn/opl-link)（包名 `cn.onepersonlab.opl.link`）。
+- **权限与通道建议**：首次应用内升级 APK 时按提示开启「允许安装未知应用」；在控制面板「自动更新与回滚」中可随时切换 `稳定通道 Stable` 或 `预览通道 Canary`，并通过「后台保活白名单」关闭电池优化，确保平板锁屏或切后台后本机核心与 `link.medopl.com` 远程链路不被系统冻结。
 
 维护侧产品边界见
 [`distribution-and-install-ssot.md`](../distribution-and-install-ssot.md)。

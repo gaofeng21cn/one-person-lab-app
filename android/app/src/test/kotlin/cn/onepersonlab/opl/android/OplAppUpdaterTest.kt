@@ -85,4 +85,44 @@ class OplAppUpdaterTest {
         assertEquals(first, second)
         assertTrue(first.contains("'sha256-"))
     }
+
+    @Test
+    fun parsesCarrierChannelPointerAndSelectsDefaultChannelFromVersion() {
+        assertEquals(
+            cn.onepersonlab.opl.android.runtime.OplUpdateChannel.CANARY,
+            cn.onepersonlab.opl.android.runtime.OplUpdateChannel.defaultForInstalledVersion("1.0.1-beta.4"),
+        )
+        assertEquals(
+            cn.onepersonlab.opl.android.runtime.OplUpdateChannel.STABLE,
+            cn.onepersonlab.opl.android.runtime.OplUpdateChannel.defaultForInstalledVersion("1.0.2"),
+        )
+        val sha = "c".repeat(64)
+        val json = """
+            {
+              "schema": "opl_channel_manifest.v1",
+              "channel": "canary",
+              "snapshot_id": "2026-12-09T06-00-00Z-canary",
+              "android_carrier": {
+                "display_version": "1.0.1-beta.5",
+                "release_tag": "android-v1.0.1-beta.5",
+                "apk_asset": "OnePersonLab-Android-arm64.apk",
+                "apk_sha256": "sha256:$sha",
+                "mirror_base_path": "/app-releases/android-v1.0.1-beta.5",
+                "prerelease": true
+              }
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val canary = cn.onepersonlab.opl.android.runtime.OplUpdateChannelStore.parseAndroidCarrierPointer(
+            json,
+            cn.onepersonlab.opl.android.runtime.OplUpdateChannel.CANARY,
+        )
+        assertNotNull(canary)
+        assertEquals("1.0.1-beta.5", canary?.displayVersion)
+        assertEquals(sha, canary?.apkSha256)
+        val stableRejected = cn.onepersonlab.opl.android.runtime.OplUpdateChannelStore.parseAndroidCarrierPointer(
+            json,
+            cn.onepersonlab.opl.android.runtime.OplUpdateChannel.STABLE,
+        )
+        assertEquals(null, stableRejected)
+    }
 }

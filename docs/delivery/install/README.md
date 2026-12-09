@@ -9,16 +9,18 @@ pipeline first:
 
 | Need | Install path | Current carrier |
 | --- | --- | --- |
-| Use One Person Lab on a personal computer | Desktop | macOS arm64 DMG/Homebrew, Linux x64 DEB, or Windows x64 EXE |
+| Use One Person Lab on a personal computer | Desktop | macOS arm64 DMG/Homebrew, Linux x64 DEB/AppImage (Standard & Full), or Windows x64 EXE (Standard & Full) |
+| Run the full AI workbench natively on an Android tablet or phone | Android Local Workbench | Signed `OnePersonLab-Android-arm64.apk` + signed Linux ARM64 Zstd runtime (Stable / Canary channels) |
 | Use the same Desktop in a browser on macOS or Linux | Built-in Desktop WebUI | The same Desktop package started in browser mode |
-| Deploy to a server, NAS, or isolated environment | Docker WebUI | Independent GHCR container product line |
+| Deploy to a server, NAS, or isolated environment | Docker WebUI | Independent multi-arch GHCR container product line (`amd64` / `arm64`) |
 | Install only the command line and runtime foundation | Headless | OPL Framework Base without the App |
 
-`Standard` and `Full` are Desktop payload densities, not update channels. Only
-macOS arm64 currently publishes both Standard and Full. Linux x64 and Windows
-x64 use their own same-tag Desktop assets. Docker WebUI has independent versions
-and GHCR pointers; it does not inherit version, qualification, or update state
-from Desktop Stable.
+`Standard` and `Full` are Desktop payload densities, not update channels. macOS
+arm64, Linux x64 (`Full` AppImage), and Windows x64 (`Full` EXE + pre-baked WSL2
+base) all support same-tag Full first-install assets while sharing the exact same
+4-layer modular OTA and carrier update path afterward. Docker WebUI has
+independent versions and GHCR pointers; it does not inherit version,
+qualification, or update state from Desktop Stable.
 
 On macOS arm64, both Standard and Full bundle the identical Studio-native
 DeepSeek Harness Computer Use integration (`@deepseek-ai/dsh-cua-mcp` and
@@ -31,14 +33,15 @@ required while the rest of OPL remains usable.
 
 ## Current Stable Desktop artifact
 
-Each Stable version has one GitHub Release and one `v<version>` tag. The macOS
-App Stable release offers Standard and Full installers. Standard may become Latest
-first, with Full appended to the same tag afterward:
+Each Stable version has one GitHub Release and one `v<version>` tag. The public
+installer prioritizes the `dl.medopl.com` Hong Kong edge cache for asset
+downloads and falls back seamlessly to GitHub Releases while enforcing identical
+SHA-256 and byte-size checks:
 
-- `One-Person-Lab-<version>-mac-arm64.dmg`: macOS Standard;
-- `One-Person-Lab-Full-<version>-mac-arm64.dmg`: macOS Full first-install package, which may be appended after Standard;
-- `One-Person-Lab-<version>-linux-x64.deb`: Linux x64 Desktop;
-- `One-Person-Lab-<version>-win-x64.exe`: Windows x64 Desktop;
+- `One-Person-Lab-<version>-mac-arm64.dmg` and `One-Person-Lab-Full-<version>-mac-arm64.dmg`: macOS Standard / Full;
+- `One-Person-Lab-<version>-linux-x64.deb`, `One-Person-Lab-<version>-linux-x64.AppImage`, and `One-Person-Lab-Full-<version>-linux-x64.AppImage`: Linux x64 Standard / Full;
+- `One-Person-Lab-<version>-win-x64.exe`, `One-Person-Lab-Full-<version>-win-x64.exe`, and `opl-wsl-base-x64.tar.zst`: Windows x64 Standard / Full and pre-baked WSL2 base;
+- `OnePersonLab-Android-arm64.apk` and `opl-studio-android-<version>-linux-arm64.tar.zst` (with `.json` and `.json.sig`): Android 12+ ARM64 carrier and signed runtime;
 - `opl-install.sh`, component and Desktop platform manifests, and platform updater metadata.
 
 [Open the current Latest Release](https://github.com/gaofeng21cn/one-person-lab-app/releases/latest)
@@ -81,11 +84,19 @@ installer fails closed before any download or target App change.
 
 ## Linux x64
 
-Linux uses the `.deb` and `opl-install.sh` from the same Stable tag. After
-downloading and verifying the Release installer:
+Linux uses the `.deb` or `.AppImage` and `opl-install.sh` from the same Stable
+tag (`--linux-format auto|appimage|deb`). After downloading and verifying the
+Release installer:
 
 ```bash
+# Debian / Ubuntu (prefers .deb, automatically selects rootless AppImage when dpkg is absent)
 ./opl-install.sh --desktop --standard --no-open
+
+# Rootless Standard AppImage on any Linux x86_64 distribution (Fedora, Arch, openSUSE, etc.)
+./opl-install.sh --desktop --standard --linux-format appimage --no-open
+
+# Linux x64 Full AppImage with embedded offline seeds
+./opl-install.sh --desktop --full --no-open
 ```
 
 To expose that same Desktop from a headless host through its built-in WebUI:
@@ -95,9 +106,10 @@ To expose that same Desktop from a headless host through its built-in WebUI:
 ```
 
 Here `--webui` starts the WebUI packaged in the Desktop bytes. It is not the
-retired standalone Native WebUI tarball and does not switch to Docker. Linux
-Full is not currently published; an explicit `--full` request must stop rather
-than selecting another version or platform.
+retired standalone Native WebUI tarball and does not switch to Docker. On first
+launch, Linux Desktop also automatically provisions and starts the user-level
+`systemd --user` `opl-link-host.service` daemon so OPL Link remains reachable
+when the desktop window is closed.
 
 ## Windows 11 x64
 
@@ -175,13 +187,13 @@ not a Desktop or Docker WebUI guide.
 | --- | --- |
 | Desktop App | The selected Desktop carrier; Full continues on the Standard update path |
 | Docker WebUI | The Docker WebUI host installer or administrator, following `:stable` by default |
-| One Person Lab Android | Signed APK (`OnePersonLab-Android-arm64.apk`) + Linux ARM64 Full-parity Zstd runtime dual OTA channels (`dl.medopl.com` Hong Kong edge cache first with HTTP `Range` resumable downloads and automatic GitHub Releases `android-v*` fallback; bundled Codex + native `agy` L1 + 8 official capability packages (7 Domain Agents + media catalog) and CLI tools; enforced SHA-256 / signing-certificate / Ed25519 SSHSIG verification and atomic rollback; see [`android/README.md`](../../../android/README.md)) |
+| One Person Lab Android | Signed APK (`OnePersonLab-Android-arm64.apk`) + Linux ARM64 Full-parity Zstd runtime dual OTA channels (`Stable` / `Canary` channel switch in Control Sheet; `dl.medopl.com` Hong Kong edge cache first with HTTP `Range` resumable downloads and automatic GitHub Releases fallback; writable `OPL Base` hot-update slot, bundled Codex + native `agy` L1 + 8 official capability packages (7 Domain Agents + media catalog) and CLI tools; enforced SHA-256 / signing-certificate / Ed25519 SSHSIG verification and atomic rollback; see [`android/README.md`](../../../android/README.md)) |
 | OPL Base / Packages | Framework and each configured Package carrier |
 
 ## Android Installation And Keep-Alive Notes
 
-- **Standalone vs. Pure Remote Companion**: For the full on-device runtime edition, install `OnePersonLab-Android-arm64.apk` (`cn.onepersonlab.opl`); for the lightweight store-compliant remote-control companion, use [OPL Link](https://github.com/gaofeng21cn/opl-link) (`cn.onepersonlab.opl.link`).
-- **Recommended Permissions**: Grant **Install unknown apps** when prompted during the first in-app APK upgrade, and disable battery optimization via the Control Sheet keep-alive shortcut so background tasks and `link.medopl.com` remote access stay active when the screen locks.
+- **Standalone vs. Pure Remote Companion**: For the full on-device runtime edition, install `OnePersonLab-Android-arm64.apk` (`cn.onepersonlab.opl`); for the lightweight store-compliant remote-control companion, use the unified tri-platform [OPL Link](https://github.com/gaofeng21cn/opl-link) (`cn.onepersonlab.opl.link`).
+- **Channel & Keep-Alive Controls**: Grant **Install unknown apps** when prompted during the first in-app APK upgrade, switch between `Stable` and `Canary` anytime in Control Sheet -> **Auto-Update & Rollback**, and disable battery optimization via the keep-alive shortcut so background tasks and `link.medopl.com` remote access stay active when the screen locks.
 
 For maintainer-facing product boundaries, see
 [`distribution-and-install-ssot.md`](../distribution-and-install-ssot.md).

@@ -92,4 +92,59 @@ class RuntimeOnlineUpdaterTest {
         assertFalse(RuntimeOnlineUpdater.isAllowlistedUrl("http://dl.medopl.com/android/opl-studio-android-0.1.20-linux-arm64.tar.gz"))
         assertFalse(RuntimeOnlineUpdater.isAllowlistedUrl("https://evil.example.com/runtime.tar.gz"))
     }
+
+    @Test
+    fun parsesChannelRuntimePointerAndEnforcesStablePrereleaseGate() {
+        val sha = "b".repeat(64)
+        val canaryJson = """
+            {
+              "schema": "opl_channel_manifest.v1",
+              "channel": "canary",
+              "snapshot_id": "2026-12-09T06-00-00Z-canary",
+              "android_runtime": {
+                "studio_version": "0.1.22-beta.1",
+                "release_tag": "android-v1.0.1-beta.5",
+                "archive_asset": "opl-studio-android-0.1.22-beta.1-linux-arm64.tar.zst",
+                "archive_sha256": "sha256:$sha",
+                "manifest_asset": "opl-studio-android-0.1.22-beta.1-linux-arm64.tar.zst.json",
+                "signature_asset": "opl-studio-android-0.1.22-beta.1-linux-arm64.tar.zst.json.sig",
+                "signature_namespace": "opl-studio-android-runtime-v1",
+                "mirror_base_path": "/app-releases/android-v1.0.1-beta.5",
+                "prerelease": true
+              }
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val canaryPointer = OplUpdateChannelStore.parseAndroidRuntimePointer(canaryJson, OplUpdateChannel.CANARY)
+        assertEquals("0.1.22-beta.1", canaryPointer?.studioVersion)
+        assertEquals(sha, canaryPointer?.archiveSha256)
+        assertEquals("/app-releases/android-v1.0.1-beta.5", canaryPointer?.mirrorBasePath)
+        assertEquals(null, OplUpdateChannelStore.parseAndroidRuntimePointer(canaryJson, OplUpdateChannel.STABLE))
+
+        val stableJson = """
+            {
+              "schema": "opl_channel_manifest.v1",
+              "channel": "stable",
+              "snapshot_id": "2026-12-09T06-00-00Z-stable",
+              "android_runtime": {
+                "studio_version": "1.0.2",
+                "release_tag": "v1.0.2",
+                "archive_asset": "opl-studio-android-1.0.2-linux-arm64.tar.zst",
+                "archive_sha256": "sha256:$sha",
+                "manifest_asset": "opl-studio-android-1.0.2-linux-arm64.tar.zst.json",
+                "signature_asset": "opl-studio-android-1.0.2-linux-arm64.tar.zst.json.sig",
+                "mirror_base_path": "/app-releases/v1.0.2",
+                "prerelease": false
+              }
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val stablePointer = OplUpdateChannelStore.parseAndroidRuntimePointer(stableJson, OplUpdateChannel.STABLE)
+        assertEquals("1.0.2", stablePointer?.studioVersion)
+        assertEquals("opl-studio-android-runtime-v1", stablePointer?.signatureNamespace)
+
+        assertFalse(RuntimeOnlineUpdater.isPrereleaseVersionOrTag("v1.0.2"))
+        assertFalse(RuntimeOnlineUpdater.isPrereleaseVersionOrTag("android-runtime-v0.1.19"))
+        assertTrue(RuntimeOnlineUpdater.isPrereleaseVersionOrTag("android-v1.0.1-beta.4"))
+        assertTrue(RuntimeOnlineUpdater.isPrereleaseVersionOrTag("0.1.22-rc.1"))
+    }
 }

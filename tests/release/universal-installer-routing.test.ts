@@ -430,3 +430,22 @@ test('Container WebUI refuses a modified cache when the release metadata is unav
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('Linux package format flag validates options and supports rootless Standard AppImage', () => {
+  assert.equal(route('Linux', 'x86_64', ['--standard', '--linux-format', 'appimage']).stdout.trim(), 'linux-desktop-standard');
+  assert.equal(route('Linux', 'x86_64', ['--full', '--linux-format=appimage']).stdout.trim(), 'linux-desktop-full');
+
+  const badFmt = route('Linux', 'x86_64', ['--linux-format', 'rpm']);
+  assert.notEqual(badFmt.status, 0);
+  assert.match(badFmt.stderr, /Unsupported Linux package format: rpm/);
+
+  const fullDeb = route('Linux', 'x86_64', ['--full', '--linux-format', 'deb']);
+  assert.notEqual(fullDeb.status, 0);
+  assert.match(fullDeb.stderr, /Linux Full Desktop is distributed as an AppImage/);
+
+  const source = fs.readFileSync(installerPath, 'utf8');
+  assert.match(source, /OPL_MIRROR_BASE_URL=\$\{OPL_MIRROR_BASE_URL:-https:\/\/dl\.medopl\.com\}/);
+  assert.match(source, /mirror_url_for_release_asset/);
+  assert.match(source, /write_linux_desktop_launcher/);
+  assert.match(source, /One-Person-Lab-\$\{version\}-linux-x64\.AppImage/);
+});

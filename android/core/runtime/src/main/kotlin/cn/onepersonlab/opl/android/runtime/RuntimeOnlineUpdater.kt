@@ -56,8 +56,14 @@ object RuntimeOnlineUpdater {
     private const val MAX_MANIFEST_BYTES = 64 * 1024
     private const val MAX_SIGNATURE_BYTES = 16 * 1024
 
-    fun checkLatest(currentActive: AndroidRuntimeArtifactVerifier.Manifest?): RuntimeOnlineCandidate? {
-        val mirrorCandidate = runCatching { checkPrimaryMirror(currentActive) }.getOrNull()
+    fun checkLatest(
+        currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
+        channel: OplUpdateChannel = OplUpdateChannel.CANARY,
+    ): RuntimeOnlineCandidate? {
+        val channelCandidate = runCatching { checkChannelManifest(currentActive, channel) }.getOrNull()
+        if (channelCandidate != null) return channelCandidate
+
+        val mirrorCandidate = runCatching { checkPrimaryMirror(currentActive, channel.includePrereleases) }.getOrNull()
         if (mirrorCandidate != null) return mirrorCandidate
 
         var best: RuntimeOnlineCandidate? = null
@@ -68,6 +74,8 @@ object RuntimeOnlineUpdater {
                 for (release in releases) {
                     if (release["draft"]?.boolean == true) continue
                     val tag = release["tag_name"]?.string?.trim().orEmpty()
+                    val prerelease = release["prerelease"]?.boolean == true || isPrereleaseVersionOrTag(tag)
+                    if (!channel.includePrereleases && prerelease) continue
                     val assets = (release["assets"] as? JsonValue.Array)?.values.orEmpty()
                     val assetByName = assets.mapNotNull { asset ->
                         val name = asset["name"]?.string?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -93,12 +101,15 @@ object RuntimeOnlineUpdater {
                         fallbackArchiveUrl = mirrorUrl,
                         sourceLabel = SOURCE_GITHUB,
                     ) ?: continue
+                    if (!channel.includePrereleases && isPrereleaseVersionOrTag(candidate.manifest.studioVersion)) {
+                        continue
+                    }
                     if (best == null || compareStudioVersion(candidate.manifest.studioVersion, best.manifest.studioVersion) > 0) {
                         best = candidate
                     }
                 }
             } else {
-                val candidate = runCatching { checkRepoViaAtom(repo, currentActive) }.getOrNull()
+                val candidate = runCatching { checkRepoViaAtom(repo, currentActive, channel.includePrereleases) }.getOrNull()
                 if (candidate != null && (best == null || compareStudioVersion(candidate.manifest.studioVersion, best.manifest.studioVersion) > 0)) {
                     best = candidate
                 }
@@ -107,7 +118,47 @@ object RuntimeOnlineUpdater {
         return best
     }
 
-    private fun checkPrimaryMirror(currentActive: AndroidRuntimeArtifactVerifier.Manifest?): RuntimeOnlineCandidate? {
+    private fun checkChannelManifest(
+        currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
+        channel: OplUpdateChannel,
+    ): RuntimeOnlineCandidate? {
+        val manifestBytes = fetchBytes(
+            "$MIRROR_BASE_URL/channels/${channel.id}/manifest.json",
+            MAX_WEB_BYTES,
+            accept = "application/json",
+        )
+        val pointer = OplUpdateChannelStore.parseAndroidRuntimePointer(manifestBytes, channel) ?: return null
+        val mirrorBase = "$MIRROR_BASE_URL${pointer.mirrorBasePath}"
+        val fallbackBase = githubReleaseDownloadBase(PRIMARY_REPO, pointer.releaseTag)
+        val candidate = verifyCandidateUrls(
+            tag = pointer.releaseTag,
+            archiveUrl = "$mirrorBase/${pointer.archiveAsset}",
+            manifestUrl = "$mirrorBase/${pointer.manifestAsset}",
+            sigUrl = "$mirrorBase/${pointer.signatureAsset}",
+            currentActive = currentActive,
+            fallbackArchiveUrl = "$fallbackBase/${pointer.archiveAsset}",
+            fallbackManifestUrl = "$fallbackBase/${pointer.manifestAsset}",
+            fallbackSigUrl = "$fallbackBase/${pointer.signatureAsset}",
+            sourceLabel = SOURCE_MIRROR,
+        ) ?: return null
+        if (!candidate.manifest.artifactSha256.equals(pointer.archiveSha256, ignoreCase = true)) {
+            return null
+        }
+        return candidate
+    }
+
+    private fun githubReleaseDownloadBase(repo: String, tag: String): String =
+        "https://github.com/$repo/releases/download/$tag"
+
+    internal fun isPrereleaseVersionOrTag(raw: String): Boolean {
+        val stripped = raw.trim().replace(Regex("^(?:android-runtime-|android-)?v?", RegexOption.IGNORE_CASE), "")
+        return stripped.contains('-')
+    }
+
+    private fun checkPrimaryMirror(
+        currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
+        includePrereleases: Boolean = true,
+    ): RuntimeOnlineCandidate? {
         return checkRepoViaFeeds(
             repo = PRIMARY_REPO,
             atomUrl = "$MIRROR_BASE_URL/feeds/one-person-lab-app/releases.atom",
@@ -116,12 +167,14 @@ object RuntimeOnlineUpdater {
             fallbackDownloadBaseUrl = "https://github.com/$PRIMARY_REPO/releases/download",
             sourceLabel = SOURCE_MIRROR,
             currentActive = currentActive,
+            includePrereleases = includePrereleases,
         )
     }
 
     private fun checkRepoViaAtom(
         repo: String,
         currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
+        includePrereleases: Boolean = true,
     ): RuntimeOnlineCandidate? {
         return checkRepoViaFeeds(
             repo = repo,
@@ -131,6 +184,7 @@ object RuntimeOnlineUpdater {
             fallbackDownloadBaseUrl = if (repo == PRIMARY_REPO) "$MIRROR_BASE_URL/app-releases" else null,
             sourceLabel = SOURCE_GITHUB,
             currentActive = currentActive,
+            includePrereleases = includePrereleases,
         )
     }
 
@@ -142,6 +196,7 @@ object RuntimeOnlineUpdater {
         fallbackDownloadBaseUrl: String?,
         sourceLabel: String,
         currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
+        includePrereleases: Boolean = true,
     ): RuntimeOnlineCandidate? {
         val atomXml = fetchBytes(
             atomUrl,
@@ -149,6 +204,7 @@ object RuntimeOnlineUpdater {
             accept = "application/atom+xml, application/xml, text/xml",
         ).toString(Charsets.UTF_8)
         val allTags = parseAtomReleaseTags(atomXml, repo)
+            .filter { includePrereleases || !isPrereleaseVersionOrTag(it) }
         val prioritized = prioritizeFeedTags(allTags)
         var best: RuntimeOnlineCandidate? = null
         for (tag in prioritized) {
@@ -169,9 +225,10 @@ object RuntimeOnlineUpdater {
                 currentActive = currentActive,
                 fallbackArchiveUrl = fallbackBase?.let { "$it/$archiveName" },
                 fallbackManifestUrl = fallbackBase?.let { "$it/$archiveName.json" },
-                fallbackSigUrl = fallbackBase?.let { "$it/$archiveName.json.sig" },
+                fallbackSigUrl = fallbackBase?.let { "$it/$archiveName.sig".removeSuffix(".sig") + ".json.sig" },
                 sourceLabel = sourceLabel,
             ) ?: continue
+            if (!includePrereleases && isPrereleaseVersionOrTag(candidate.manifest.studioVersion)) continue
             if (best == null || compareStudioVersion(candidate.manifest.studioVersion, best.manifest.studioVersion) > 0) {
                 best = candidate
             }

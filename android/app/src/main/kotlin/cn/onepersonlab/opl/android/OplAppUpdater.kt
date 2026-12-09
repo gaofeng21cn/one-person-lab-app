@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import cn.onepersonlab.opl.android.runtime.OplUpdateChannel
+import cn.onepersonlab.opl.android.runtime.OplUpdateChannelStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -128,32 +130,49 @@ class OplAppUpdater(
         }
     }
 
-    fun checkForUpdate(includePrereleases: Boolean = true): OplAppUpdateCheckResult {
+    fun checkForUpdate(channel: OplUpdateChannel): OplAppUpdateCheckResult =
+        checkForUpdate(includePrereleases = channel.includePrereleases, channel = channel)
+
+    fun checkForUpdate(
+        includePrereleases: Boolean = true,
+        channel: OplUpdateChannel? = null,
+    ): OplAppUpdateCheckResult {
         val currentSemVer = OplSemVer.parse(currentVersionName)
         var best: Pair<OplSemVer, OplAppReleaseInfo>? = null
         var latestTagSeen: String? = null
         var succeededAny = false
         var lastError: Throwable? = null
 
-        val mirrorResult = runCatching {
-            checkViaFeeds(
-                atomUrl = "$MIRROR_BASE_URL/feeds/one-person-lab-app/releases.atom",
-                expandedAssetsBaseUrl = "$MIRROR_BASE_URL/feeds/one-person-lab-app/expanded_assets",
-                downloadBaseUrl = "$MIRROR_BASE_URL/app-releases",
-                fallbackDownloadBaseUrl = "https://github.com/$REPO/releases/download",
-                sourceLabel = SOURCE_MIRROR,
-                includePrereleases = includePrereleases,
-            )
-        }
-        if (mirrorResult.isSuccess) {
-            val (seenTag, candidate) = mirrorResult.getOrThrow()
-            if (seenTag != null) latestTagSeen = seenTag
-            if (candidate != null) {
+        if (channel != null) {
+            val channelCandidate = runCatching { checkViaChannelManifest(channel) }.getOrNull()
+            if (channelCandidate != null) {
                 succeededAny = true
-                best = candidate
+                latestTagSeen = channelCandidate.second.tag
+                best = channelCandidate
             }
-        } else {
-            lastError = mirrorResult.exceptionOrNull()
+        }
+
+        if (best == null) {
+            val mirrorResult = runCatching {
+                checkViaFeeds(
+                    atomUrl = "$MIRROR_BASE_URL/feeds/one-person-lab-app/releases.atom",
+                    expandedAssetsBaseUrl = "$MIRROR_BASE_URL/feeds/one-person-lab-app/expanded_assets",
+                    downloadBaseUrl = "$MIRROR_BASE_URL/app-releases",
+                    fallbackDownloadBaseUrl = "https://github.com/$REPO/releases/download",
+                    sourceLabel = SOURCE_MIRROR,
+                    includePrereleases = includePrereleases,
+                )
+            }
+            if (mirrorResult.isSuccess) {
+                val (seenTag, candidate) = mirrorResult.getOrThrow()
+                if (seenTag != null) latestTagSeen = seenTag
+                if (candidate != null) {
+                    succeededAny = true
+                    best = candidate
+                }
+            } else {
+                lastError = mirrorResult.exceptionOrNull()
+            }
         }
 
         if (best == null) {
@@ -233,6 +252,36 @@ class OplAppUpdater(
         } else {
             OplAppUpdateCheckResult.UpToDate(currentVersionName, candidate.second.tag)
         }
+    }
+
+    private fun checkViaChannelManifest(
+        channel: OplUpdateChannel,
+    ): Pair<OplSemVer, OplAppReleaseInfo>? {
+        val manifestBytes = fetchAllowlistedBytes(
+            url = "$MIRROR_BASE_URL/channels/${channel.id}/manifest.json",
+            accept = "application/json",
+            apiHeaders = false,
+            limitBytes = MAX_WEB_BYTES,
+            errorPrefix = "读取更新通道快照失败",
+        )
+        val pointer = OplUpdateChannelStore.parseAndroidCarrierPointer(manifestBytes, channel) ?: return null
+        if (pointer.apkAsset != EXPECTED_ASSET) return null
+        val semVer = OplSemVer.parse(pointer.displayVersion) ?: OplSemVer.parse(pointer.releaseTag) ?: return null
+        val downloadUrl = "$MIRROR_BASE_URL${pointer.mirrorBasePath}/${pointer.apkAsset}"
+        requireAllowlistedHttpsUrl(downloadUrl)
+        val fallbackUrl = "https://github.com/$REPO/releases/download/${pointer.releaseTag}/${pointer.apkAsset}"
+        return semVer to OplAppReleaseInfo(
+            tag = pointer.releaseTag,
+            version = formatVersion(semVer),
+            assetName = EXPECTED_ASSET,
+            downloadUrl = downloadUrl,
+            sizeBytes = 0L,
+            expectedSha256 = pointer.apkSha256,
+            notes = "",
+            prerelease = pointer.prerelease,
+            fallbackDownloadUrl = fallbackUrl,
+            sourceLabel = SOURCE_MIRROR,
+        )
     }
 
     private fun checkViaFeeds(

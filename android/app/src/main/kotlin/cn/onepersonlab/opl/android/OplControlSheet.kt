@@ -56,6 +56,7 @@ import cn.onepersonlab.opl.android.runtime.LocalRemoteHarness
 import cn.onepersonlab.opl.android.runtime.LocalRemotePairing
 import cn.onepersonlab.opl.android.runtime.LocalRuntimeSnapshot
 import cn.onepersonlab.opl.android.runtime.LocalRuntimeStatus
+import cn.onepersonlab.opl.android.runtime.OplUpdateChannel
 import cn.onepersonlab.opl.android.runtime.WorkspaceActivity
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -87,6 +88,8 @@ internal fun OplControlSheet(
     onDismissPairing: () -> Unit,
     onCreatePairing: () -> Unit,
     onQuickGatewayLogin: (email: String, password: String) -> Unit,
+    updateChannel: OplUpdateChannel = OplUpdateChannel.STABLE,
+    onSelectUpdateChannel: (OplUpdateChannel) -> Unit = {},
     onCheckRuntimeUpdate: () -> Unit,
     onInstallRuntimeUpdate: () -> Unit,
     onRollbackRuntime: () -> Unit,
@@ -288,6 +291,33 @@ internal fun OplControlSheet(
             ) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("自动更新与回滚", style = MaterialTheme.typography.titleSmall)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("更新通道", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val busy = appUpdateState.checking || appUpdateState.downloadProgress != null || runtimeProgress != null
+                            if (updateChannel == OplUpdateChannel.STABLE) {
+                                Button(enabled = !busy, onClick = {}) { Text("稳定通道 Stable") }
+                                OutlinedButton(enabled = !busy, onClick = { onSelectUpdateChannel(OplUpdateChannel.CANARY) }) {
+                                    Text("预览通道 Canary")
+                                }
+                            } else {
+                                OutlinedButton(enabled = !busy, onClick = { onSelectUpdateChannel(OplUpdateChannel.STABLE) }) {
+                                    Text("稳定通道 Stable")
+                                }
+                                Button(enabled = !busy, onClick = {}) { Text("预览通道 Canary") }
+                            }
+                        }
+                        Text(
+                            if (updateChannel == OplUpdateChannel.STABLE) {
+                                "稳定通道：仅接收通过验收的正式版安装包与已签名底包（channels/stable）。"
+                            } else {
+                                "预览通道：优先获取最新 Canary / Beta 预览安装包与已签名底包（channels/canary）。"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    HorizontalDivider()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("安卓客户端 v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
