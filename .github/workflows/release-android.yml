@@ -222,14 +222,16 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm --entrypoint /bin/sh opl-studio-android-runtime:ci -c \
-            'test -x /usr/local/bin/opl-android-studio && command -v codex && command -v agy && command -v opl'
-          docker run --rm --entrypoint /usr/bin/node opl-studio-android-runtime:ci -e '
+            'test -x /usr/local/bin/opl-android-studio && command -v node && command -v codex && command -v agy && command -v opl'
+          docker run --rm --entrypoint /usr/local/bin/node opl-studio-android-runtime:ci -e '
+            import fs from "node:fs";
             Promise.all([
-              import("/app/plugins/core/opl-host-core/lib/link-internet.mjs"),
-              import("/app/plugins/core/opl-host-core/lib/service.mjs"),
-              import("/app/plugins/core/opl-framework-bridge/lib/workbench-services.mjs"),
-            ]).then(([linkInternet, hostService, workbench]) => {
-              if (!linkInternet || !hostService || !workbench) process.exit(1);
+              import("/app/plugins/core/opl-host-core/lib/index.mjs"),
+              import("/app/plugins/core/opl-framework-bridge/lib/index.mjs"),
+            ]).then(([hostCore, frameworkBridge]) => {
+              const code = fs.readFileSync("/app/plugins/core/opl-host-core/lib/index.mjs", "utf8");
+              if (!hostCore || !frameworkBridge || !code.includes("OPL_LINK_HOST_PLATFORM")) process.exit(1);
+              if (!fs.existsSync("/app/dist/webui/index.html")) process.exit(1);
               console.log("Android container smoke test passed");
             });
           '
