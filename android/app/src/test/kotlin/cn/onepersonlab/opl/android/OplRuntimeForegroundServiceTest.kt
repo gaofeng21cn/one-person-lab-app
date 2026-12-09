@@ -1,5 +1,6 @@
 package cn.onepersonlab.opl.android
 
+import android.content.pm.ServiceInfo
 import cn.onepersonlab.opl.android.runtime.LocalRuntimeStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,6 +67,52 @@ class OplRuntimeForegroundServiceTest {
         assertEquals(
             "本机内核运行中 · 跨设备远控在线",
             OplRuntimeForegroundService.resolveRunningNotificationText("本机内核运行中 · 跨设备远控在线"),
+        )
+    }
+
+    @Test
+    fun deduplicatesIdenticalNotificationTextUpdates() {
+        assertTrue(OplRuntimeForegroundService.shouldPostNotificationUpdate(null, "a"))
+        assertFalse(OplRuntimeForegroundService.shouldPostNotificationUpdate("a", "a"))
+        assertTrue(OplRuntimeForegroundService.shouldPostNotificationUpdate("a", "b"))
+    }
+
+    @Test
+    fun resolvesPlatformAppropriateForegroundServiceType() {
+        assertEquals(
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            OplRuntimeForegroundService.resolveForegroundServiceType(34),
+        )
+        assertEquals(
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            OplRuntimeForegroundService.resolveForegroundServiceType(35),
+        )
+        assertEquals(
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            OplRuntimeForegroundService.resolveForegroundServiceType(33),
+        )
+        assertEquals(
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            OplRuntimeForegroundService.resolveForegroundServiceType(29),
+        )
+        assertEquals(0, OplRuntimeForegroundService.resolveForegroundServiceType(28))
+    }
+
+    @Test
+    fun renewsWakeLockOnlyAfterIntervalElapsed() {
+        assertTrue(OplRuntimeForegroundService.shouldRenewWakeLock(0L, 1_000L))
+        assertFalse(OplRuntimeForegroundService.shouldRenewWakeLock(10_000L, 70_000L))
+        assertFalse(
+            OplRuntimeForegroundService.shouldRenewWakeLock(
+                10_000L,
+                10_000L + OplRuntimeForegroundService.WAKE_LOCK_RENEW_INTERVAL_MS - 1L,
+            ),
+        )
+        assertTrue(
+            OplRuntimeForegroundService.shouldRenewWakeLock(
+                10_000L,
+                10_000L + OplRuntimeForegroundService.WAKE_LOCK_RENEW_INTERVAL_MS,
+            ),
         )
     }
 }

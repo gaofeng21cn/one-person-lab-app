@@ -51,6 +51,59 @@ class StudioWebSession internal constructor(
 object LocalStudioLoopbackClient {
     private const val MAX_RESPONSE_BYTES = 64 * 1024
 
+    private data class CachedAdminSession(
+        val port: Int,
+        val password: String,
+        val session: StudioWebSession,
+    )
+
+    private val adminSessionLock = Any()
+    private var cachedAdminSession: CachedAdminSession? = null
+
+    internal fun clearCachedAdminSession() {
+        synchronized(adminSessionLock) { cachedAdminSession = null }
+    }
+
+    internal fun obtainAdminSession(
+        port: Int,
+        password: String,
+        loginFn: (Int, String) -> StudioWebSession = { p, pw -> loginWebSession(p, pw) },
+    ): StudioWebSession {
+        synchronized(adminSessionLock) {
+            val cached = cachedAdminSession
+            if (cached != null && cached.port == port && cached.password == password) {
+                return cached.session
+            }
+        }
+        val fresh = loginFn(port, password)
+        synchronized(adminSessionLock) {
+            cachedAdminSession = CachedAdminSession(port, password, fresh)
+        }
+        return fresh
+    }
+
+    internal fun invalidateAdminSession(session: StudioWebSession) {
+        synchronized(adminSessionLock) {
+            if (cachedAdminSession?.session === session) {
+                cachedAdminSession = null
+            }
+        }
+    }
+
+    internal fun withAdminResponse(
+        port: Int,
+        password: String,
+        loginFn: (Int, String) -> StudioWebSession = { p, pw -> loginWebSession(p, pw) },
+        call: (StudioWebSession) -> Response,
+    ): Response {
+        val first = obtainAdminSession(port, password, loginFn)
+        val response = call(first)
+        if (response.status != 401 && response.status != 403) return response
+        invalidateAdminSession(first)
+        val refreshed = obtainAdminSession(port, password, loginFn)
+        return call(refreshed)
+    }
+
     internal fun loginWebSession(port: Int, password: String, instanceGeneration: Long = 0L): StudioWebSession {
         require(port in 1..65535 && password.length >= 32)
         val origin = "http://127.0.0.1:$port"
@@ -68,19 +121,19 @@ object LocalStudioLoopbackClient {
 
     fun readRemoteAccess(port: Int, password: String): LocalRemoteAccessStatus {
         val origin = "http://127.0.0.1:$port"
-        val session = loginWebSession(port, password)
-        val headers = mapOf("cookie" to session.cookie)
-        val response = request(origin, "/api/link-management/devices", "GET", headers)
+        val response = withAdminResponse(port, password) { session ->
+            request(origin, "/api/link-management/devices", "GET", mapOf("cookie" to session.cookie))
+        }
         require(response.status == 200) { "读取远程接入状态失败（HTTP ${response.status}）。" }
         return parseRemoteDevices(response.json())
     }
 
     fun setRemoteAccess(port: Int, password: String, enable: Boolean): LocalRemoteAccessStatus {
         val origin = "http://127.0.0.1:$port"
-        val session = loginWebSession(port, password)
-        val headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf)
         val path = if (enable) "/api/link-management/enable" else "/api/link-management/disable"
-        val response = request(origin, path, "POST", headers, jsonObject())
+        val response = withAdminResponse(port, password) { session ->
+            request(origin, path, "POST", mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf), jsonObject())
+        }
         require(response.status == 200) {
             val detail = runCatching { response.json()["error"]?.get("message")?.string }.getOrNull()
             detail ?: "切换本机远程接入失败（HTTP ${response.status}）。"
@@ -91,9 +144,15 @@ object LocalStudioLoopbackClient {
 
     fun reconnectRemoteAccess(port: Int, password: String): LocalRemoteAccessStatus {
         val origin = "http://127.0.0.1:$port"
-        val session = loginWebSession(port, password)
-        val headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf)
-        val response = request(origin, "/api/link-management/reconnect", "POST", headers, jsonObject())
+        val response = withAdminResponse(port, password) { session ->
+            request(
+                origin,
+                "/api/link-management/reconnect",
+                "POST",
+                mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf),
+                jsonObject(),
+            )
+        }
         require(response.status == 200) { "重连本机远程服务失败（HTTP ${response.status}）。" }
         return runCatching { readRemoteAccess(port, password) }
             .getOrElse { parseRemoteInternetObject(response.json(), 0) }
@@ -101,9 +160,15 @@ object LocalStudioLoopbackClient {
 
     fun createRemotePairing(port: Int, password: String): LocalRemotePairing {
         val origin = "http://127.0.0.1:$port"
-        val session = loginWebSession(port, password)
-        val headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf)
-        val response = request(origin, "/api/link-management/pair", "POST", headers, jsonObject())
+        val response = withAdminResponse(port, password) { session ->
+            request(
+                origin,
+                "/api/link-management/pair",
+                "POST",
+                mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf),
+                jsonObject(),
+            )
+        }
         require(response.status == 200) {
             val detail = runCatching { response.json()["error"]?.get("message")?.string }.getOrNull()
             detail ?: "生成本机配对链接失败（HTTP ${response.status}）。"
@@ -119,15 +184,15 @@ object LocalStudioLoopbackClient {
 
     fun setRemoteHarnesses(port: Int, password: String, harnesses: List<String>): LocalRemoteAccessStatus {
         val origin = "http://127.0.0.1:$port"
-        val session = loginWebSession(port, password)
-        val headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf)
-        val response = request(
-            origin = origin,
-            path = "/api/link-management/harnesses",
-            method = "POST",
-            headers = headers,
-            body = jsonObject("harnesses" to JsonValue.Array(harnesses.map(::jsonString))),
-        )
+        val response = withAdminResponse(port, password) { session ->
+            request(
+                origin = origin,
+                path = "/api/link-management/harnesses",
+                method = "POST",
+                headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf),
+                body = jsonObject("harnesses" to JsonValue.Array(harnesses.map(::jsonString))),
+            )
+        }
         require(response.status == 200) {
             val detail = runCatching { response.json()["error"]?.get("message")?.string }.getOrNull()
             detail ?: "更新远控工具开关失败（HTTP ${response.status}）。"
@@ -139,15 +204,15 @@ object LocalStudioLoopbackClient {
     fun setRemoteApprovalMode(port: Int, password: String, approvalMode: String): LocalRemoteAccessStatus {
         val normalized = if (approvalMode.trim().lowercase() == "manual") "manual" else "auto"
         val origin = "http://127.0.0.1:$port"
-        val session = loginWebSession(port, password)
-        val headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf)
-        val response = request(
-            origin = origin,
-            path = "/api/link-management/preferences",
-            method = "POST",
-            headers = headers,
-            body = jsonObject("approvalMode" to jsonString(normalized)),
-        )
+        val response = withAdminResponse(port, password) { session ->
+            request(
+                origin = origin,
+                path = "/api/link-management/preferences",
+                method = "POST",
+                headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf),
+                body = jsonObject("approvalMode" to jsonString(normalized)),
+            )
+        }
         require(response.status == 200) {
             val detail = runCatching { response.json()["error"]?.get("message")?.string }.getOrNull()
             detail ?: "更新远控审批策略失败（HTTP ${response.status}）。"
@@ -159,15 +224,15 @@ object LocalStudioLoopbackClient {
     fun revokeRemoteDevice(port: Int, password: String, deviceId: String): LocalRemoteAccessStatus {
         require(deviceId.isNotBlank()) { "设备 ID 不能为空。" }
         val origin = "http://127.0.0.1:$port"
-        val session = loginWebSession(port, password)
-        val headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf)
-        val response = request(
-            origin = origin,
-            path = "/api/link-management/revoke",
-            method = "POST",
-            headers = headers,
-            body = jsonObject("id" to jsonString(deviceId.trim())),
-        )
+        val response = withAdminResponse(port, password) { session ->
+            request(
+                origin = origin,
+                path = "/api/link-management/revoke",
+                method = "POST",
+                headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf),
+                body = jsonObject("id" to jsonString(deviceId.trim())),
+            )
+        }
         require(response.status == 200) {
             val detail = runCatching { response.json()["error"]?.get("message")?.string }.getOrNull()
             detail ?: "断开远控设备失败（HTTP ${response.status}）。"
@@ -184,16 +249,16 @@ object LocalStudioLoopbackClient {
     ): LocalRemoteAccessStatus {
         require(email.isNotBlank() && accountPassword.isNotEmpty()) { "请输入 OPL 账号邮箱与密码。" }
         val origin = "http://127.0.0.1:$port"
-        val session = loginWebSession(port, password)
-        val headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf)
-        val response = request(
-            origin = origin,
-            path = "/api/opl-runtime/gateway-account-login",
-            method = "POST",
-            headers = headers,
-            body = jsonObject("email" to jsonString(email.trim()), "password" to jsonString(accountPassword)),
-            readTimeoutMs = 30_000,
-        )
+        val response = withAdminResponse(port, password) { session ->
+            request(
+                origin = origin,
+                path = "/api/opl-runtime/gateway-account-login",
+                method = "POST",
+                headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf),
+                body = jsonObject("email" to jsonString(email.trim()), "password" to jsonString(accountPassword)),
+                readTimeoutMs = 30_000,
+            )
+        }
         require(response.status == 200) {
             val detail = runCatching {
                 val err = response.json()
@@ -215,17 +280,19 @@ object LocalStudioLoopbackClient {
             throw IllegalStateException("未能完成 OPL 账号登录（$errCode）。")
         }
         runCatching {
-            val activate = request(
-                origin = origin,
-                path = "/api/opl/action",
-                method = "POST",
-                headers = headers,
-                body = jsonObject(
-                    "actionId" to jsonString("gateway_account_use_for_model_access"),
-                    "dryRun" to JsonValue.Bool(false),
-                ),
-                readTimeoutMs = 30_000,
-            )
+            val activate = withAdminResponse(port, password) { session ->
+                request(
+                    origin = origin,
+                    path = "/api/opl/action",
+                    method = "POST",
+                    headers = mapOf("cookie" to session.cookie, "x-csrf-token" to session.csrf),
+                    body = jsonObject(
+                        "actionId" to jsonString("gateway_account_use_for_model_access"),
+                        "dryRun" to JsonValue.Bool(false),
+                    ),
+                    readTimeoutMs = 30_000,
+                )
+            }
             android.util.Log.i("OplApp", "Local gateway model activation HTTP ${activate.status}")
         }.onFailure { err ->
             android.util.Log.w("OplApp", "Local gateway model activation warning: ${err.message}")
@@ -359,7 +426,7 @@ object LocalStudioLoopbackClient {
         }
     }
 
-    private data class Response(val status: Int, val headers: Map<String, String>, val body: ByteArray) {
+    internal data class Response(val status: Int, val headers: Map<String, String>, val body: ByteArray) {
         fun json(): JsonValue = JsonCodec.decode(body, MAX_RESPONSE_BYTES)
     }
 

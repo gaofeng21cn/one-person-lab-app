@@ -25,6 +25,7 @@ class LocalRuntimeDnsSync(
     private var registered = false
     private var lastNetwork: Network? = null
     private var sawInitialNetwork = false
+    private var lastResolvContent: String? = null
     private val lock = Any()
 
     val resolvConfFile: File get() = File(etcDir, "resolv.conf")
@@ -80,6 +81,7 @@ class LocalRuntimeDnsSync(
     override fun close() = synchronized(lock) {
         lastNetwork = null
         sawInitialNetwork = false
+        lastResolvContent = null
         if (registered && connectivity != null) {
             runCatching { connectivity.unregisterNetworkCallback(callback) }
             registered = false
@@ -103,7 +105,9 @@ class LocalRuntimeDnsSync(
             append("options timeout:2 attempts:2\n")
             if (preferIpv4Only) append("options no-aaaa\n")
         }
+        if (content == lastResolvContent && resolvConfFile.isFile) return
         writeAtomic(resolvConfFile, content)
+        lastResolvContent = content
     }
 
     private fun writeAtomic(target: File, text: String) {

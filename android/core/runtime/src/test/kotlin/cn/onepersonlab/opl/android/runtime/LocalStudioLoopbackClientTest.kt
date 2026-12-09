@@ -118,4 +118,54 @@ class LocalStudioLoopbackClientTest {
         assertTrue(parsed.harnesses.isEmpty())
         assertTrue(parsed.devices.isEmpty())
     }
+
+    @Test
+    fun reusesCachedAdminSessionAndRefreshesOnUnauthorized() {
+        LocalStudioLoopbackClient.clearCachedAdminSession()
+        try {
+            var logins = 0
+            val loginFn: (Int, String) -> StudioWebSession = { port, _ ->
+                logins++
+                StudioWebSession("http://127.0.0.1:$port", "opl-studio-session=s$logins.sig", "csrf-$logins")
+            }
+
+            val r1 = LocalStudioLoopbackClient.withAdminResponse(45335, "pw-a", loginFn) { s ->
+                LocalStudioLoopbackClient.Response(200, emptyMap(), s.cookie.toByteArray())
+            }
+            val r2 = LocalStudioLoopbackClient.withAdminResponse(45335, "pw-a", loginFn) { s ->
+                LocalStudioLoopbackClient.Response(200, emptyMap(), s.cookie.toByteArray())
+            }
+            assertEquals(1, logins)
+            assertEquals("opl-studio-session=s1.sig", String(r1.body))
+            assertEquals("opl-studio-session=s1.sig", String(r2.body))
+
+            // Simulate 401 expiry -> invalidates session 1 and transparently retries once with session 2
+            val r3 = LocalStudioLoopbackClient.withAdminResponse(45335, "pw-a", loginFn) { s ->
+                if (s.csrf == "csrf-1") {
+                    LocalStudioLoopbackClient.Response(401, emptyMap(), ByteArray(0))
+                } else {
+                    LocalStudioLoopbackClient.Response(200, emptyMap(), s.cookie.toByteArray())
+                }
+            }
+            assertEquals(2, logins)
+            assertEquals(200, r3.status)
+            assertEquals("opl-studio-session=s2.sig", String(r3.body))
+
+            // Next call reuses session 2 without re-logging in
+            LocalStudioLoopbackClient.withAdminResponse(45335, "pw-a", loginFn) { s ->
+                assertEquals("csrf-2", s.csrf)
+                LocalStudioLoopbackClient.Response(200, emptyMap(), ByteArray(0))
+            }
+            assertEquals(2, logins)
+
+            // Rotating instance password forces a fresh login
+            LocalStudioLoopbackClient.withAdminResponse(45335, "pw-b", loginFn) { s ->
+                assertEquals("csrf-3", s.csrf)
+                LocalStudioLoopbackClient.Response(200, emptyMap(), ByteArray(0))
+            }
+            assertEquals(3, logins)
+        } finally {
+            LocalStudioLoopbackClient.clearCachedAdminSession()
+        }
+    }
 }
