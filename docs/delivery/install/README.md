@@ -187,7 +187,7 @@ not a Desktop or Docker WebUI guide.
 | --- | --- |
 | Desktop App | The selected Desktop carrier; Full continues on the Standard update path |
 | Docker WebUI | The Docker WebUI host installer or administrator, following `:stable` by default |
-| One Person Lab Android | Signed APK (`OnePersonLab-Android-arm64.apk`) + Linux ARM64 Full-parity Zstd runtime dual OTA channels (`Stable` / `Canary` channel switch in Control Sheet; `dl.medopl.com` Hong Kong edge cache first with HTTP `Range` resumable downloads and automatic GitHub Releases fallback; writable `OPL Base` hot-update slot, bundled Codex + native `agy` L1 + 7 Domain Agents and CLI tools; enforced SHA-256 / signing-certificate / Ed25519 SSHSIG verification and atomic rollback; see [`android/README.md`](../../../android/README.md)) |
+| One Person Lab Android | Signed APK (`OnePersonLab-Android-arm64.apk`) + Linux ARM64 Full-parity Zstd runtime dual OTA channels (`Stable` / `Canary` channel switch in Control Sheet; `dl.medopl.com` Hong Kong edge cache first with HTTP `Range` resumable downloads and automatic GitHub Releases fallback; writable `OPL Base` hot-update slot, bundled Codex + native `agy` L1 + 8 official capability packages (7 Domain Agents + media catalog) and CLI tools; enforced SHA-256 / signing-certificate / Ed25519 SSHSIG verification and atomic rollback; see [`android/README.md`](../../../android/README.md)) |
 | OPL Base / Packages | Framework and each configured Package carrier |
 
 ## Android Installation And Keep-Alive Notes

@@ -40,10 +40,9 @@ object RuntimeOnlineUpdater {
     private const val SOURCE_MIRROR = "dl.medopl.com (香港边缘加速)"
     private const val SOURCE_GITHUB = "GitHub Releases"
 
-    private val REPOS = listOf(
+    internal val REPOS = listOf(
         PRIMARY_REPO,
         "gaofeng21cn/opl-studio",
-        "gaofeng21cn/opl-link-android",
     )
     private val ALLOWED_HOSTS = setOf(
         "api.github.com",

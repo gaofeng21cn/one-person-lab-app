@@ -159,7 +159,7 @@ record 获取 Docker/WebUI installer，并保存绑定身份的本地缓存。�
 | --- | --- |
 | Desktop App | 所选 Desktop 载体；Full 仍使用 Standard 更新路径 |
 | Docker WebUI | Docker WebUI host installer/管理员，默认跟随 `:stable` |
-| One Person Lab Android | 独立签名 APK（`OnePersonLab-Android-arm64.apk`）+ Linux ARM64 Full 齐平 Zstd 运行时双通道在线 OTA（控制面板支持 `Stable` / `Canary` 更新通道切换；优先经 `dl.medopl.com` 香港边缘加速并支持 HTTP `Range` 断点续传，自动回退 GitHub Releases；内置可写 `OPL Base` 热更槽位、Codex + 原生 `agy` L1 + 7 个领域智能体与工具链，强制 SHA-256 / 证书指纹 / Ed25519 SSHSIG 校验与原子回滚，见 [`android/README.md`](../../../android/README.md)） |
+| One Person Lab Android | 独立签名 APK（`OnePersonLab-Android-arm64.apk`）+ Linux ARM64 Full 齐平 Zstd 运行时双通道在线 OTA（控制面板支持 `Stable` / `Canary` 更新通道切换；优先经 `dl.medopl.com` 香港边缘加速并支持 HTTP `Range` 断点续传，自动回退 GitHub Releases；内置可写 `OPL Base` 热更槽位、Codex + 原生 `agy` L1 + 8 个官方能力包（7 个领域智能体 + 媒体目录）与工具链，强制 SHA-256 / 证书指纹 / Ed25519 SSHSIG 校验与原子回滚，见 [`android/README.md`](../../../android/README.md)） |
 | OPL Base / Packages | Framework 与各 Package carrier |
 
 ## Android 安装与保活提示

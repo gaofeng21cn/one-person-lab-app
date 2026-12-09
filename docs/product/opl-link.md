@@ -85,7 +85,7 @@ flowchart LR
 | 文件内容、真实工作区及路径准入 | Workspace / Framework / 领域 owner |
 
 - **当前成熟度与待验证边界**：已完成本地 LAN/TURN/Relay 全业务路径、Studio + 原生 iOS 客户端 + Cloud Web（含 WebRTC 数据通道与中转回退）+ 独立多 Harness 后台 `opl-link-host`（Codex / Antigravity / DSH / Claude Code / 通用 ACP，默认 `approvalMode: "auto"` 并保留手动审批能力）、单容器一体化服务端（含双账号隔离、撤销与角色心跳容错）、SSE 增量续传与 100 ms 流式草稿、远端 `host.id` 强绑定以及 RFC 9180 HPKE 可选 E2EE APNs 推送源码与单测/模拟器闭环。**尚未声明完成**：公网 P2P 按字节直连比例实测、一体化容器公网原生 TURN 重验、部署实例注入 `OPL_APNS_*` 凭据并签发 Apple Developer Portal App Group / Keychain Access Group 权限后的真机实网 APNs 投递验收，以及公开 TestFlight/App Store 分发独立回读。
-- **Android 端规划**：Android 原生伴侣与可选本机 Codex 节点的路线、技术选型与阶段门禁见 [OPL Link Android 与本机 Codex 节点规划](opl-link-android-plan.md)；Android 本机节点按[可选本机节点合同](../../contracts/app-android-local-host.json)独立验收。
+- **Android 端规划**：独立安卓本机运行版 `One Person Lab Android`（`one-person-lab-app/android/`，`cn.onepersonlab.opl`）与已收口至 `opl-link` 的纯远程伴侣端边界见 [Android 双端架构与本机运行时规划](opl-link-android-plan.md)；本机节点按[Android 本机运行时合同](../../contracts/app-android-local-host.json)独立验收。
 - **移动性能与通用后台宿主演进设计**：四层移动加载优化（瘦身投影、gzip 压缩、轮次分页、加密只读缓存）与独立跨 Harness 后台 `opl-link-host`（Codex / Antigravity / DSH）架构设计见 [OPL Link 四层移动加载优化与独立多 Harness 宿主演进架构](opl-link-universal-host.md)。
 
 ## 固定开源来源与许可

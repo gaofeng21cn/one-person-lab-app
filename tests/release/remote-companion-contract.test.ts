@@ -35,6 +35,7 @@ test('Android local workspaces and runtime qualification stay isolated from the 
   assert.doesNotThrow(() => validateAndroidLocalHostContract(node));
   for (const change of [
     (v: Contract) => { v.distribution = 'base'; },
+    (v: Contract) => { v.base_flavor_runtime = true; },
     (v: Contract) => { v.workspace.root = '/sdcard'; },
     (v: Contract) => { v.workspace.runtime_and_credentials_exposed = true; },
     (v: Contract) => { v.local_http.listen_address = '0.0.0.0'; },

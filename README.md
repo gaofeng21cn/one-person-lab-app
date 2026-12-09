@@ -49,7 +49,7 @@ The official Stable macOS arm64 [shell installer](install.sh) also downloads and
 | macOS arm64 desktop | Full / Standard `.dmg`, or Homebrew cask | [Illustrated installation](https://gaofeng21cn.github.io/one-person-lab-app/latest/macos-app-install/macos-app-install.html) |
 | Windows x64 desktop | Full / Standard `.exe` installer (with pre-baked WSL2 base) | [Download, verification and WSL2 boundary](https://gaofeng21cn.github.io/one-person-lab-app/latest/windows-app-install/windows-app-install.html) |
 | Linux x64 desktop / built-in browser mode | Standard `.deb` / `.AppImage`, Full `.AppImage` + `opl-install.sh` | [Installation guide](docs/delivery/install/README.md) |
-| Android 12+ (`arm64-v8a` tablet / phone) | Signed `OnePersonLab-Android-arm64.apk` + signed ARM64 Zstd runtime (Stable / Canary channels) | [Android guide](android/README.md) |
+| Android 12+ (`arm64-v8a` tablet / phone) | Signed `OnePersonLab-Android-arm64.apk` + signed ARM64 Zstd runtime (Stable / Canary channels) | [Android guide](android/README.md) · [Installation guide](docs/delivery/install/README.md#android-installation-and-keep-alive-notes) |
 | Docker on a server, NAS or isolated host | `ghcr.io/gaofeng21cn/one-person-lab-webui:stable` (`amd64` / `arm64`) | [Container installation](https://gaofeng21cn.github.io/one-person-lab-app/latest/docker-webui-install/docker-webui-install.html) |
 
 Homebrew users can install the Standard desktop carrier:

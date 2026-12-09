@@ -1,12 +1,13 @@
 {
   "schema": "opl_android_local_host.v1",
   "owner": "one-person-lab-app",
-  "consumer": "opl-link-android",
+  "consumer": "one-person-lab-app/android",
+  "application_id": "cn.onepersonlab.opl",
   "runtime_artifact_owner": "opl-studio",
   "platform": "android",
-  "distribution": "localHost",
-  "default_enabled": false,
-  "activation": "explicit_user_action_after_runtime_and_device_qualification",
+  "distribution": "standalone_apk",
+  "default_enabled": true,
+  "activation": "standalone_app_runtime_download_and_verification",
   "base_flavor_runtime": false,
   "remote_companion_depends_on_local_host": false,
   "runtime": {
@@ -16,8 +17,8 @@
     "launcher_source": "apk_native_library_directory",
     "payload_manifest_schema": "opl_studio_android_runtime.v1",
     "payload_manifest_owner_ref": "https://github.com/gaofeng21cn/opl-studio/blob/main/docs/oci-distribution.md",
-    "payload_admission": "verified_manifest_from_trusted_distribution_and_matching_sha256",
-    "executor": "opl-codex-native_with_official_codex_app_server",
+    "payload_admission": "verified_manifest_ed25519_sshsig_and_matching_sha256",
+    "executor": "opl-codex-native_and_agy_cli_with_official_full_seed",
     "identity": "distinct_host_device_id_and_private_codex_home",
     "startup_failure": "keep_remote_hosts_available",
     "upgrade": "verify_before_activation_keep_previous_verified_version",
@@ -39,8 +40,8 @@
     "external_navigation": false
   },
   "qualification": {
-    "local": "arm64_avd",
+    "local": "arm64_physical_device_and_avd",
     "device_evidence": "beta_physical_device_readback",
-    "production_activation_requires": ["verified_runtime_artifact", "phase_0_go", "qualified_local_host_flavor"]
+    "production_activation_requires": ["verified_runtime_artifact", "signed_standalone_apk", "physical_device_readback"]
   }
 }
