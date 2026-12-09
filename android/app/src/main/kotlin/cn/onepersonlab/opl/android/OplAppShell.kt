@@ -381,6 +381,22 @@ internal fun OplAppShell(
                             snapshot = refreshed
                             OplRuntimeForegroundService.runtimeStopped(context)
                         }
+                    } else {
+                        val currentRemote = runCatching { runtimeManager.remoteAccessStatus() }.getOrNull()
+                        val reconciledRemote = if (
+                            currentRemote?.enabled == true &&
+                            currentRemote.status !in setOf("connected", "online", "ready") &&
+                            currentRemote.reasonCode != "account_required"
+                        ) {
+                            runCatching { runtimeManager.reconnectRemoteAccess() }.getOrNull() ?: currentRemote
+                        } else {
+                            currentRemote
+                        }
+                        if (reconciledRemote != null) {
+                            withContext(Dispatchers.Main.immediate) {
+                                remoteStatus = reconciledRemote
+                            }
+                        }
                     }
                 }
             }
@@ -509,6 +525,23 @@ internal fun OplAppShell(
                     remoteStatus = withContext(Dispatchers.IO) {
                         runCatching { runtimeManager.remoteAccessStatus() }.getOrNull()
                     }
+                }
+            },
+            onReconnectRemote = {
+                scope.launch {
+                    runtimeMessage = "正在重连跨设备远控服务…"
+                    runCatching { withContext(Dispatchers.IO) { runtimeManager.reconnectRemoteAccess() } }
+                        .onSuccess {
+                            remoteStatus = it
+                            runtimeMessage = if (it.status in setOf("connected", "online", "ready")) {
+                                "跨设备远控已重新连线。"
+                            } else {
+                                "已触发远控重连，当前状态：${it.status}。"
+                            }
+                        }
+                        .onFailure {
+                            runtimeMessage = "远控重连失败：${it.message ?: it::class.java.simpleName}"
+                        }
                 }
             },
             onToggleRemote = { enable ->
@@ -670,7 +703,7 @@ private fun MinimalRuntimeBootstrapScreen(
                         snapshot.status == LocalRuntimeStatus.VERIFIED ->
                             "已安装已验签运行环境 v${snapshot.version}，准备启动全屏工作台。"
                         snapshot.status == LocalRuntimeStatus.FAILED -> snapshot.detail
-                        else -> "首次使用将自动从 dl.medopl.com 下载已签名完整运行环境（内置 OPL App Core、Codex、原生 Antigravity、7 个官方领域智能体与媒体目录、rtk / uv / officecli），Zstd 压缩且支持断点续传，开箱即用。"
+                        else -> "首次使用将自动从 dl.medopl.com 下载已签名完整运行环境（内置 OPL App Core、Codex、原生 Antigravity、8 个官方能力包（7 个领域智能体 + 媒体目录）、rtk / uv / officecli），Zstd 压缩且支持断点续传，开箱即用。"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

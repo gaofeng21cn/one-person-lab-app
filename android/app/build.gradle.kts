@@ -29,12 +29,12 @@ fun computeAndroidVersionCode(versionName: String, fallback: Int): Int {
 }
 
 val envAndroidVersionName = providers.environmentVariable("OPL_ANDROID_VERSION_NAME").orNull?.trim()?.takeIf { it.isNotEmpty() }
-val resolvedVersionName = envAndroidVersionName ?: "1.0.1-beta.4"
+val resolvedVersionName = envAndroidVersionName ?: "1.0.1-beta.5"
 val envAndroidVersionCode = providers.environmentVariable("OPL_ANDROID_VERSION_CODE").orNull?.trim()?.toIntOrNull()
 val resolvedVersionCode = envAndroidVersionCode ?: if (envAndroidVersionName != null) {
-    computeAndroidVersionCode(envAndroidVersionName, 4)
+    computeAndroidVersionCode(envAndroidVersionName, 5)
 } else {
-    4
+    5
 }
 
 val signingStore = providers.environmentVariable("OPL_ANDROID_RELEASE_KEYSTORE").orNull?.let(::file)

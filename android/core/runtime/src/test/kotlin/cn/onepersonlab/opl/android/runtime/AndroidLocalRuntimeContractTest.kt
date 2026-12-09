@@ -41,4 +41,12 @@ class AndroidLocalRuntimeContractTest {
         assertTrue(".cache" in AndroidLocalRuntimeManager.GUEST_XDG_SUBDIRS)
         assertTrue(".dsh" in AndroidLocalRuntimeManager.GUEST_XDG_SUBDIRS)
     }
+
+    @Test
+    fun debouncesAutomaticRemoteReconnectOnNetworkHandover() {
+        assertTrue(AndroidLocalRuntimeManager.shouldTriggerDebouncedReconnect(10_000L, 0L))
+        assertFalse(AndroidLocalRuntimeManager.shouldTriggerDebouncedReconnect(12_000L, 10_000L))
+        assertFalse(AndroidLocalRuntimeManager.shouldTriggerDebouncedReconnect(14_999L, 10_000L))
+        assertTrue(AndroidLocalRuntimeManager.shouldTriggerDebouncedReconnect(15_000L, 10_000L))
+    }
 }

@@ -30,6 +30,8 @@ class OplRuntimeForegroundService : Service() {
     }
     @Volatile private var finishing = false
     @Volatile private var healthCheckStarted = false
+    @Volatile private var consecutiveHealthFailures = 0
+    @Volatile private var healthyTickCount = 0
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -42,6 +44,8 @@ class OplRuntimeForegroundService : Service() {
         when (intent?.action) {
             ACTION_STOP -> stopFromNotification(startId)
             ACTION_RUNNING -> {
+                consecutiveHealthFailures = 0
+                healthyTickCount = 0
                 acquireLocks()
                 updateNotification("本机内核正在运行（支持全屏工作台与跨设备远控）")
             }
@@ -139,13 +143,41 @@ class OplRuntimeForegroundService : Service() {
 
     private fun checkRuntimeHealth() {
         if (finishing) return
-        val snapshot = runCatching { LocalRuntimeOwner.manager(this).health() }.getOrNull()
+        val manager = LocalRuntimeOwner.manager(this)
+        val snapshot = runCatching { manager.health(publishFailure = false) }.getOrNull()
         if (snapshot?.status == LocalRuntimeStatus.RUNNING) {
-            updateNotification("本机内核正在运行（支持全屏工作台与跨设备远控）")
+            consecutiveHealthFailures = 0
+            val tick = ++healthyTickCount
+            var notificationText = "本机内核正在运行（支持全屏工作台与跨设备远控）"
+            if (shouldRunRemoteHeartbeat(tick)) {
+                val remote = runCatching { manager.remoteAccessStatus() }.getOrNull()
+                val reconciled = if (
+                    remote?.enabled == true &&
+                    remote.status in setOf("error", "reconnecting", "connecting") &&
+                    remote.reasonCode != "account_required"
+                ) {
+                    runCatching { manager.reconnectRemoteAccess() }.getOrNull() ?: remote
+                } else {
+                    remote
+                }
+                notificationText = when {
+                    reconciled?.enabled != true -> "本机内核正在运行（仅本地全屏工作台）"
+                    reconciled.status in setOf("connected", "online", "ready") -> "本机内核运行中 · 跨设备远控在线"
+                    reconciled.reasonCode == "account_required" -> "本机内核运行中 · 等待登录 OPL 账号"
+                    else -> "本机内核运行中 · 正在保持远控连线…"
+                }
+            }
+            updateNotification(notificationText)
             return
         }
+        val failures = ++consecutiveHealthFailures
+        if (!shouldTerminateAfterHealthFailures(failures)) {
+            updateNotification("本机内核响应较慢，正在重试健康检查（$failures/3）…")
+            return
+        }
+        runCatching { manager.health(publishFailure = true) }
         stopRuntimeSynchronously()
-        runCatching { LocalRuntimeOwner.manager(this).refresh() }
+        runCatching { manager.refresh() }
         runOnUiThread { finishForegroundService(0) }
     }
 
@@ -222,6 +254,12 @@ class OplRuntimeForegroundService : Service() {
         private const val ACTION_RUNNING = "cn.onepersonlab.opl.android.action.RUNTIME_RUNNING"
         private const val ACTION_STOP = "cn.onepersonlab.opl.android.action.RUNTIME_STOP"
         private const val ACTION_FINISH = "cn.onepersonlab.opl.android.action.RUNTIME_FINISH"
+
+        internal fun shouldTerminateAfterHealthFailures(consecutiveFailures: Int): Boolean =
+            consecutiveFailures >= 3
+
+        internal fun shouldRunRemoteHeartbeat(healthyTickCount: Int): Boolean =
+            healthyTickCount > 0 && healthyTickCount % 4 == 0
 
         fun start(context: Context) {
             val intent = Intent(context, OplRuntimeForegroundService::class.java).setAction(ACTION_START)
