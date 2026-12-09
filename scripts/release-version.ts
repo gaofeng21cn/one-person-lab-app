@@ -909,6 +909,30 @@ export function resolvePreviewReleaseVersion(
   };
 }
 
+export function resolveWebuiFallbackVersion(input: {
+  channel: 'stable' | 'development';
+  packageVersion: string;
+  existingRefs: Iterable<string>;
+  appRef: string;
+}): string {
+  const pkgVersion = input.packageVersion.trim();
+  if (!parseStandardGaSemver('stable', pkgVersion)) {
+    throw new Error(
+      `package.json version must be a canonical Standard GA SemVer (1..19.x.y), got ${pkgVersion || '<empty>'}.`,
+    );
+  }
+  const shortSha = input.appRef.trim().slice(0, 7).toLowerCase();
+  if (!/^[0-9a-f]{7}$/.test(shortSha)) {
+    throw new Error(
+      `WebUI fallback version requires at least a 7-char hex commit SHA, got ${input.appRef || '<empty>'}.`,
+    );
+  }
+  const nextStable = resolveStableReleaseVersion(pkgVersion, input.existingRefs).version;
+  return input.channel === 'stable'
+    ? nextStable
+    : `${nextStable}-dev.${shortSha}`;
+}
+
 function main(): void {
   const { values } = parseArgs({
     options: {
