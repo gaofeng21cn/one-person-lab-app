@@ -41,6 +41,7 @@ data class AndroidCarrierChannelPointer(
     val apkSha256: String,
     val mirrorBasePath: String,
     val prerelease: Boolean,
+    val isRollbackPin: Boolean = false,
 )
 
 data class AndroidRuntimeChannelPointer(
@@ -55,6 +56,7 @@ data class AndroidRuntimeChannelPointer(
     val signatureNamespace: String,
     val mirrorBasePath: String,
     val prerelease: Boolean,
+    val isRollbackPin: Boolean = false,
 )
 
 object OplUpdateChannelStore {
@@ -97,6 +99,7 @@ object OplUpdateChannelStore {
         val root = JsonCodec.decode(manifestBytes, MAX_CHANNEL_MANIFEST_BYTES)
         if (root["schema"]?.string != MANIFEST_SCHEMA) return null
         val snapshotId = root["snapshot_id"]?.string?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val isRollbackPin = !root["rolled_back_from"]?.string?.trim().isNullOrEmpty()
         val carrier = root["android_carrier"] as? JsonValue.Object ?: return null
         val displayVersion = carrier["display_version"]?.string?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val releaseTag = carrier["release_tag"]?.string?.trim()?.takeIf { it.isNotEmpty() } ?: return null
@@ -114,6 +117,7 @@ object OplUpdateChannelStore {
             apkSha256 = apkSha256,
             mirrorBasePath = mirrorBasePath.trimEnd('/'),
             prerelease = prerelease,
+            isRollbackPin = isRollbackPin,
         )
     }.getOrNull()
 
@@ -124,6 +128,7 @@ object OplUpdateChannelStore {
         val root = JsonCodec.decode(manifestBytes, MAX_CHANNEL_MANIFEST_BYTES)
         if (root["schema"]?.string != MANIFEST_SCHEMA) return null
         val snapshotId = root["snapshot_id"]?.string?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val isRollbackPin = !root["rolled_back_from"]?.string?.trim().isNullOrEmpty()
         val runtime = root["android_runtime"] as? JsonValue.Object ?: return null
         val studioVersion = runtime["studio_version"]?.string?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val releaseTag = runtime["release_tag"]?.string?.trim()?.takeIf { it.isNotEmpty() } ?: return null
@@ -149,6 +154,7 @@ object OplUpdateChannelStore {
             signatureNamespace = signatureNamespace,
             mirrorBasePath = mirrorBasePath.trimEnd('/'),
             prerelease = prerelease,
+            isRollbackPin = isRollbackPin,
         )
     }.getOrNull()
 }

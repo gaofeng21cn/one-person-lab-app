@@ -45,6 +45,7 @@ STABLE_MACOS_FULL_MANIFEST_PATH=''
 STABLE_MACOS_RELEASE_QUALITY_ASSERTED=0
 STABLE_MACOS_RELEASE_QUALITY=''
 LINUX_DESKTOP_WORK_DIR=''
+STABLE_MACOS_WEBUI_MODE=0
 DESKTOP_WEBUI_MODE=0
 INSTALL_SCENARIO=${OPL_INSTALL_SCENARIO:-personal}
 PRINT_INSTALL_ROUTE=0
@@ -2121,7 +2122,11 @@ stable_macos_install() {
   fi
 
   if [ "$STABLE_MACOS_OPEN" = "1" ]; then
-    if open "$OPL_LOCAL_APP_PATH"; then
+    local open_cmd=(open "$OPL_LOCAL_APP_PATH")
+    if [ "${STABLE_MACOS_WEBUI_MODE:-0}" = "1" ] || [ "${DESKTOP_WEBUI_MODE:-0}" = "1" ]; then
+      open_cmd+=(--args --webui)
+    fi
+    if "${open_cmd[@]}"; then
       printf 'One Person Lab App opened.\n'
     else
       printf 'The App was installed and locally authorized, but macOS did not open it automatically. Open it manually from: %s\n' "$OPL_LOCAL_APP_PATH" >&2
@@ -2132,6 +2137,9 @@ stable_macos_install() {
 }
 
 if [ "$STABLE_MACOS_INSTALL" = "1" ]; then
+  case "${OPL_INSTALL_RUNTIME_FORM:-auto}" in
+    webui|browser) STABLE_MACOS_WEBUI_MODE=1 ;;
+  esac
   stable_macos_install
   exit 0
 fi

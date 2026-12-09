@@ -178,4 +178,21 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
     (step: any) => String(step.name).includes('Ed25519 SSHSIG'),
   );
   assert.match(String(signRtStep?.run), /scripts\/oci\/sign-android-runtime\.mjs/);
+
+  // Verify source_run_id promotion coverage for cross-platform Full and Android dry-run builds
+  assert.match(String(workflow.jobs['publish-cross-platform-full'].if), /inputs\.source_run_id/);
+  const xplatSourceStep = workflow.jobs['publish-cross-platform-full'].steps.find(
+    (step: any) => String(step.name).includes('verified source run'),
+  );
+  assert.ok(xplatSourceStep, 'publish-cross-platform-full must support source_run_id promotion');
+  assert.match(String(xplatSourceStep.run), /full-linux-x64-\$\{SOURCE_RUN_ID\}/);
+  assert.match(String(xplatSourceStep.run), /full-windows-x64-\$\{SOURCE_RUN_ID\}/);
+
+  assert.match(String(androidJob.if), /inputs\.publish_release == false/);
+  assert.equal(androidJob.with.source_run_id, "${{ inputs.source_run_id || '' }}");
+  assert.ok(androidWorkflow.on.workflow_call.inputs.source_run_id);
+  const androidSourceStep = androidWorkflow.jobs['publish-android'].steps.find(
+    (step: any) => String(step.name).includes('verified source run'),
+  );
+  assert.ok(androidSourceStep, 'publish-android must support source_run_id promotion');
 });

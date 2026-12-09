@@ -503,3 +503,12 @@ test('Container WebUI and headless installer prefer dl.medopl.com mirror when re
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('macOS WebUI route wires STABLE_MACOS_WEBUI_MODE into open --args --webui', () => {
+  assert.equal(route('Darwin', 'arm64', ['--webui']).stdout.trim(), 'desktop-webui');
+  const source = fs.readFileSync(installerPath, 'utf8');
+  assert.match(source, /STABLE_MACOS_WEBUI_MODE=0/);
+  assert.match(source, /open_cmd\+=\(--args --webui\)/);
+  const syntax = spawnSync('bash', ['-n', installerPath], { encoding: 'utf8' });
+  assert.equal(syntax.status, 0, syntax.stderr);
+});
