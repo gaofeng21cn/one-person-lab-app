@@ -175,7 +175,13 @@ not a Desktop or Docker WebUI guide.
 | --- | --- |
 | Desktop App | The selected Desktop carrier; Full continues on the Standard update path |
 | Docker WebUI | The Docker WebUI host installer or administrator, following `:stable` by default |
+| One Person Lab Android | Signed APK (`OnePersonLab-Android-arm64.apk`) + Linux ARM64 Full-parity Zstd runtime dual OTA channels (`dl.medopl.com` Hong Kong edge cache first with HTTP `Range` resumable downloads and automatic GitHub Releases `android-v*` fallback; bundled Codex + native `agy` L1 + 7 Domain Agents and CLI tools; enforced SHA-256 / signing-certificate / Ed25519 SSHSIG verification and atomic rollback; see [`android/README.md`](../../../android/README.md)) |
 | OPL Base / Packages | Framework and each configured Package carrier |
+
+## Android Installation And Keep-Alive Notes
+
+- **Standalone vs. Pure Remote Companion**: For the full on-device runtime edition, install `OnePersonLab-Android-arm64.apk` (`cn.onepersonlab.opl`); for the lightweight store-compliant remote-control companion, use [OPL Link Android](https://github.com/gaofeng21cn/opl-link-android) (`cn.onepersonlab.opl.link`).
+- **Recommended Permissions**: Grant **Install unknown apps** when prompted during the first in-app APK upgrade, and disable battery optimization via the Control Sheet keep-alive shortcut so background tasks and `link.medopl.com` remote access stay active when the screen locks.
 
 For maintainer-facing product boundaries, see
 [`distribution-and-install-ssot.md`](../distribution-and-install-ssot.md).
