@@ -220,8 +220,13 @@ jobs:
 
   prepare-wsl-host:
     name: Prepare Windows WSL guest payload
-    needs: [prepare]
-    if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'windows') }}
+    needs: [prepare, build-wsl-base]
+    if: >-
+      ${{ !cancelled()
+        && (inputs.source_run_id || '') == ''
+        && needs.prepare.result == 'success'
+        && (needs['build-wsl-base'].result == 'success' || needs['build-wsl-base'].result == 'skipped')
+        && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'windows') }}
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_LINUX_X64_RUNNER_LABELS || '["ubuntu-latest"]') }}
     timeout-minutes: 25
     steps:
@@ -287,6 +292,14 @@ jobs:
           unset GH_TOKEN
           node studio/scripts/composition-build-input.mjs install --directory "$dir"
 
+      - name: Download pre-baked WSL2 base metadata if built
+        if: ${{ needs['build-wsl-base'].result == 'success' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: opl-wsl-base-x64-${{ github.run_id }}
+          path: wsl-base-input
+
       - name: Build Studio WSL guest payload
         working-directory: studio
         env:
@@ -295,7 +308,14 @@ jobs:
           OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
           OPL_WINDOWS_BOOTSTRAP_RESOLUTION: ${{ github.workspace }}/windows-bootstrap-resolution/dependency-resolution.json
           OPL_DSH_REGISTRY_PLUGINS: ${{ needs.prepare.outputs.composition_fingerprint != '' && '1' || '' }}
-        run: node scripts/desktop/prepare-wsl-host-payload.mjs
+        run: |
+          set -euo pipefail
+          if [ -f "${GITHUB_WORKSPACE}/wsl-base-input/opl-wsl-base-x64.manifest.json" ]; then
+            export OPL_WINDOWS_WSL_BASE_MANIFEST="${GITHUB_WORKSPACE}/wsl-base-input/opl-wsl-base-x64.manifest.json"
+            export OPL_WINDOWS_WSL_BASE_EMBED=0
+            export OPL_WINDOWS_WSL_BASE_URLS="https://dl.medopl.com/app-releases/latest/opl-wsl-base-x64.tar.zst,https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/opl-wsl-base-x64.tar.zst"
+          fi
+          node scripts/desktop/prepare-wsl-host-payload.mjs
 
       - name: Upload Studio WSL guest payload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -640,6 +660,8 @@ jobs:
     if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'windows') }}
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_WINDOWS_X64_RUNNER_LABELS || '["windows-latest"]') }}
     timeout-minutes: 60
+    env:
+      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'false' }}
     steps:
       - name: Checkout App repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -670,6 +692,7 @@ jobs:
       - name: Install App tooling and prepare Standard Windows payload
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
@@ -682,6 +705,18 @@ jobs:
             --dependency codex-cli --platform win32 --arch x64 --output standard-dependency-resolution
           manifest_path="$(node -p "require('node:path').resolve('standard-dependency-resolution/qualification-input-manifest.json')")"
           node -e "require('node:fs').appendFileSync(process.env.GITHUB_ENV, 'OPL_RELEASE_DEPENDENCY_MANIFEST=' + process.argv[1] + '\n')" "$manifest_path"
+          if [ -z "${OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE:-}" ]; then
+            mkdir -p fleet-bridge-win
+            if gh release download --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
+              --pattern "OPL-Fleet-Bridge-Windows-Embedded.zip" \
+              --pattern "OPL-Fleet-Bridge-Windows-Embedded.manifest.json" \
+              --dir fleet-bridge-win --clobber 2>/dev/null; then
+              if [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip" ] && [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json" ]; then
+                export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip"
+                export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json"
+              fi
+            fi
+          fi
           OPL_RELEASE_DEPENDENCY_MANIFEST="$manifest_path" \
             node --experimental-strip-types scripts/prepare-standard-release-payload.ts
 
@@ -796,7 +831,7 @@ jobs:
 
   publish-standard:
     name: Publish Standard, Windows, and Linux assets to GitHub Release
-    needs: [prepare, build-macos-standard, vm-smoke-standard, build-windows, build-linux]
+    needs: [prepare, build-macos-standard, vm-smoke-standard, build-windows, build-linux, build-wsl-base]
     if: >-
       ${{ !cancelled()
         && needs.prepare.result == 'success'
@@ -804,7 +839,8 @@ jobs:
         && (needs['build-macos-standard'].result == 'success' || needs['build-macos-standard'].result == 'skipped')
         && (needs['vm-smoke-standard'].result == 'success' || needs['vm-smoke-standard'].result == 'skipped')
         && (needs['build-windows'].result == 'success' || needs['build-windows'].result == 'skipped')
-        && (needs['build-linux'].result == 'success' || needs['build-linux'].result == 'skipped') }}
+        && (needs['build-linux'].result == 'success' || needs['build-linux'].result == 'skipped')
+        && (needs['build-wsl-base'].result == 'success' || needs['build-wsl-base'].result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release-stable
@@ -839,6 +875,14 @@ jobs:
           pattern: standard-*-${{ github.run_id }}
           path: raw-artifacts
           merge-multiple: true
+
+      - name: Download pre-baked WSL2 base artifact if built
+        if: ${{ (inputs.source_run_id || '') == '' && needs['build-wsl-base'].result == 'success' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: opl-wsl-base-x64-${{ github.run_id }}
+          path: raw-artifacts
 
       - name: Download prebuilt platform artifacts from verified source run
         if: ${{ (inputs.source_run_id || '') != '' }}
@@ -877,7 +921,9 @@ jobs:
             "One-Person-Lab-${version}-linux-x64.deb" \
             "One-Person-Lab-${version}-linux-x64.AppImage" \
             "One-Person-Lab-${version}-linux-x64.AppImage.blockmap" \
-            "latest-linux.yml"; do
+            "latest-linux.yml" \
+            "opl-wsl-base-x64.tar.zst" \
+            "opl-wsl-base-x64.manifest.json"; do
             if [ -f "raw-artifacts/${pat}" ]; then cp "raw-artifacts/${pat}" "release-upload/${pat}"; fi
           done
           cp scripts/install-docker-webui.sh release-upload/install-docker-webui.sh
@@ -1887,7 +1933,7 @@ jobs:
   build-wsl-base:
     name: Build pre-baked Windows WSL2 Ubuntu 24.04 x64 base rootfs
     needs: [prepare]
-    if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'wsl-base' || inputs.targets == 'windows-full') }}
+    if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'windows' || inputs.targets == 'full' || inputs.targets == 'wsl-base' || inputs.targets == 'windows-full') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1917,7 +1963,7 @@ jobs:
   build-linux-full:
     name: Build Linux x64 Full offline seed and AppImage
     needs: [prepare]
-    if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'linux-full' || inputs.targets == 'windows-full') }}
+    if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'linux-full' || inputs.targets == 'windows-full') }}
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_LINUX_X64_RUNNER_LABELS || '["ubuntu-latest"]') }}
     timeout-minutes: 90
     steps:
@@ -2209,7 +2255,7 @@ jobs:
           retention-days: 14
 
       - name: Build Linux x64 Full AppImage
-        if: ${{ inputs.targets == 'linux-full' }}
+        if: ${{ inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'linux-full' }}
         env:
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
@@ -2242,7 +2288,7 @@ jobs:
             "one-person-lab-app/dist/linux-full-release/latest-linux.yml"
 
       - name: Upload Linux x64 Full AppImage artifact
-        if: ${{ inputs.targets == 'linux-full' }}
+        if: ${{ inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'linux-full' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: full-linux-x64-${{ github.run_id }}
@@ -2256,7 +2302,7 @@ jobs:
   prepare-wsl-host-full:
     name: Prepare Windows Full WSL2 guest payload
     needs: [prepare, build-wsl-base, build-linux-full]
-    if: ${{ (inputs.source_run_id || '') == '' && inputs.targets == 'windows-full' }}
+    if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'windows-full') }}
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_LINUX_X64_RUNNER_LABELS || '["ubuntu-latest"]') }}
     timeout-minutes: 30
     steps:
@@ -2361,9 +2407,11 @@ jobs:
   build-windows-full:
     name: Build Windows x64 Full NSIS installer
     needs: [prepare, prepare-wsl-host-full]
-    if: ${{ (inputs.source_run_id || '') == '' && inputs.targets == 'windows-full' }}
+    if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'windows-full') }}
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_WINDOWS_X64_RUNNER_LABELS || '["windows-latest"]') }}
     timeout-minutes: 60
+    env:
+      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'false' }}
     steps:
       - name: Checkout App repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2394,6 +2442,7 @@ jobs:
       - name: Install App tooling and prepare Full Windows payload
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
@@ -2406,6 +2455,18 @@ jobs:
             --dependency codex-cli --platform win32 --arch x64 --output standard-dependency-resolution
           manifest_path="$(node -p "require('node:path').resolve('standard-dependency-resolution/qualification-input-manifest.json')")"
           node -e "require('node:fs').appendFileSync(process.env.GITHUB_ENV, 'OPL_RELEASE_DEPENDENCY_MANIFEST=' + process.argv[1] + '\n')" "$manifest_path"
+          if [ -z "${OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE:-}" ]; then
+            mkdir -p fleet-bridge-win
+            if gh release download --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
+              --pattern "OPL-Fleet-Bridge-Windows-Embedded.zip" \
+              --pattern "OPL-Fleet-Bridge-Windows-Embedded.manifest.json" \
+              --dir fleet-bridge-win --clobber 2>/dev/null; then
+              if [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip" ] && [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json" ]; then
+                export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip"
+                export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json"
+              fi
+            fi
+          fi
           OPL_RELEASE_DEPENDENCY_MANIFEST="$manifest_path" \
             node --experimental-strip-types scripts/prepare-standard-release-payload.ts
 
@@ -2457,3 +2518,69 @@ jobs:
             dist/windows-full-release/opl-windows-updater-assets.json
           if-no-files-found: error
           retention-days: 14
+
+  publish-cross-platform-full:
+    name: Append Linux & Windows Full and WSL2 base assets to GitHub Release
+    needs: [prepare, publish-standard, build-wsl-base, build-linux-full, build-windows-full]
+    if: >-
+      ${{ !cancelled()
+        && needs.prepare.result == 'success'
+        && (inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'wsl-base' || inputs.targets == 'linux-full' || inputs.targets == 'windows-full')
+        && (needs['publish-standard'].result == 'success' || needs['publish-standard'].result == 'skipped')
+        && (needs['build-wsl-base'].result == 'success' || needs['build-wsl-base'].result == 'skipped')
+        && (needs['build-linux-full'].result == 'success' || needs['build-linux-full'].result == 'skipped')
+        && (needs['build-windows-full'].result == 'success' || needs['build-windows-full'].result == 'skipped')
+        && (needs['build-wsl-base'].result == 'success' || needs['build-linux-full'].result == 'success' || needs['build-windows-full'].result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release-stable
+    steps:
+      - name: Download WSL2 base artifact if built
+        if: ${{ needs['build-wsl-base'].result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: opl-wsl-base-x64-${{ github.run_id }}
+          path: xplat-full-upload
+
+      - name: Download Linux x64 Full AppImage artifact if built
+        if: ${{ needs['build-linux-full'].result == 'success' && (inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'linux-full') }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: full-linux-x64-${{ github.run_id }}
+          path: xplat-full-upload
+
+      - name: Download Windows x64 Full NSIS artifact if built
+        if: ${{ needs['build-windows-full'].result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: full-windows-x64-${{ github.run_id }}
+          path: xplat-full-upload
+
+      - name: Upload Linux & Windows Full and WSL2 base assets without touching Standard feeds
+        env:
+          GH_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag='${{ needs.prepare.outputs.tag }}'
+          version='${{ needs.prepare.outputs.version }}'
+          mkdir -p release-append
+          for pat in \
+            "opl-wsl-base-x64.tar.zst" \
+            "opl-wsl-base-x64.manifest.json" \
+            "One-Person-Lab-Full-${version}-linux-x64.AppImage" \
+            "One-Person-Lab-Full-${version}-linux-x64.AppImage.blockmap" \
+            "One-Person-Lab-Full-${version}-win-x64.exe" \
+            "One-Person-Lab-Full-${version}-win-x64.exe.blockmap"; do
+            if [ -f "xplat-full-upload/${pat}" ]; then cp "xplat-full-upload/${pat}" "release-append/${pat}"; fi
+          done
+          test -n "$(ls -A release-append 2>/dev/null || true)"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" release-append/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" release-append/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --target '${{ needs.prepare.outputs.app_ref }}' \
+              --title "One Person Lab ${tag}" \
+              --notes "Cross-platform Full and WSL2 base assets for ${tag}" \
+              --latest=false
+          fi

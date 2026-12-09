@@ -64,11 +64,38 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
   assert.match(String(publishPrep.run), /linux-x64\.AppImage/);
   assert.match(String(publishPrep.run), /latest-linux\.yml/);
 
-  for (const jobId of ['build-wsl-base', 'build-linux-full', 'prepare-wsl-host-full', 'build-windows-full']) {
+  for (const jobId of [
+    'build-wsl-base',
+    'build-linux-full',
+    'prepare-wsl-host-full',
+    'build-windows-full',
+    'publish-cross-platform-full',
+  ]) {
     assert.ok(workflow.jobs[jobId], `workflow must define job ${jobId}`);
+    assert.match(String(workflow.jobs[jobId].if), /inputs\.targets == 'all'/);
+    assert.match(String(workflow.jobs[jobId].if), /inputs\.targets == 'full'/);
   }
   const linuxFullBuildStep = workflow.jobs['build-linux-full'].steps.find(
     (step: any) => step.name === 'Build Linux x64 Full AppImage',
   );
   assert.equal(linuxFullBuildStep?.env?.OPL_EMBED_FULL_RUNTIME, '1');
+  assert.match(String(linuxFullBuildStep?.if), /inputs\.targets == 'all'/);
+  assert.match(String(linuxFullBuildStep?.if), /inputs\.targets == 'full'/);
+
+  const prepareWslBuildStep = workflow.jobs['prepare-wsl-host'].steps.find(
+    (step: any) => step.name === 'Build Studio WSL guest payload',
+  );
+  assert.match(String(prepareWslBuildStep?.run), /OPL_WINDOWS_WSL_BASE_EMBED=0/);
+  assert.match(String(prepareWslBuildStep?.run), /dl\.medopl\.com\/app-releases\/latest\/opl-wsl-base-x64\.tar\.zst/);
+  assert.match(String(publishPrep.run), /opl-wsl-base-x64\.tar\.zst/);
+  assert.match(String(publishPrep.run), /opl-wsl-base-x64\.manifest\.json/);
+
+  const xplatUploadStep = workflow.jobs['publish-cross-platform-full'].steps.find(
+    (step: any) => step.name === 'Upload Linux & Windows Full and WSL2 base assets without touching Standard feeds',
+  );
+  assert.ok(xplatUploadStep);
+  const uploadScript = String(xplatUploadStep.run);
+  assert.match(uploadScript, /One-Person-Lab-Full-\$\{version\}-linux-x64\.AppImage/);
+  assert.match(uploadScript, /One-Person-Lab-Full-\$\{version\}-win-x64\.exe/);
+  assert.doesNotMatch(uploadScript, /latest\.yml|latest-linux\.yml/);
 });
