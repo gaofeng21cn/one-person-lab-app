@@ -347,7 +347,7 @@
   },
   "source_refs": {
     "wire_contract": "contracts/app-remote-companion-wire.json",
-    "ios_repository": "https://github.com/gaofeng21cn/opl-link-ios",
+    "ios_repository": "https://github.com/gaofeng21cn/opl-link",
     "desktop_repository": "https://github.com/gaofeng21cn/opl-studio",
     "product_document": "docs/product/opl-link.md",
     "universal_host_design": "docs/product/opl-link-universal-host.md",
