@@ -536,3 +536,12 @@ jobs:
             curl -fsSL --max-time "$max_time" -o /dev/null "https://dl.medopl.com/app-releases/${TAG}/${name}" || true
           done
           exit 0
+
+      - name: Notify Edge Download Mirror Prewarm
+        if: success()
+        continue-on-error: true
+        uses: gaofeng21cn/opl-release/.github/actions/notify-dl-prewarm@v1
+        with:
+          prewarm_token: ${{ secrets.OPL_DL_PREWARM_TOKEN }}
+          source: one-person-lab-app-android
+          release_tag: ${{ inputs.tag || format('android-v{0}', inputs.version) }}

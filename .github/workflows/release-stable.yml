@@ -1088,6 +1088,15 @@ jobs:
           done
           exit 0
 
+      - name: Notify Edge Download Mirror Prewarm
+        if: success()
+        continue-on-error: true
+        uses: gaofeng21cn/opl-release/.github/actions/notify-dl-prewarm@v1
+        with:
+          prewarm_token: ${{ secrets.OPL_DL_PREWARM_TOKEN }}
+          source: one-person-lab-app-standard
+          release_tag: ${{ needs.prepare.outputs.tag }}
+
   build-full:
     name: Build, sign, and notarize macOS Full installer
     needs: [prepare]
@@ -1703,6 +1712,15 @@ jobs:
             --shell-ref '${{ needs.prepare.outputs.shell_ref }}' \
             --full-manifest "$GITHUB_WORKSPACE/full-upload/opl-release-manifest.json" \
             --summary '${{ inputs.release_notes_summary }}'
+
+      - name: Notify Edge Download Mirror Prewarm
+        if: success()
+        continue-on-error: true
+        uses: gaofeng21cn/opl-release/.github/actions/notify-dl-prewarm@v1
+        with:
+          prewarm_token: ${{ secrets.OPL_DL_PREWARM_TOKEN }}
+          source: one-person-lab-app-full
+          release_tag: ${{ needs.prepare.outputs.tag }}
 
   publish-homebrew:
     name: Update Homebrew Stable & Full Casks
@@ -2741,3 +2759,12 @@ jobs:
             "$c" -fsSI --max-time 25 -o /dev/null "${dl}/app-releases/${TAG}/${name}?warm=1" || true
           done
           exit 0
+
+      - name: Notify Edge Download Mirror Prewarm
+        if: success()
+        continue-on-error: true
+        uses: gaofeng21cn/opl-release/.github/actions/notify-dl-prewarm@v1
+        with:
+          prewarm_token: ${{ secrets.OPL_DL_PREWARM_TOKEN }}
+          source: one-person-lab-app-xplat-full
+          release_tag: ${{ needs.prepare.outputs.tag }}

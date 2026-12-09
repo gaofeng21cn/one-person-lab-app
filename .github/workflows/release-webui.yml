@@ -349,3 +349,12 @@ jobs:
           subject-name: ${{ needs.prepare.outputs.image_repo }}
           subject-digest: ${{ steps.publish.outputs.digest }}
           push-to-registry: true
+
+      - name: Notify Edge Download Mirror Prewarm
+        if: success()
+        continue-on-error: true
+        uses: gaofeng21cn/opl-release/.github/actions/notify-dl-prewarm@v1
+        with:
+          prewarm_token: ${{ secrets.OPL_DL_PREWARM_TOKEN }}
+          source: one-person-lab-webui
+          release_tag: ${{ needs.prepare.outputs.version }}
