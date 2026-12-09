@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Display version tag (for example 26.12.4); defaults to YY.M.D-dev.<shortsha>
+        description: Display version tag (for example 1.0.2); empty resolves SemVer from package.json
         required: false
         type: string
       channel:
@@ -95,6 +95,7 @@ jobs:
         env:
           OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           SHELL_REPOSITORY: ${{ steps.profile.outputs.shell_repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           resolve_sha() {
@@ -112,7 +113,20 @@ jobs:
           channel='${{ inputs.channel || 'stable' }}'
           version='${{ inputs.version }}'
           if [ -z "$version" ]; then
-            version="$(TZ=Asia/Shanghai date '+%y.%-m.%-d')-dev.${app_ref:0:7}"
+            existing_tags="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' || true)"
+            pkg_version="$(node -p "require('./package.json').version || ''" | tr -d '[:space:]')"
+            version="$(EXISTING_TAGS="$existing_tags" PKG_VERSION="$pkg_version" CHANNEL="$channel" APP_REF="$app_ref" \
+              node --experimental-strip-types --input-type=module -e "
+                import { resolveWebuiFallbackVersion } from './scripts/release-version.ts';
+                const refs = (process.env.EXISTING_TAGS || '').split(/\r?\n/).filter(Boolean);
+                const ch = process.env.CHANNEL === 'stable' ? 'stable' : 'development';
+                process.stdout.write(resolveWebuiFallbackVersion({
+                  channel: ch,
+                  packageVersion: process.env.PKG_VERSION || '',
+                  existingRefs: refs,
+                  appRef: process.env.APP_REF || '',
+                }));
+              ")"
           fi
           owner_lc="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
           {

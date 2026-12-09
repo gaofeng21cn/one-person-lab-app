@@ -28,10 +28,20 @@ fun computeAndroidVersionCode(versionName: String, fallback: Int): Int {
     return major * 1_000_000 + minor * 10_000 + patch * 100 + preOffset
 }
 
+fun parsePackageJsonSemver(rawJson: String?): String? {
+    if (rawJson.isNullOrBlank()) return null
+    val raw = Regex(""""version"\s*:\s*"([^"]+)"""").find(rawJson)?.groupValues?.getOrNull(1)?.trim()
+    return raw?.takeIf { Regex("""^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$""").matches(it) }
+}
+
+val packageJsonSemver = parsePackageJsonSemver(
+    providers.fileContents(rootProject.layout.projectDirectory.file("../package.json")).asText.orNull,
+) ?: "1.0.0"
 val envAndroidVersionName = providers.environmentVariable("OPL_ANDROID_VERSION_NAME").orNull?.trim()?.takeIf { it.isNotEmpty() }
-val resolvedVersionName = envAndroidVersionName ?: "1.0.1-beta.6"
+val resolvedVersionName = envAndroidVersionName ?: packageJsonSemver
+val defaultFallbackVersionCode = computeAndroidVersionCode(packageJsonSemver, 1_000_099)
 val envAndroidVersionCode = providers.environmentVariable("OPL_ANDROID_VERSION_CODE").orNull?.trim()?.toIntOrNull()
-val resolvedVersionCode = envAndroidVersionCode ?: computeAndroidVersionCode(resolvedVersionName, 1_000_136)
+val resolvedVersionCode = envAndroidVersionCode ?: computeAndroidVersionCode(resolvedVersionName, defaultFallbackVersionCode)
 
 val signingStore = providers.environmentVariable("OPL_ANDROID_RELEASE_KEYSTORE").orNull?.let(::file)
 val signingPassword = providers.environmentVariable("OPL_ANDROID_RELEASE_STORE_PASSWORD").orNull

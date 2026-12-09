@@ -125,4 +125,18 @@ class OplAppUpdaterTest {
         )
         assertEquals(null, stableRejected)
     }
+
+    @Test
+    fun localDefaultBuildConfigVersionAlignsWithRootPackageJsonSemVer() {
+        val parsed = OplSemVer.parse(BuildConfig.VERSION_NAME)
+        assertNotNull("BuildConfig.VERSION_NAME (${BuildConfig.VERSION_NAME}) must be valid SemVer", parsed)
+        if (System.getenv("OPL_ANDROID_VERSION_NAME").isNullOrBlank()) {
+            val rootPkg = listOf(java.io.File("../../package.json"), java.io.File("../package.json"))
+                .firstOrNull { it.isFile }
+            assertNotNull("Root package.json must be readable from :app unit tests", rootPkg)
+            val pkgVer = Regex(""""version"\s*:\s*"([^"]+)"""").find(rootPkg!!.readText())?.groupValues?.getOrNull(1)
+            assertEquals(pkgVer, BuildConfig.VERSION_NAME)
+            assertEquals(1_000_099, BuildConfig.VERSION_CODE)
+        }
+    }
 }

@@ -13,6 +13,7 @@ import {
   resolvePreviewReleaseVersion,
   resolveReleaseVersionIdentity,
   resolveStableReleaseVersion,
+  resolveWebuiFallbackVersion,
   selectAppUpdaterCandidate,
 } from '../../scripts/release-version.ts';
 import {
@@ -128,6 +129,41 @@ test('Standard SemVer allocator increments patch when base tag already exists an
       resolveReleaseVersionIdentity('nightly', '1.0.0-nightly.r1').updaterVersion,
     '1.0.0-nightly.2',
   );
+  assert.equal(
+    resolveWebuiFallbackVersion({
+      channel: 'stable',
+      packageVersion: '1.0.0',
+      existingRefs: ['v26.12.5', 'v1.0.0', 'v1.0.1'],
+      appRef: '6c611eea71234567890abcdef1234567890abcde',
+    }),
+    '1.0.2',
+  );
+  assert.equal(
+    resolveWebuiFallbackVersion({
+      channel: 'development',
+      packageVersion: '1.0.0',
+      existingRefs: ['v1.0.0', 'v1.0.1'],
+      appRef: '6C611EEA71234567890ABCDEF1234567890ABCDE',
+    }),
+    '1.0.2-dev.6c611ee',
+  );
+  assert.equal(
+    resolveWebuiFallbackVersion({
+      channel: 'development',
+      packageVersion: '1.0.0',
+      existingRefs: [],
+      appRef: 'abcdef0123456789',
+    }),
+    '1.0.0-dev.abcdef0',
+  );
+
+  const webuiWf = fs.readFileSync(path.join(appRoot, '.github', 'workflows', 'release-webui.yml'), 'utf8');
+  assert.match(webuiWf, /resolveWebuiFallbackVersion/);
+  assert.doesNotMatch(webuiWf, /date '\+%y/);
+
+  const gradleBody = fs.readFileSync(path.join(appRoot, 'android', 'app', 'build.gradle.kts'), 'utf8');
+  assert.match(gradleBody, /\.\.\/package\.json/);
+  assert.doesNotMatch(gradleBody, /1\.0\.1-beta/);
 });
 
 test('pre-v1 purge tool enforces repo guard, Latest anchor guard, dry-run default, and v1 preservation', () => {
