@@ -634,6 +634,7 @@ class AndroidLocalRuntimeManager(context: Context) {
                 "XDG_CACHE_HOME" to "$base/.cache",
                 "DSH_HOME" to "$base/.dsh",
                 "OPL_RUNTIME_ROOT" to "$base/.local/state/opl/runtime",
+                "OPL_FRAMEWORK_UPDATE_TARGET_ROOT" to "$base/.local/state/opl/runtime/current/opl",
             )
         }
 

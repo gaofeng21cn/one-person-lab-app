@@ -35,6 +35,7 @@ class AndroidLocalRuntimeContractTest {
         assertEquals("/data/.cache", env["XDG_CACHE_HOME"])
         assertEquals("/data/.dsh", env["DSH_HOME"])
         assertEquals("/data/.local/state/opl/runtime", env["OPL_RUNTIME_ROOT"])
+        assertEquals("/data/.local/state/opl/runtime/current/opl", env["OPL_FRAMEWORK_UPDATE_TARGET_ROOT"])
         assertTrue(".config" in AndroidLocalRuntimeManager.GUEST_XDG_SUBDIRS)
         assertTrue(".local/share" in AndroidLocalRuntimeManager.GUEST_XDG_SUBDIRS)
         assertTrue(".local/state/opl/runtime" in AndroidLocalRuntimeManager.GUEST_XDG_SUBDIRS)

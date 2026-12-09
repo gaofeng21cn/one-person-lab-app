@@ -125,4 +125,22 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
   assert.match(uploadScript, /One-Person-Lab-Full-\$\{version\}-linux-x64\.AppImage/);
   assert.match(uploadScript, /One-Person-Lab-Full-\$\{version\}-win-x64\.exe/);
   assert.doesNotMatch(uploadScript, /latest\.yml|latest-linux\.yml/);
+
+  assert.equal(androidJob.with.shell_ref, '${{ needs.prepare.outputs.shell_ref }}');
+  assert.equal(androidJob.with.framework_ref, '${{ needs.prepare.outputs.framework_ref }}');
+  const runtimeJob = androidWorkflow.jobs['build-android-runtime'];
+  assert.ok(runtimeJob, 'release-android.yml must define build-android-runtime job');
+  const buildRtStep = runtimeJob.steps.find(
+    (step: any) => step.name === 'Build normalized Linux ARM64 Zstd runtime archive & manifest',
+  );
+  assert.match(String(buildRtStep?.run), /scripts\/oci\/build-android-runtime\.mjs/);
+  const smokeRtStep = runtimeJob.steps.find(
+    (step: any) => String(step.name).includes('/healthz'),
+  );
+  assert.match(String(smokeRtStep?.run), /\/usr\/local\/bin\/opl-android-studio/);
+  assert.match(String(smokeRtStep?.run), /\/healthz/);
+  const signRtStep = runtimeJob.steps.find(
+    (step: any) => String(step.name).includes('Ed25519 SSHSIG'),
+  );
+  assert.match(String(signRtStep?.run), /scripts\/oci\/sign-android-runtime\.mjs/);
 });

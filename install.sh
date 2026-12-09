@@ -15,6 +15,8 @@ OPL_RELEASE_VERSION=${OPL_RELEASE_VERSION:-}
 OPL_RELEASE_REPO=${OPL_RELEASE_REPO:-${OPL_APP_RELEASE_REPO}}
 OPL_CONTAINER_WEBUI_TAG=${OPL_CONTAINER_WEBUI_TAG:-}
 OPL_INSTALL_RUNTIME_FORM=${OPL_INSTALL_RUNTIME_FORM:-auto}
+OPL_MIRROR_BASE_URL=${OPL_MIRROR_BASE_URL:-https://dl.medopl.com}
+OPL_LINUX_PACKAGE_FORMAT=${OPL_LINUX_PACKAGE_FORMAT:-auto}
 export OPL_RELEASE_VERSION OPL_RELEASE_REPO OPL_FRAMEWORK_SOURCE_REF
 
 INSTALL_ARGS=()
@@ -212,6 +214,17 @@ while [ "$#" -gt 0 ]; do
     --headless)
       OPL_INSTALL_RUNTIME_FORM=headless
       ;;
+    --linux-format)
+      shift
+      if [ "$#" -eq 0 ]; then
+        printf 'Missing value for --linux-format\n' >&2
+        exit 1
+      fi
+      OPL_LINUX_PACKAGE_FORMAT="$1"
+      ;;
+    --linux-format=*)
+      OPL_LINUX_PACKAGE_FORMAT="${arg#--linux-format=}"
+      ;;
     --print-install-route)
       PRINT_INSTALL_ROUTE=1
       ;;
@@ -397,10 +410,32 @@ resolve_install_route() {
   esac
 }
 
+normalize_linux_package_format() {
+  local normalized
+  normalized=$(printf '%s' "$OPL_LINUX_PACKAGE_FORMAT" | tr '[:upper:]' '[:lower:]')
+  case "$normalized" in
+    auto|appimage|deb)
+      printf '%s\n' "$normalized"
+      ;;
+    *)
+      printf 'Unsupported Linux package format: %s\n' "$OPL_LINUX_PACKAGE_FORMAT" >&2
+      return 1
+      ;;
+  esac
+}
+
 validate_install_density_for_route() {
   local selected_route="$1"
+  local linux_fmt
+  linux_fmt=$(normalize_linux_package_format) || return 1
   case "$selected_route" in
     linux-desktop|linux-desktop-webui)
+      if [ "$STABLE_MACOS_PACKAGE_PROFILE_EXPLICIT" = "1" ] \
+        && [ "$STABLE_MACOS_PACKAGE_PROFILE" = "full" ] \
+        && [ "$linux_fmt" = "deb" ]; then
+        printf 'Linux Full Desktop is distributed as an AppImage; omit --linux-format deb or pass --linux-format appimage.\n' >&2
+        return 1
+      fi
       return 0
       ;;
   esac
@@ -439,9 +474,28 @@ find_linux_desktop_executable() {
   return 1
 }
 
+write_linux_desktop_launcher() {
+  local executable="$1"
+  local apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  if mkdir -p "$apps_dir" 2>/dev/null && [ -w "$apps_dir" ]; then
+    cat > "$apps_dir/one-person-lab.desktop" <<EOF
+[Desktop Entry]
+Name=One Person Lab
+Comment=Local-first AI Workbench
+Exec="$executable" %U
+Terminal=false
+Type=Application
+Categories=Development;Science;Utility;
+StartupWMClass=One Person Lab
+EOF
+    chmod 0644 "$apps_dir/one-person-lab.desktop" 2>/dev/null || true
+  fi
+}
+
 install_linux_desktop() {
   local record_path tag version asset_name package_path package_name executable appimage_dir local_bin
-  local mac_asset_name mac_asset_sha256 is_full_profile=0
+  local mac_asset_name mac_asset_sha256 is_full_profile=0 linux_fmt use_appimage=0 target_appimage_name
+  linux_fmt=$(normalize_linux_package_format) || return 1
   if [ "$STABLE_MACOS_PACKAGE_PROFILE_EXPLICIT" = "1" ] && [ "$STABLE_MACOS_PACKAGE_PROFILE" = "full" ]; then
     is_full_profile=1
   fi
@@ -451,13 +505,21 @@ install_linux_desktop() {
       return 1
     fi
   done
-  if [ "$is_full_profile" != "1" ]; then
+  if [ "$is_full_profile" = "1" ] || [ "$linux_fmt" = "appimage" ]; then
+    use_appimage=1
+  elif [ "$linux_fmt" = "deb" ]; then
     for required_command in dpkg dpkg-deb apt-get; do
       if ! command -v "$required_command" >/dev/null 2>&1; then
         printf 'Linux Desktop install requires: %s\n' "$required_command" >&2
         return 1
       fi
     done
+  else
+    if ! command -v dpkg >/dev/null 2>&1 \
+      || ! command -v dpkg-deb >/dev/null 2>&1 \
+      || ! command -v apt-get >/dev/null 2>&1; then
+      use_appimage=1
+    fi
   fi
   LINUX_DESKTOP_WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/opl-linux-desktop-install.XXXXXX") || return 1
   if [ -z "$STABLE_MACOS_RELEASE_TAG" ]; then
@@ -473,29 +535,36 @@ install_linux_desktop() {
   mac_asset_sha256="$RELEASE_ASSET_SHA256"
   download_and_validate_component_manifest \
     "$LINUX_DESKTOP_WORK_DIR" "$record_path" "$tag" "$mac_asset_name" "$mac_asset_sha256" || return 1
-  if [ "$is_full_profile" = "1" ]; then
-    asset_name="One-Person-Lab-Full-${version}-linux-x64.AppImage"
+  if [ "$use_appimage" = "1" ]; then
+    if [ "$is_full_profile" = "1" ]; then
+      asset_name="One-Person-Lab-Full-${version}-linux-x64.AppImage"
+      target_appimage_name="One-Person-Lab-Full.AppImage"
+    else
+      asset_name="One-Person-Lab-${version}-linux-x64.AppImage"
+      target_appimage_name="One-Person-Lab.AppImage"
+    fi
     package_path="$LINUX_DESKTOP_WORK_DIR/$asset_name"
     resolve_release_asset "$record_path" "$asset_name" || {
-      printf 'Selected Desktop Release has no unique Linux x64 Full AppImage: %s\n' "$asset_name" >&2
+      printf 'Selected Desktop Release has no unique Linux x64 AppImage: %s\n' "$asset_name" >&2
       return 1
     }
     [ "$RELEASE_ASSET_URL" = "https://github.com/$OPL_APP_RELEASE_REPO/releases/download/$tag/$asset_name" ] || {
       printf 'Linux Desktop asset URL is not bound to the selected Desktop Release.\n' >&2
       return 1
     }
-    download_release_file "$RELEASE_ASSET_URL" "$package_path" 'Linux Full AppImage' || return 1
-    verify_file_sha256 "$package_path" "$RELEASE_ASSET_SHA256" 'Linux Full AppImage' || return 1
-    verify_file_size "$package_path" "$RELEASE_ASSET_SIZE_BYTES" 'Linux Full AppImage' || return 1
+    download_release_file "$RELEASE_ASSET_URL" "$package_path" 'Linux AppImage' || return 1
+    verify_file_sha256 "$package_path" "$RELEASE_ASSET_SHA256" 'Linux AppImage' || return 1
+    verify_file_size "$package_path" "$RELEASE_ASSET_SIZE_BYTES" 'Linux AppImage' || return 1
     appimage_dir="${OPL_LINUX_APPIMAGE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/one-person-lab}"
     mkdir -p "$appimage_dir" || return 1
-    executable="$appimage_dir/One-Person-Lab-Full.AppImage"
+    executable="$appimage_dir/$target_appimage_name"
     cp -f "$package_path" "$executable" || return 1
     chmod 0755 "$executable" || return 1
     local_bin="$HOME/.local/bin"
     if mkdir -p "$local_bin" 2>/dev/null && [ -w "$local_bin" ]; then
       ln -sfn "$executable" "$local_bin/one-person-lab" || true
     fi
+    write_linux_desktop_launcher "$executable"
   else
     asset_name="One-Person-Lab-${version}-linux-x64.deb"
     package_path="$LINUX_DESKTOP_WORK_DIR/$asset_name"
@@ -1046,12 +1115,45 @@ release_asset_name() {
 
 DOWNLOAD_HTTP_CODE=''
 
+mirror_url_for_release_asset() {
+  local url="$1"
+  local mirror_base="${OPL_MIRROR_BASE_URL%/}"
+  local app_prefix="https://github.com/$OPL_APP_RELEASE_REPO/releases/download/"
+  local bridge_prefix="https://github.com/gaofeng21cn/opl-fleet-bridge/releases/download/"
+  if [ -z "$mirror_base" ] || [ "${OPL_DISABLE_MIRROR:-0}" = "1" ]; then
+    return 1
+  fi
+  case "$url" in
+    "$app_prefix"*)
+      if [ "$OPL_APP_RELEASE_REPO" != "gaofeng21cn/one-person-lab-app" ]; then
+        return 1
+      fi
+      printf '%s/app-releases/%s\n' "$mirror_base" "${url#"$app_prefix"}"
+      return 0
+      ;;
+    "$bridge_prefix"*)
+      printf '%s/fleet-bridge-releases/%s\n' "$mirror_base" "${url#"$bridge_prefix"}"
+      return 0
+      ;;
+  esac
+  return 1
+}
+
 download_release_file() {
   local url="$1"
   local output_path="$2"
   local label="$3"
   local curl_status=0
+  local mirror_url=''
   DOWNLOAD_HTTP_CODE=''
+  if mirror_url=$(mirror_url_for_release_asset "$url"); then
+    printf 'Downloading One Person Lab App %s (edge mirror):\n  %s\n' "$label" "$mirror_url" >&2
+    if DOWNLOAD_HTTP_CODE=$(curl --http1.1 --connect-timeout 12 --max-time 1800 --retry 2 --retry-delay 1 -fsSL -w '%{http_code}' "$mirror_url" -o "$output_path" 2>/dev/null); then
+      return 0
+    fi
+    rm -f "$output_path"
+    DOWNLOAD_HTTP_CODE=''
+  fi
   printf 'Downloading One Person Lab App %s:\n  %s\n' "$label" "$url" >&2
   DOWNLOAD_HTTP_CODE=$(curl --http1.1 --connect-timeout 20 --max-time 1800 --retry 3 --retry-delay 2 -fsSL -w '%{http_code}' "$url" -o "$output_path") || curl_status=$?
   if [ "$curl_status" -eq 0 ]; then
@@ -1804,12 +1906,17 @@ install_fleet_bridge() (
   local identifier='identifier "io.github.gaofeng21cn.opl-fleet-bridge"'
   local mounted=0
 
+  local github_bridge_url="https://github.com/gaofeng21cn/opl-fleet-bridge/releases/download/$version/OPL-Fleet-Bridge.dmg"
+  local mirror_bridge_url=''
   trap 'if [ "$mounted" = 1 ]; then hdiutil detach "$mount_dir" >/dev/null 2>&1 || true; fi' EXIT
   mkdir -p "$mount_dir" || return 1
-  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-    --connect-timeout 10 --max-time 120 \
-    "https://github.com/gaofeng21cn/opl-fleet-bridge/releases/download/$version/OPL-Fleet-Bridge.dmg" \
-    -o "$dmg" || return 1
+  if ! (mirror_bridge_url=$(mirror_url_for_release_asset "$github_bridge_url") \
+    && curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+      --connect-timeout 10 --max-time 120 "$mirror_bridge_url" -o "$dmg" 2>/dev/null); then
+    rm -f "$dmg"
+    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+      --connect-timeout 10 --max-time 120 "$github_bridge_url" -o "$dmg" || return 1
+  fi
   printf '%s  %s\n' "$sha256" "$dmg" | /usr/bin/shasum -a 256 -c --status || return 1
   /usr/bin/codesign --verify --strict -R "=$developer" "$dmg" || return 1
   hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "$dmg" >/dev/null || return 1

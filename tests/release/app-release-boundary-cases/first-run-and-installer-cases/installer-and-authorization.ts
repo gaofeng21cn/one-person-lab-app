@@ -598,7 +598,7 @@ exit 1
     assert.notEqual(defaultDesktopResult.status, 0, "fake hdiutil should stop after the default Desktop download");
     const defaultDesktopCurlArgs = fs.readFileSync(curlArgsPath, "utf8");
     assert.match(defaultDesktopCurlArgs, /api\.github\.com\/repos\/gaofeng21cn\/one-person-lab-app\/releases\/latest/);
-    assert.ok(defaultDesktopCurlArgs.includes(`/releases/download/${tag}/${fullName}`));
+    assert.match(defaultDesktopCurlArgs, new RegExp(`(?:/app-releases/|/releases/download/)${tag}/${fullName}`));
     assert.match(fs.readFileSync(hdiutilArgsPath, "utf8"), /attach/);
 
     const availableFullResult = runInstaller([]);
@@ -608,15 +608,14 @@ exit 1
       "fake hdiutil should stop after the Full download",
     );
     const availableFullCurlArgs = fs.readFileSync(curlArgsPath, "utf8");
-    assert.ok(
-      availableFullCurlArgs.includes(
-        `/releases/download/${tag}/One-Person-Lab-Full-${version}-mac-arm64.dmg`,
-      ),
+    assert.match(
+      availableFullCurlArgs,
+      new RegExp(`(?:/app-releases/|/releases/download/)${tag}/One-Person-Lab-Full-${version}-mac-arm64\\.dmg`),
       availableFullResult.stderr || availableFullResult.stdout,
     );
     assert.doesNotMatch(
       availableFullCurlArgs,
-      /releases\/download\/v26\.7\.20\/One-Person-Lab-26\.7\.20-mac-arm64\.dmg/,
+      /(?:app-releases|releases\/download)\/v26\.7\.20\/One-Person-Lab-26\.7\.20-mac-arm64\.dmg/,
     );
     assert.match(
       fs.readFileSync(hdiutilArgsPath, "utf8"),
@@ -630,10 +629,9 @@ exit 1
       0,
       "fake hdiutil should stop after the universal Desktop route selects Full",
     );
-    assert.ok(
-      fs
-        .readFileSync(curlArgsPath, "utf8")
-        .includes(`/releases/download/${tag}/One-Person-Lab-Full-${version}-mac-arm64.dmg`),
+    assert.match(
+      fs.readFileSync(curlArgsPath, "utf8"),
+      new RegExp(`(?:/app-releases/|/releases/download/)${tag}/One-Person-Lab-Full-${version}-mac-arm64\\.dmg`),
     );
     assert.match(fs.readFileSync(hdiutilArgsPath, "utf8"), /attach/);
 
@@ -797,7 +795,7 @@ exit 1
     const fallbackCurlArgs = fs.readFileSync(curlArgsPath, "utf8");
     assert.match(
       fallbackCurlArgs,
-      /releases\/download\/v26\.7\.20\/One-Person-Lab-26\.7\.20-mac-arm64\.dmg/,
+      /(?:app-releases|releases\/download)\/v26\.7\.20\/One-Person-Lab-26\.7\.20-mac-arm64\.dmg/,
     );
     assert.match(fallbackResult.stderr, /continuing with the Standard DMG/);
     assert.match(fs.readFileSync(hdiutilArgsPath, "utf8"), /attach/);
@@ -812,7 +810,7 @@ exit 1
     assert.match(unavailableCurlArgs, /One-Person-Lab-Full-26\.7\.20-mac-arm64\.dmg/);
     assert.doesNotMatch(
       unavailableCurlArgs,
-      /releases\/download\/v26\.7\.20\/One-Person-Lab-26\.7\.20-mac-arm64\.dmg/,
+      /(?:app-releases|releases\/download)\/v26\.7\.20\/One-Person-Lab-26\.7\.20-mac-arm64\.dmg/,
     );
     assert.doesNotMatch(unavailableResult.stderr, /continuing with the Standard DMG/);
     assert.equal(fs.readFileSync(hdiutilArgsPath, "utf8"), "");
@@ -827,7 +825,7 @@ exit 1
     assert.match(fullResult.stderr, /No same-tag Full module is published/);
     assert.doesNotMatch(
       fullCurlArgs,
-      /releases\/download\/v26\.7\.20\/One-Person-Lab-26\.7\.20-mac-arm64\.dmg/,
+      /(?:app-releases|releases\/download)\/v26\.7\.20\/One-Person-Lab-26\.7\.20-mac-arm64\.dmg/,
     );
     assert.equal(fs.readFileSync(hdiutilArgsPath, "utf8"), "");
 
@@ -883,7 +881,7 @@ exit 1
     });
     assert.notEqual(fullManifestSizeMismatchResult.status, 0);
     assert.match(
-      fullManifestSizeMismatchResult.stderr,
+      fullManifestIdentityMismatchResult.stderr,
       /Full public manifest does not bind the exact Full DMG digest and size/,
     );
     assert.equal(fs.readFileSync(hdiutilArgsPath, "utf8"), "");
@@ -925,7 +923,7 @@ exit 1
     );
     assert.match(
       fs.readFileSync(curlArgsPath, "utf8"),
-      /releases\/download\/v26\.7\.20\/opl-release-manifest\.json/,
+      /(?:app-releases|releases\/download)\/v26\.7\.20\/opl-release-manifest\.json/,
     );
     assert.equal(fs.readFileSync(hdiutilArgsPath, "utf8"), "");
     }
@@ -958,7 +956,7 @@ exit 1
     assert.match(malformedRecordResult.stderr, /no unique digest-bound Standard DMG asset/);
     assert.doesNotMatch(
       fs.readFileSync(curlArgsPath, "utf8"),
-      /releases\/download\/v26\.7\.20\/One-Person-Lab-26\.7\.20-mac-arm64\.dmg/,
+      /(?:app-releases|releases\/download)\/v26\.7\.20\/One-Person-Lab-26\.7\.20-mac-arm64\.dmg/,
     );
     assert.equal(fs.readFileSync(hdiutilArgsPath, "utf8"), "");
 

@@ -44,9 +44,10 @@ Full 只增加离线 seed，模型服务仍需要所选账户或 provider 的连
 | 平台或部署 | 安装载体 | 教程 |
 | --- | --- | --- |
 | macOS arm64 桌面 | Full / Standard `.dmg`，或 Homebrew cask | [图文安装教程](https://gaofeng21cn.github.io/one-person-lab-app/latest/macos-app-install/macos-app-install.html) |
-| Windows x64 桌面 | `.exe` 安装包 | [下载、校验与 WSL2 边界](https://gaofeng21cn.github.io/one-person-lab-app/latest/windows-app-install/windows-app-install.html) |
-| Linux x64 桌面及内置浏览器模式 | `.deb` + `opl-install.sh` | [安装指南](docs/delivery/install/README.zh-CN.md) |
-| 服务器、NAS 或隔离宿主上的 Docker | `ghcr.io/gaofeng21cn/one-person-lab-webui:stable` | [容器安装教程](https://gaofeng21cn.github.io/one-person-lab-app/latest/docker-webui-install/docker-webui-install.html) |
+| Windows x64 桌面 | Full / Standard `.exe` 安装包（含预烤 WSL2 基座） | [下载、校验与 WSL2 边界](https://gaofeng21cn.github.io/one-person-lab-app/latest/windows-app-install/windows-app-install.html) |
+| Linux x64 桌面及内置浏览器模式 | Standard `.deb` / `.AppImage`、Full `.AppImage` + `opl-install.sh` | [安装指南](docs/delivery/install/README.zh-CN.md) |
+| Android 12+（`arm64-v8a` 平板 / 手机） | 签名 `OnePersonLab-Android-arm64.apk` + 已签名 ARM64 Zstd 运行时（支持 Stable / Canary 通道） | [Android 架构与安装说明](android/README.md) |
+| 服务器、NAS 或隔离宿主上的 Docker | `ghcr.io/gaofeng21cn/one-person-lab-webui:stable`（`amd64` / `arm64`） | [容器安装教程](https://gaofeng21cn.github.io/one-person-lab-app/latest/docker-webui-install/docker-webui-install.html) |
 
 已使用 Homebrew 的用户可安装 Standard 桌面载体：
 

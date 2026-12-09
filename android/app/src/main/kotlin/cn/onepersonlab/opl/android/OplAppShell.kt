@@ -61,6 +61,8 @@ import cn.onepersonlab.opl.android.runtime.LocalRemoteAccessStatus
 import cn.onepersonlab.opl.android.runtime.LocalRemotePairing
 import cn.onepersonlab.opl.android.runtime.LocalRuntimeSnapshot
 import cn.onepersonlab.opl.android.runtime.LocalRuntimeStatus
+import cn.onepersonlab.opl.android.runtime.OplUpdateChannel
+import cn.onepersonlab.opl.android.runtime.OplUpdateChannelStore
 import cn.onepersonlab.opl.android.runtime.RuntimeImportActivity
 import cn.onepersonlab.opl.android.runtime.RuntimeOnlineCandidate
 import cn.onepersonlab.opl.android.runtime.RuntimeOnlineUpdater
@@ -140,6 +142,9 @@ internal fun OplAppShell(
     var autoOpeningSession by remember { mutableStateOf(false) }
     var bootAttempted by remember { mutableStateOf(false) }
     var remoteStatus by remember { mutableStateOf<LocalRemoteAccessStatus?>(null) }
+    var updateChannel by remember {
+        mutableStateOf(OplUpdateChannelStore.read(context, BuildConfig.VERSION_NAME))
+    }
 
     var runtimeCandidate by remember { mutableStateOf<RuntimeOnlineCandidate?>(null) }
     var runtimeProgress by remember { mutableStateOf<Float?>(null) }
@@ -186,9 +191,9 @@ internal fun OplAppShell(
         }
     }
 
-    suspend fun checkAppUpdates(silentIfCurrent: Boolean) {
+    suspend fun checkAppUpdates(silentIfCurrent: Boolean, channelOverride: OplUpdateChannel = updateChannel) {
         appUpdateState = appUpdateState.copy(checking = true)
-        val result = withContext(Dispatchers.IO) { runCatching { appUpdater.checkForUpdate(includePrereleases = true) } }
+        val result = withContext(Dispatchers.IO) { runCatching { appUpdater.checkForUpdate(channelOverride) } }
         result.fold(
             onSuccess = { check ->
                 when (check) {
@@ -204,7 +209,7 @@ internal fun OplAppShell(
                         appUpdateState = appUpdateState.copy(
                             checking = false,
                             availableRelease = null,
-                            statusText = if (silentIfCurrent) null else "当前已是最新版本（v${check.currentVersion}）。",
+                            statusText = if (silentIfCurrent) null else "当前已是${channelOverride.titleZh}最新版本（v${check.currentVersion}）。",
                         )
                     }
                 }
@@ -218,14 +223,14 @@ internal fun OplAppShell(
         )
     }
 
-    suspend fun checkRuntimeUpdates(silentIfCurrent: Boolean) {
-        runtimeMessage = if (silentIfCurrent) null else "正在检查运行环境更新…"
+    suspend fun checkRuntimeUpdates(silentIfCurrent: Boolean, channelOverride: OplUpdateChannel = updateChannel) {
+        runtimeMessage = if (silentIfCurrent) null else "正在按${channelOverride.titleZh}检查运行环境更新…"
         val found = withContext(Dispatchers.IO) {
-            runCatching { RuntimeOnlineUpdater.checkLatest(runtimeManager.activeManifest()) }.getOrNull()
+            runCatching { RuntimeOnlineUpdater.checkLatest(runtimeManager.activeManifest(), channelOverride) }.getOrNull()
         }
         runtimeCandidate = found
         runtimeMessage = when {
-            found == null -> if (silentIfCurrent) null else "暂未获取到已签名 Linux ARM64 运行环境。"
+            found == null -> if (silentIfCurrent) null else "暂未获取到${channelOverride.titleZh}已签名 Linux ARM64 运行环境。"
             found.alreadyInstalled -> if (silentIfCurrent) null else "当前运行环境（v${found.manifest.studioVersion}）已是最新已签名版本。"
             else -> "发现新版运行环境 v${found.manifest.studioVersion}（${found.manifest.artifactBytes / (1024 * 1024)} MB · ${found.sourceLabel}）。"
         }
@@ -233,7 +238,7 @@ internal fun OplAppShell(
 
     suspend fun installOnlineRuntime() {
         val candidate = runtimeCandidate ?: withContext(Dispatchers.IO) {
-            runCatching { RuntimeOnlineUpdater.checkLatest(runtimeManager.activeManifest()) }.getOrNull()
+            runCatching { RuntimeOnlineUpdater.checkLatest(runtimeManager.activeManifest(), updateChannel) }.getOrNull()
         }.also { runtimeCandidate = it }
         if (candidate == null) {
             runtimeMessage = "未能获取已签名运行环境，请检查网络或使用本地导入。"
@@ -571,6 +576,17 @@ internal fun OplAppShell(
                             runtimeMessage = err.message ?: "账号同步失败。"
                         },
                     )
+                }
+            },
+            updateChannel = updateChannel,
+            onSelectUpdateChannel = { nextChannel ->
+                if (nextChannel != updateChannel) {
+                    OplUpdateChannelStore.write(context, nextChannel)
+                    updateChannel = nextChannel
+                    runtimeCandidate = null
+                    appUpdateState = appUpdateState.copy(availableRelease = null, statusText = null)
+                    scope.launch { checkAppUpdates(silentIfCurrent = false, channelOverride = nextChannel) }
+                    scope.launch { checkRuntimeUpdates(silentIfCurrent = false, channelOverride = nextChannel) }
                 }
             },
             onCheckRuntimeUpdate = { scope.launch { checkRuntimeUpdates(silentIfCurrent = false) } },

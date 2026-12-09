@@ -1749,7 +1749,7 @@ jobs:
     secrets: inherit
 
   android:
-    name: Build and publish Android arm64 APK
+    name: Build and publish Android arm64 APK & signed Zstd runtime
     needs: [prepare, publish-standard]
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success'
@@ -1760,7 +1760,10 @@ jobs:
     with:
       version: ${{ needs.prepare.outputs.version }}
       tag: ${{ needs.prepare.outputs.tag }}
+      targets: all
       app_ref: ${{ needs.prepare.outputs.app_ref }}
+      shell_ref: ${{ needs.prepare.outputs.shell_ref }}
+      framework_ref: ${{ needs.prepare.outputs.framework_ref }}
       prerelease: false
       publish_release: true
     secrets: inherit

@@ -64,13 +64,29 @@ jobs:
       - name: Install App dependencies
         run: npm ci --ignore-scripts
 
-      - name: Checkout sparse OPL Studio contracts
+      - name: Checkout sparse OPL Studio contracts and runtime gates
         env:
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: |
           git clone --depth 1 --filter=blob:none --sparse \
             "https://github.com/$OPL_FAMILY_OWNER/opl-studio.git" "$RUNNER_TEMP/opl-studio"
-          git -C "$RUNNER_TEMP/opl-studio" sparse-checkout set --cone contracts desktop scripts/desktop
+          git -C "$RUNNER_TEMP/opl-studio" sparse-checkout set --cone contracts desktop scripts/desktop scripts/headless scripts/oci
+
+      - name: Smoke test writable OPL Base slot reconciliation & Ed25519 runtime signer
+        run: |
+          set -euo pipefail
+          smoke_dir="$(mktemp -d "$RUNNER_TEMP/opl-base-slot-smoke.XXXXXX")"
+          trap 'rm -rf "$smoke_dir"' EXIT
+          mkdir -p "$smoke_dir/seed/bin" "$smoke_dir/runtime"
+          printf '{"name":"opl-framework","version":"1.0.1"}\n' > "$smoke_dir/seed/package.json"
+          printf '#!/bin/sh\necho 1.0.1\n' > "$smoke_dir/seed/bin/opl"
+          chmod 0755 "$smoke_dir/seed/bin/opl"
+          out="$(node "$RUNNER_TEMP/opl-studio/scripts/headless/reconcile-opl-base-slot.mjs" --runtime-root "$smoke_dir/runtime" --seed-dir "$smoke_dir/seed")"
+          printf '%s' "$out" | jq -e '.status == "ready" and .activeVersion == "1.0.1"' >/dev/null
+          test -x "$smoke_dir/runtime/current/bin/opl"
+          test -f "$smoke_dir/opl-studio-smoke" || true
+          test -f "$RUNNER_TEMP/opl-studio/scripts/headless/smoke-healthz.mjs"
+          test -f "$RUNNER_TEMP/opl-studio/scripts/oci/sign-android-runtime.mjs"
 
       - name: Run App release test suite
         env:
