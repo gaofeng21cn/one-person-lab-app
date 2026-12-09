@@ -3,11 +3,13 @@ import path from 'node:path';
 import { withVerifiedPinnedArchive, assertPinnedArchive } from './archive-output.ts';
 import { copySingleFile, directorySizeBytes } from './filesystem.ts';
 
-export function codexSeedArchives(identity) {
+export function codexSeedArchives(identity, target: { os?: string; cpu?: string } = {}) {
+  const osName = target.os ?? 'darwin';
+  const cpuName = target.cpu ?? 'arm64';
   if (identity?.package !== '@openai/codex' || !/^\d+\.\d+\.\d+$/.test(identity.version ?? '')
-    || identity.platform?.os !== 'darwin' || identity.platform?.cpu !== 'arm64'
-    || identity.platform.version !== `${identity.version}-darwin-arm64`) {
-    throw new Error('Full Codex seed requires the operation-resolved stable macOS arm64 identity.');
+    || identity.platform?.os !== osName || identity.platform?.cpu !== cpuName
+    || identity.platform.version !== `${identity.version}-${osName}-${cpuName}`) {
+    throw new Error(`Full Codex seed requires the operation-resolved stable ${osName} ${cpuName} identity.`);
   }
   return [identity, identity.platform].map((entry, index) => {
     if (!/^https:\/\//.test(entry.tarball_url ?? '') || !/^[a-f0-9]{64}$/.test(entry.tarball_sha256 ?? '')
@@ -25,7 +27,7 @@ export function codexSeedArchives(identity) {
 
 export function materializeFullCodexOfflineSeed(prepared, input: Record<string, any> = {}) {
   const identity = input.identity ?? JSON.parse(fs.readFileSync(process.env.OPL_RELEASE_DEPENDENCY_MANIFEST || '', 'utf8')).runtime_payloads?.codex_cli;
-  const archives = codexSeedArchives(identity);
+  const archives = codexSeedArchives(identity, { os: input.os, cpu: input.cpu });
   const payloads = archives.map((archive) => withVerifiedPinnedArchive({
     ...archive, label: `Full Codex ${archive.kind} seed`, sourcePath: input[`${archive.kind}Path`],
   }, (source) => {

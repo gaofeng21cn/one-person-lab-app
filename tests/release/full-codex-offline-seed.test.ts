@@ -31,3 +31,28 @@ test('Full packages both operation-resolved Codex archives and rejects drift', (
     assert.throws(() => materializeFullCodexOfflineSeed(prepared, { identity: { ...identity, version: undefined } }), /operation-resolved/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('Full also materializes verified linux-x64 Codex offline seeds cleanly', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'full-codex-linux-seed-'));
+  try {
+    const archives = ['package', 'platform'].map((kind) => {
+      const bytes = Buffer.from(`linux ${kind} bytes`);
+      const file = path.join(root, `${kind}.tgz`);
+      fs.writeFileSync(file, bytes);
+      return { file, tarball_url: `https://example.invalid/${kind}.tgz`, tarball_size_bytes: bytes.length,
+        tarball_sha256: crypto.createHash('sha256').update(bytes).digest('hex'), npm_integrity: 'sha512-linux-fixture' };
+    });
+    const identity = { ...archives[0], package: '@openai/codex', version: '2.0.0',
+      platform: { ...archives[1], os: 'linux', cpu: 'x64', version: '2.0.0-linux-x64' } };
+    const prepared = { runtimeRoot: path.join(root, 'runtime'), manifest: { size_breakdown: {}, runtime_assertions: { offline_required_payloads: [] } } as any };
+    const seed = materializeFullCodexOfflineSeed(prepared, {
+      os: 'linux',
+      cpu: 'x64',
+      identity,
+      packagePath: archives[0].file,
+      platformPath: archives[1].file,
+    });
+    assert.equal(seed.version, '2.0.0');
+    assert.equal(assertFullCodexOfflineSeed(prepared.runtimeRoot, seed), true);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

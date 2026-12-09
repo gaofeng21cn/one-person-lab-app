@@ -60,9 +60,17 @@ function run(input: ReturnType<typeof fixture>, args: string[] = []) {
 test('release asset staging preserves exactly one current Linux Desktop payload', (t) => {
   const input = fixture();
   t.after(() => fs.rmSync(input.root, { recursive: true, force: true }));
+  const appImageName = `One-Person-Lab-${version}-linux-x64.AppImage`;
+  const appImageBlockmap = `${appImageName}.blockmap`;
+  fs.writeFileSync(path.join(input.artifacts, 'linux', appImageName), 'linux appimage');
+  fs.writeFileSync(path.join(input.artifacts, 'linux', appImageBlockmap), 'linux blockmap');
+  fs.writeFileSync(path.join(input.artifacts, 'linux', 'latest-linux.yml'), `version: ${version}\npath: ${appImageName}\n`);
   const result = run(input);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(fs.readFileSync(path.join(input.output, linuxAssetName), 'utf8'), 'linux desktop');
+  assert.equal(fs.readFileSync(path.join(input.output, appImageName), 'utf8'), 'linux appimage');
+  assert.equal(fs.readFileSync(path.join(input.output, appImageBlockmap), 'utf8'), 'linux blockmap');
+  assert.equal(fs.readFileSync(path.join(input.output, 'latest-linux.yml'), 'utf8'), `version: ${version}\npath: ${appImageName}\n`);
   assert.deepEqual(
     fs.readFileSync(path.join(input.output, 'latest-mac.yml')),
     fs.readFileSync(path.join(input.output, 'latest-arm64-mac.yml')),

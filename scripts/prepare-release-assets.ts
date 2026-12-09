@@ -78,6 +78,17 @@ function preserveLinuxDesktopPayload(version: string): void {
   }
   fs.mkdirSync(outputDir, { recursive: true });
   fs.copyFileSync(sources[0], path.join(outputDir, assetName));
+
+  for (const optionalOtaAsset of [
+    `One-Person-Lab-${version}-linux-x64.AppImage`,
+    `One-Person-Lab-${version}-linux-x64.AppImage.blockmap`,
+    'latest-linux.yml',
+  ]) {
+    const matches = findFilesByName(artifactsDir, optionalOtaAsset);
+    if (matches.length === 1) {
+      fs.copyFileSync(matches[0], path.join(outputDir, optionalOtaAsset));
+    }
+  }
 }
 
 function readMetadataVersion(): string {
