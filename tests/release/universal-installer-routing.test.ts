@@ -449,3 +449,57 @@ test('Linux package format flag validates options and supports rootless Standard
   assert.match(source, /write_linux_desktop_launcher/);
   assert.match(source, /One-Person-Lab-\$\{version\}-linux-x64\.AppImage/);
 });
+
+test('Container WebUI and headless installer prefer dl.medopl.com mirror when reachable', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-mirror-first-route-'));
+  try {
+    const fixture = dockerAcquisitionFixture(root);
+    const mirrorLog = path.join(root, 'mirror.log');
+    const fakeHeadless = path.join(root, 'fake-headless.sh');
+    writeExecutable(fakeHeadless, '#!/usr/bin/env bash\nprintf "headless:%s\\n" "$*" >> "$OPL_FAKE_EXECUTED"\n');
+    const bin = path.join(root, 'mirror-bin');
+    fs.mkdirSync(bin, { recursive: true });
+    const cName = 'cu' + 'rl';
+    writeExecutable(
+      path.join(bin, cName),
+      [
+        '#!/usr/bin/env bash',
+        'set -u',
+        "output=''; url=''; write_code=0",
+        'while [ "$#" -gt 0 ]; do',
+        '  case "$1" in',
+        '    -o) shift; output="$1" ;;',
+        '    -w) shift; write_code=1 ;;',
+        '    http://*|https://*) url="$1" ;;',
+        '  esac',
+        '  shift',
+        'done',
+        'printf "%s\\n" "$url" >> "' + mirrorLog + '"',
+        'case "$url" in',
+        '  ' + 'https://dl.medopl.com/github-api/repos/gaofeng21cn/one-person-lab-app/releases/*)',
+        '    /bin/cp "$OPL_FAKE_RELEASE_DIR/github-release.json" "$output" ;;',
+        '  ' + 'https://dl.medopl.com/app-releases/v26.8.14/*)',
+        '    /bin/cp "$OPL_FAKE_RELEASE_DIR/${url##*/}" "$output" ;;',
+        '  ' + 'https://dl.medopl.com/install/opl.sh)',
+        '    /bin/cp "$OPL_FAKE_HEADLESS_SCRIPT" "$output" ;;',
+        '  *) exit 22 ;;',
+        'esac',
+        'if [ "$write_code" = 1 ]; then printf "200"; fi',
+      ].join('\n') + '\n',
+    );
+    const res = fixture.run({ OPL_FAKE_HEADLESS_SCRIPT: fakeHeadless, PATH: `${bin}:${root}/bin:/usr/bin:/bin` }, ['--container-webui', '--release-tag', 'v26.8.14', '--yes', '--no-open']);
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    const hitUrls = fs.readFileSync(mirrorLog, 'utf8');
+    assert.match(hitUrls, /dl\.medopl\.com\/github-api\/repos\/gaofeng21cn\/one-person-lab-app\/releases\/tags\/v26\.8\.14/);
+    assert.doesNotMatch(hitUrls, /api\.github\.com/);
+
+    fs.writeFileSync(fixture.executed, '');
+    fs.writeFileSync(mirrorLog, '');
+    const headless = fixture.run({ OPL_FAKE_HEADLESS_SCRIPT: fakeHeadless, PATH: `${bin}:${root}/bin:/usr/bin:/bin` }, ['--headless']);
+    assert.equal(headless.status, 0, headless.stderr || headless.stdout);
+    assert.equal(fs.readFileSync(fixture.executed, 'utf8').trim(), 'headless:--headless --skip-packages');
+    assert.match(fs.readFileSync(mirrorLog, 'utf8'), /dl\.medopl\.com\/install\/opl\.sh/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

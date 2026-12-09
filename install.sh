@@ -603,11 +603,37 @@ install_linux_desktop() {
 }
 
 install_headless_base() {
+  local mirror_base="${OPL_MIRROR_BASE_URL%/}"
+  local raw_prefix="https://raw.githubusercontent.com/gaofeng21cn/one-person-lab/"
+  local rel ref mirror_script_url='' tmp_script='' rc=0
   if ! arg_present "--headless"; then
     INSTALL_ARGS+=("--headless")
   fi
   if ! arg_present "--skip-packages" && ! arg_present "--package" && ! arg_present "--packages"; then
     INSTALL_ARGS+=("--skip-packages")
+  fi
+  if [ -n "$mirror_base" ] && [ "${OPL_DISABLE_MIRROR:-0}" != "1" ]; then
+    case "$OPL_INSTALL_SCRIPT_URL" in
+      "$raw_prefix"*/install.sh)
+        rel="${OPL_INSTALL_SCRIPT_URL#"$raw_prefix"}"
+        ref="${rel%/install.sh}"
+        if [ "$ref" = "main" ]; then
+          mirror_script_url="$mirror_base/install/opl.sh"
+        elif validate_git_sha "$ref"; then
+          mirror_script_url="$mirror_base/install/opl/$ref.sh"
+        fi
+        ;;
+    esac
+  fi
+  if [ -n "$mirror_script_url" ]; then
+    tmp_script=$(mktemp "${TMPDIR:-/tmp}/opl-headless-install.XXXXXX") || return 1
+    if curl --connect-timeout 8 --max-time 60 -fsSL "$mirror_script_url" -o "$tmp_script" 2>/dev/null && [ -s "$tmp_script" ]; then
+      OPL_MIRROR_BASE_URL="$mirror_base" OPL_DL_MIRROR_BASE_URL="${OPL_DL_MIRROR_BASE_URL:-$mirror_base}" \
+        bash "$tmp_script" "${INSTALL_ARGS[@]}" || rc=$?
+      rm -f "$tmp_script"
+      return "$rc"
+    fi
+    rm -f "$tmp_script"
   fi
   curl -fsSL "$OPL_INSTALL_SCRIPT_URL" | bash -s -- "${INSTALL_ARGS[@]}"
 }
@@ -895,6 +921,19 @@ download_release_record() {
       return 1
     }
     api_path="repos/$OPL_APP_RELEASE_REPO/releases/tags/$selector"
+  fi
+  if [ "$OPL_APP_RELEASE_REPO" = "gaofeng21cn/one-person-lab-app" ] \
+    && [ "${OPL_DISABLE_MIRROR:-0}" != "1" ] \
+    && [ -n "${OPL_MIRROR_BASE_URL%/}" ]; then
+    if curl --connect-timeout 8 --max-time 30 -fsSL \
+      -H 'Accept: application/vnd.github+json' \
+      -H 'User-Agent: one-person-lab-installer' \
+      "${OPL_MIRROR_BASE_URL%/}/github-api/$api_path" \
+      -o "$record_path" 2>/dev/null \
+      && release_record_value "$record_path" tag_name >/dev/null 2>&1; then
+      return 0
+    fi
+    rm -f "$record_path"
   fi
   endpoint="https://api.github.com/$api_path"
   curl_error_path="${record_path}.curl.stderr"

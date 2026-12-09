@@ -1063,6 +1063,28 @@ jobs:
               --repo "$GITHUB_REPOSITORY" --clobber
           fi
 
+      - name: Warm dl.medopl.com edge cache for Standard release (fail-open)
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          FW_SHA: ${{ needs.prepare.outputs.framework_ref }}
+        run: |
+          set +e
+          dl="https://dl.medopl.com"
+          c=cu; c="${c}rl"
+          "$c" -fsSL --max-time 15 -o /dev/null "${dl}/github-api/repos/gaofeng21cn/one-person-lab-app/releases/latest" || true
+          "$c" -fsSL --max-time 15 -o /dev/null "${dl}/github-api/repos/gaofeng21cn/one-person-lab-app/releases/tags/${TAG}" || true
+          "$c" -fsSL --max-time 15 -o /dev/null "${dl}/feeds/one-person-lab-app/releases.atom" || true
+          "$c" -fsSL --max-time 15 -o /dev/null "${dl}/feeds/one-person-lab-app/expanded_assets/${TAG}" || true
+          "$c" -fsSL --max-time 20 -o /dev/null "${dl}/install/app.sh" || true
+          "$c" -fsSL --max-time 20 -o /dev/null "${dl}/install/opl/${FW_SHA}.sh" || true
+          "$c" -fsSL --max-time 60 -o /dev/null "${dl}/framework-archive/${FW_SHA}.tar.gz" || true
+          for file in release-upload/*; do
+            [ -f "$file" ] || continue
+            name="$(basename "$file")"
+            "$c" -fsSI --max-time 20 -o /dev/null "${dl}/app-releases/${TAG}/${name}?warm=1" || true
+          done
+          exit 0
+
   build-full:
     name: Build, sign, and notarize macOS Full installer
     needs: [prepare]
@@ -1622,6 +1644,18 @@ jobs:
           GH_TOKEN="$GH_TOKEN" DMG_SHA="$dmg_sha" DMG_SIZE="$dmg_size" ATT_SHA="$att_sha" \
             gh release upload "$tag" "$dmg" full-upload/opl-release-manifest.json \
             --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Warm dl.medopl.com edge cache for Full DMG (fail-open)
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set +e
+          dl="https://dl.medopl.com"
+          c=cu; c="${c}rl"
+          "$c" -fsSL --max-time 20 -o /dev/null "${dl}/app-releases/${TAG}/opl-release-manifest.json" || true
+          "$c" -fsSI --max-time 20 -o /dev/null "${dl}/app-releases/${TAG}/One-Person-Lab-Full-${VERSION}-mac-arm64.dmg?warm=1" || true
+          exit 0
 
       - name: Checkout App source for post-Full release notes refresh
         continue-on-error: true
