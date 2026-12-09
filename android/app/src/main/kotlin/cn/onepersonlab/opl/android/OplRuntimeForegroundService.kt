@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import cn.onepersonlab.opl.android.runtime.LocalRuntimeOwner
@@ -33,6 +34,8 @@ class OplRuntimeForegroundService : Service() {
     @Volatile private var consecutiveHealthFailures = 0
     @Volatile private var healthyTickCount = 0
     @Volatile private var lastRemoteNotificationText: String? = null
+    @Volatile private var lastPostedNotificationText: String? = null
+    @Volatile private var lastWakeLockAcquiredElapsedMs: Long = 0L
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -85,11 +88,13 @@ class OplRuntimeForegroundService : Service() {
     }
 
     private fun startForegroundNotification() {
+        val initialText = "正在启动 One Person Lab 内核…"
+        lastPostedNotificationText = initialText
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
-            notification("正在启动 One Person Lab 内核…"),
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
+            notification(initialText),
+            resolveForegroundServiceType(Build.VERSION.SDK_INT),
         )
         if (!healthCheckStarted) {
             healthCheckStarted = true
@@ -98,6 +103,8 @@ class OplRuntimeForegroundService : Service() {
     }
 
     private fun updateNotification(message: String) {
+        if (!shouldPostNotificationUpdate(lastPostedNotificationText, message)) return
+        lastPostedNotificationText = message
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(message))
     }
 
@@ -156,6 +163,7 @@ class OplRuntimeForegroundService : Service() {
         val snapshot = runCatching { manager.health(publishFailure = false) }.getOrNull()
         if (snapshot?.status == LocalRuntimeStatus.RUNNING) {
             consecutiveHealthFailures = 0
+            renewWakeLockIfNeeded()
             val tick = ++healthyTickCount
             var notificationText = resolveRunningNotificationText(lastRemoteNotificationText)
             if (shouldRunRemoteHeartbeat(tick)) {
@@ -203,8 +211,9 @@ class OplRuntimeForegroundService : Service() {
                 val pm = getSystemService(PowerManager::class.java)
                 wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "opl-app:local-runtime").apply {
                     setReferenceCounted(false)
-                    acquire(6 * 60 * 60 * 1000L)
+                    acquire(WAKE_LOCK_LEASE_MS)
                 }
+                lastWakeLockAcquiredElapsedMs = SystemClock.elapsedRealtime()
             }
         }
         if (wifiLock?.isHeld != true) {
@@ -225,9 +234,25 @@ class OplRuntimeForegroundService : Service() {
     }
 
     @Synchronized
+    private fun renewWakeLockIfNeeded() {
+        val now = SystemClock.elapsedRealtime()
+        if (wakeLock?.isHeld != true || shouldRenewWakeLock(lastWakeLockAcquiredElapsedMs, now)) {
+            runCatching {
+                val lock = wakeLock ?: getSystemService(PowerManager::class.java)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "opl-app:local-runtime")
+                    .apply { setReferenceCounted(false) }
+                    .also { wakeLock = it }
+                lock.acquire(WAKE_LOCK_LEASE_MS)
+                lastWakeLockAcquiredElapsedMs = now
+            }
+        }
+    }
+
+    @Synchronized
     private fun releaseLocks() {
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
         wakeLock = null
+        lastWakeLockAcquiredElapsedMs = 0L
         runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
         wifiLock = null
     }
@@ -235,6 +260,7 @@ class OplRuntimeForegroundService : Service() {
     private fun finishForegroundService(startId: Int) {
         finishing = true
         lastRemoteNotificationText = null
+        lastPostedNotificationText = null
         releaseLocks()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         if (startId > 0) stopSelfResult(startId) else stopSelf()
@@ -261,11 +287,28 @@ class OplRuntimeForegroundService : Service() {
         private const val WORKSPACE_REQUEST_CODE = 4204
         private const val STOP_REQUEST_CODE = 4205
         private const val HEALTH_INTERVAL_SECONDS = 15L
+        private const val WAKE_LOCK_LEASE_MS = 6L * 60 * 60 * 1000L
+        internal const val WAKE_LOCK_RENEW_INTERVAL_MS = 4L * 60 * 60 * 1000L
         private const val ACTION_START = "cn.onepersonlab.opl.android.action.RUNTIME_START"
         private const val ACTION_RUNNING = "cn.onepersonlab.opl.android.action.RUNTIME_RUNNING"
         private const val ACTION_STOP = "cn.onepersonlab.opl.android.action.RUNTIME_STOP"
         private const val ACTION_FINISH = "cn.onepersonlab.opl.android.action.RUNTIME_FINISH"
         @Volatile private var explicitStopRequested = false
+
+        internal fun shouldPostNotificationUpdate(previousText: String?, nextText: String): Boolean =
+            previousText != nextText
+
+        internal fun resolveForegroundServiceType(sdkInt: Int): Int = when {
+            sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            sdkInt >= Build.VERSION_CODES.Q -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            else -> 0
+        }
+
+        internal fun shouldRenewWakeLock(
+            lastAcquiredElapsedMs: Long,
+            nowElapsedMs: Long,
+            renewIntervalMs: Long = WAKE_LOCK_RENEW_INTERVAL_MS,
+        ): Boolean = lastAcquiredElapsedMs <= 0L || (nowElapsedMs - lastAcquiredElapsedMs) >= renewIntervalMs
 
         internal fun shouldTerminateAfterHealthFailures(consecutiveFailures: Int): Boolean =
             consecutiveFailures >= 3

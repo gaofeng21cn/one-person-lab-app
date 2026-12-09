@@ -68,6 +68,7 @@ class AndroidLocalRuntimeManager(context: Context) {
     }
 
     private fun publishSnapshot(next: LocalRuntimeSnapshot): LocalRuntimeSnapshot {
+        if (next == current) return next
         current = next
         snapshotListeners.forEach { listener -> runCatching { listener(next) } }
         return next
