@@ -202,18 +202,18 @@ test('personal hosts install one platform Desktop payload by default', () => {
   assert.equal(route('Linux', 'x86_64').stdout.trim(), 'linux-desktop');
 });
 
-test('explicit Desktop density reaches the platform carrier and unsupported Linux Full fails closed', () => {
+test('explicit Desktop density reaches the platform carrier including Linux Full AppImage', () => {
   assert.equal(route('Darwin', 'arm64', ['--standard']).stdout.trim(), 'desktop-standard');
   assert.equal(route('Darwin', 'arm64', ['--full']).stdout.trim(), 'desktop-full');
   assert.equal(route('Linux', 'x86_64', ['--standard']).stdout.trim(), 'linux-desktop-standard');
 
   const linuxFull = route('Linux', 'x86_64', ['--full']);
-  assert.notEqual(linuxFull.status, 0);
-  assert.equal(linuxFull.stdout, '');
-  assert.match(
-    linuxFull.stderr,
-    /Full Desktop density is not published for Linux x86_64; use --standard/,
-  );
+  assert.equal(linuxFull.status, 0, linuxFull.stderr);
+  assert.equal(linuxFull.stdout.trim(), 'linux-desktop-full');
+
+  const linuxFullWebui = route('Linux', 'x86_64', ['--webui', '--full']);
+  assert.equal(linuxFullWebui.status, 0, linuxFullWebui.stderr);
+  assert.equal(linuxFullWebui.stdout.trim(), 'linux-desktop-webui-full');
 });
 
 test('WebUI mode reuses packaged Desktop bytes and retired Native forms fail closed', () => {
@@ -317,6 +317,7 @@ exit "$status"
 test('the universal installer has no Native tarball discovery or verifier fallback', () => {
   const source = fs.readFileSync(installerPath, 'utf8');
   assert.match(source, /One-Person-Lab-\$\{version\}-linux-x64\.deb/);
+  assert.match(source, /One-Person-Lab-Full-\$\{version\}-linux-x64\.AppImage/);
   assert.doesNotMatch(source, /resolve_linux_adjunct_release_record|opl-optional-platforms-manifest\.json/);
   assert.match(source, /validate_install_density_for_route "\$SELECTED_INSTALL_ROUTE"/);
   assert.doesNotMatch(source, /OPL_NATIVE_WEBUI_|install-web\.sh|native-webui-qualified/);

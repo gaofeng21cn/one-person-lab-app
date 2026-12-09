@@ -71,7 +71,7 @@ Options:
   --print-install-route     Resolve and print the selected route without installing.
   --stable-macos-install     Download, copy, locally authorize, and open the App release.
   --full                     Require the Full Desktop density. macOS selects the exact Full DMG;
-                             Linux fails closed because no Linux Full carrier is published.
+                             Linux x86_64 selects the exact Full AppImage.
   --standard                 Require the Standard Desktop density for the selected platform.
   --release-tag <tag>        GitHub Release tag for --stable-macos-install. Defaults to latest.
   --dmg-url <url>            Download a specific DMG URL for --stable-macos-install.
@@ -401,11 +401,7 @@ validate_install_density_for_route() {
   local selected_route="$1"
   case "$selected_route" in
     linux-desktop|linux-desktop-webui)
-      if [ "$STABLE_MACOS_PACKAGE_PROFILE_EXPLICIT" = "1" ] \
-        && [ "$STABLE_MACOS_PACKAGE_PROFILE" = "full" ]; then
-        printf 'Full Desktop density is not published for Linux x86_64; use --standard or select a published macOS Full carrier.\n' >&2
-        return 1
-      fi
+      return 0
       ;;
   esac
 }
@@ -444,14 +440,25 @@ find_linux_desktop_executable() {
 }
 
 install_linux_desktop() {
-  local record_path tag version asset_name package_path package_name executable
-  local mac_asset_name mac_asset_sha256
-  for required_command in curl python3 dpkg dpkg-deb apt-get; do
+  local record_path tag version asset_name package_path package_name executable appimage_dir local_bin
+  local mac_asset_name mac_asset_sha256 is_full_profile=0
+  if [ "$STABLE_MACOS_PACKAGE_PROFILE_EXPLICIT" = "1" ] && [ "$STABLE_MACOS_PACKAGE_PROFILE" = "full" ]; then
+    is_full_profile=1
+  fi
+  for required_command in curl python3; do
     if ! command -v "$required_command" >/dev/null 2>&1; then
       printf 'Linux Desktop install requires: %s\n' "$required_command" >&2
       return 1
     fi
   done
+  if [ "$is_full_profile" != "1" ]; then
+    for required_command in dpkg dpkg-deb apt-get; do
+      if ! command -v "$required_command" >/dev/null 2>&1; then
+        printf 'Linux Desktop install requires: %s\n' "$required_command" >&2
+        return 1
+      fi
+    done
+  fi
   LINUX_DESKTOP_WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/opl-linux-desktop-install.XXXXXX") || return 1
   if [ -z "$STABLE_MACOS_RELEASE_TAG" ]; then
     resolve_latest_release_tag "$LINUX_DESKTOP_WORK_DIR" >/dev/null || return 1
@@ -466,29 +473,54 @@ install_linux_desktop() {
   mac_asset_sha256="$RELEASE_ASSET_SHA256"
   download_and_validate_component_manifest \
     "$LINUX_DESKTOP_WORK_DIR" "$record_path" "$tag" "$mac_asset_name" "$mac_asset_sha256" || return 1
-  asset_name="One-Person-Lab-${version}-linux-x64.deb"
-  package_path="$LINUX_DESKTOP_WORK_DIR/$asset_name"
-  resolve_release_asset "$record_path" "$asset_name" || {
-    printf 'Selected Desktop Release has no unique Linux x64 package: %s\n' "$asset_name" >&2
-    return 1
-  }
-  [ "$RELEASE_ASSET_URL" = "https://github.com/$OPL_APP_RELEASE_REPO/releases/download/$tag/$asset_name" ] || {
-    printf 'Linux Desktop asset URL is not bound to the selected Desktop Release.\n' >&2
-    return 1
-  }
-  download_release_file "$RELEASE_ASSET_URL" "$package_path" 'Linux Desktop package' || return 1
-  verify_file_sha256 "$package_path" "$RELEASE_ASSET_SHA256" 'Linux Desktop package' || return 1
-  verify_file_size "$package_path" "$RELEASE_ASSET_SIZE_BYTES" 'Linux Desktop package' || return 1
-  package_name=$(dpkg-deb -f "$package_path" Package 2>/dev/null) || return 1
-  [ -n "$package_name" ] || return 1
-  run_with_sudo_fallback linux-desktop apt-get install -y "$package_path" || {
-    printf 'Linux Desktop package installation failed.\n' >&2
-    return 1
-  }
-  executable=$(find_linux_desktop_executable "$package_name") || {
-    printf 'Linux Desktop package installed but its executable could not be located.\n' >&2
-    return 1
-  }
+  if [ "$is_full_profile" = "1" ]; then
+    asset_name="One-Person-Lab-Full-${version}-linux-x64.AppImage"
+    package_path="$LINUX_DESKTOP_WORK_DIR/$asset_name"
+    resolve_release_asset "$record_path" "$asset_name" || {
+      printf 'Selected Desktop Release has no unique Linux x64 Full AppImage: %s\n' "$asset_name" >&2
+      return 1
+    }
+    [ "$RELEASE_ASSET_URL" = "https://github.com/$OPL_APP_RELEASE_REPO/releases/download/$tag/$asset_name" ] || {
+      printf 'Linux Desktop asset URL is not bound to the selected Desktop Release.\n' >&2
+      return 1
+    }
+    download_release_file "$RELEASE_ASSET_URL" "$package_path" 'Linux Full AppImage' || return 1
+    verify_file_sha256 "$package_path" "$RELEASE_ASSET_SHA256" 'Linux Full AppImage' || return 1
+    verify_file_size "$package_path" "$RELEASE_ASSET_SIZE_BYTES" 'Linux Full AppImage' || return 1
+    appimage_dir="${OPL_LINUX_APPIMAGE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/one-person-lab}"
+    mkdir -p "$appimage_dir" || return 1
+    executable="$appimage_dir/One-Person-Lab-Full.AppImage"
+    cp -f "$package_path" "$executable" || return 1
+    chmod 0755 "$executable" || return 1
+    local_bin="$HOME/.local/bin"
+    if mkdir -p "$local_bin" 2>/dev/null && [ -w "$local_bin" ]; then
+      ln -sfn "$executable" "$local_bin/one-person-lab" || true
+    fi
+  else
+    asset_name="One-Person-Lab-${version}-linux-x64.deb"
+    package_path="$LINUX_DESKTOP_WORK_DIR/$asset_name"
+    resolve_release_asset "$record_path" "$asset_name" || {
+      printf 'Selected Desktop Release has no unique Linux x64 package: %s\n' "$asset_name" >&2
+      return 1
+    }
+    [ "$RELEASE_ASSET_URL" = "https://github.com/$OPL_APP_RELEASE_REPO/releases/download/$tag/$asset_name" ] || {
+      printf 'Linux Desktop asset URL is not bound to the selected Desktop Release.\n' >&2
+      return 1
+    }
+    download_release_file "$RELEASE_ASSET_URL" "$package_path" 'Linux Desktop package' || return 1
+    verify_file_sha256 "$package_path" "$RELEASE_ASSET_SHA256" 'Linux Desktop package' || return 1
+    verify_file_size "$package_path" "$RELEASE_ASSET_SIZE_BYTES" 'Linux Desktop package' || return 1
+    package_name=$(dpkg-deb -f "$package_path" Package 2>/dev/null) || return 1
+    [ -n "$package_name" ] || return 1
+    run_with_sudo_fallback linux-desktop apt-get install -y "$package_path" || {
+      printf 'Linux Desktop package installation failed.\n' >&2
+      return 1
+    }
+    executable=$(find_linux_desktop_executable "$package_name") || {
+      printf 'Linux Desktop package installed but its executable could not be located.\n' >&2
+      return 1
+    }
+  fi
   printf 'Installed Linux Desktop payload: %s\n' "$executable"
   if [ "$STABLE_MACOS_OPEN" = '1' ]; then
     if [ "$DESKTOP_WEBUI_MODE" = '1' ]; then

@@ -50,17 +50,30 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
   }
 
   const buildLinuxUpload = workflow.jobs['build-linux'].steps.find(
-    (step: any) => step.name === 'Upload Linux DEB artifact',
+    (step: any) => step.name === 'Upload Linux AppImage & DEB artifacts',
   );
   assert.ok(buildLinuxUpload);
   assert.match(String(buildLinuxUpload.with.path), /linux-x64\.AppImage/);
   assert.match(String(buildLinuxUpload.with.path), /linux-x64\.AppImage\.blockmap/);
   assert.match(String(buildLinuxUpload.with.path), /latest-linux\.yml/);
 
+  const macStdStep = workflow.jobs['build-macos-standard'].steps.find(
+    (step: any) => step.name === 'Install App tooling and resolve Standard dependencies',
+  );
+  assert.match(String(macStdStep?.run), /OPL-Fleet-Bridge-Embedded\.tar\.zst/);
+  assert.match(String(macStdStep?.run), /OPL-Fleet-Bridge-Embedded\.manifest\.json/);
+
+  const macFullStep = workflow.jobs['build-full'].steps.find(
+    (step: any) => step.name === 'Build, notarize, and verify Full macOS DMG',
+  );
+  assert.match(String(macFullStep?.run), /OPL-Fleet-Bridge-Embedded\.tar\.zst/);
+  assert.match(String(macFullStep?.run), /OPL-Fleet-Bridge-Embedded\.manifest\.json/);
+
   const publishPrep = workflow.jobs['publish-standard'].steps.find(
     (step: any) => step.name === 'Prepare normalized release assets, installer, and notes',
   );
   assert.ok(publishPrep);
+  assert.doesNotMatch(String(publishPrep.run), /inputs\.targets == 'standard' && '--skip-linux-desktop-payload'/);
   assert.match(String(publishPrep.run), /linux-x64\.AppImage/);
   assert.match(String(publishPrep.run), /latest-linux\.yml/);
 
