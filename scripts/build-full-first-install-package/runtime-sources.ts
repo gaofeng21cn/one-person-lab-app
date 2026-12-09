@@ -112,10 +112,13 @@ function findPythonRoot(explicitPythonRoot) {
     return requirePath(explicitPythonRoot, 'Python root');
   }
 
+  const pythonSuffix = process.platform === 'linux' && process.arch === 'x64'
+    ? 'x86_64-unknown-linux-gnu'
+    : 'macos-aarch64-none';
   const uvPythonRoot = path.join(os.homedir(), '.local', 'share', 'uv', 'python');
   const candidates = fs.existsSync(uvPythonRoot)
     ? fs.readdirSync(uvPythonRoot)
-        .filter((entry) => /^cpython-3\.12\..*-macos-aarch64-none$/.test(entry))
+        .filter((entry) => entry.startsWith('cpython-3.12.') && entry.endsWith(`-${pythonSuffix}`))
         .sort()
         .reverse()
         .map((entry) => path.join(uvPythonRoot, entry))

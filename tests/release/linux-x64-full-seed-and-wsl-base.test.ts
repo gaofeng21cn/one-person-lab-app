@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { parse as parseYaml } from 'yaml';
+import {
+  LINUX_X64_OFFLINE_SEED_ARCHIVE,
+  LINUX_X64_OFFLINE_SEED_MANIFEST,
+  buildLinuxX64CarrierProfile,
+} from '../../scripts/build-linux-x64-offline-seed.ts';
+
+const appRoot = path.resolve(import.meta.dirname, '../..');
+
+test('buildLinuxX64CarrierProfile projects Linux x64 XDG runtime root on shared carrier schema', () => {
+  const carrier = buildLinuxX64CarrierProfile({
+    schema: 'opl_app_full_payload_carrier_profile.v1',
+    carrier_id: 'opl-studio',
+    platform: 'darwin',
+    arch: 'arm64',
+    runtime_install_root_template: '~/Library/Application Support/opl-studio/runtime/current',
+    full_runtime_codex_payload_allowed: false,
+  });
+  assert.equal(carrier.platform, 'linux');
+  assert.equal(carrier.arch, 'x64');
+  assert.equal(carrier.runtime_install_root_template, '~/.local/share/opl/runtime/current');
+  assert.equal(carrier.full_runtime_codex_payload_allowed, false);
+  assert.equal(LINUX_X64_OFFLINE_SEED_ARCHIVE, 'opl-offline-seed-linux-x64.tar.zst');
+  assert.equal(LINUX_X64_OFFLINE_SEED_MANIFEST, 'full-package-manifest.json');
+});
+
+test('build-wsl-base-image.sh passes bash syntax check and pins required base image schema markers', () => {
+  const scriptPath = path.join(appRoot, 'scripts', 'build-wsl-base-image.sh');
+  const syntax = spawnSync('bash', ['-n', scriptPath], { encoding: 'utf8' });
+  assert.equal(syntax.status, 0, syntax.stderr);
+  const body = fs.readFileSync(scriptPath, 'utf8');
+  assert.match(body, /ubuntu:24\.04/);
+  assert.match(body, /opl_windows_wsl_base_ready\.v1/);
+  assert.match(body, /opl_windows_wsl_base\.v1/);
+  assert.match(body, /\/etc\/opl-studio\/wsl-base-ready\.json/);
+  assert.match(body, /gh/);
+});
+
+test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base / linux-full / windows-full jobs', () => {
+  const workflowPath = path.join(appRoot, '.github', 'workflows', 'release-stable.yml');
+  const workflow = parseYaml(fs.readFileSync(workflowPath, 'utf8')) as any;
+  const options: string[] = workflow.on.workflow_dispatch.inputs.targets.options;
+  for (const target of ['wsl-base', 'linux-full', 'windows-full']) {
+    assert.ok(options.includes(target), `targets must include ${target}`);
+  }
+
+  const buildLinuxUpload = workflow.jobs['build-linux'].steps.find(
+    (step: any) => step.name === 'Upload Linux DEB artifact',
+  );
+  assert.ok(buildLinuxUpload);
+  assert.match(String(buildLinuxUpload.with.path), /linux-x64\.AppImage/);
+  assert.match(String(buildLinuxUpload.with.path), /linux-x64\.AppImage\.blockmap/);
+  assert.match(String(buildLinuxUpload.with.path), /latest-linux\.yml/);
+
+  const publishPrep = workflow.jobs['publish-standard'].steps.find(
+    (step: any) => step.name === 'Prepare normalized release assets, installer, and notes',
+  );
+  assert.ok(publishPrep);
+  assert.match(String(publishPrep.run), /linux-x64\.AppImage/);
+  assert.match(String(publishPrep.run), /latest-linux\.yml/);
+
+  for (const jobId of ['build-wsl-base', 'build-linux-full', 'prepare-wsl-host-full', 'build-windows-full']) {
+    assert.ok(workflow.jobs[jobId], `workflow must define job ${jobId}`);
+  }
+  const linuxFullBuildStep = workflow.jobs['build-linux-full'].steps.find(
+    (step: any) => step.name === 'Build Linux x64 Full AppImage',
+  );
+  assert.equal(linuxFullBuildStep?.env?.OPL_EMBED_FULL_RUNTIME, '1');
+});

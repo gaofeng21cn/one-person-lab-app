@@ -91,7 +91,7 @@ export function withVerifiedPinnedArchive(input, consume) {
   }
 }
 
-function createTarZst(archivePath, cwd, entries = ['.']) {
+export function createTarZst(archivePath, cwd, entries = ['.']) {
   fs.mkdirSync(path.dirname(archivePath), { recursive: true });
   fs.rmSync(archivePath, { force: true });
   const tarPath = `${archivePath}.tar`;

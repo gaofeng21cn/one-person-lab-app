@@ -19,6 +19,9 @@ on:
           - full
           - windows
           - linux
+          - wsl-base
+          - linux-full
+          - windows-full
           - homebrew
           - webui
           - qualify-snapshot
@@ -785,6 +788,9 @@ jobs:
           name: standard-linux-x64-${{ github.run_id }}
           path: |
             ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-linux-x64.deb
+            ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-linux-x64.AppImage
+            ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-linux-x64.AppImage.blockmap
+            ${{ needs.prepare.outputs.shell_root }}/out/latest-linux.yml
           if-no-files-found: error
           retention-days: 14
 
@@ -868,7 +874,10 @@ jobs:
             "One-Person-Lab-${version}-win-x64.exe" \
             "One-Person-Lab-${version}-win-x64.exe.blockmap" \
             "latest.yml" \
-            "One-Person-Lab-${version}-linux-x64.deb"; do
+            "One-Person-Lab-${version}-linux-x64.deb" \
+            "One-Person-Lab-${version}-linux-x64.AppImage" \
+            "One-Person-Lab-${version}-linux-x64.AppImage.blockmap" \
+            "latest-linux.yml"; do
             if [ -f "raw-artifacts/${pat}" ]; then cp "raw-artifacts/${pat}" "release-upload/${pat}"; fi
           done
           cp scripts/install-docker-webui.sh release-upload/install-docker-webui.sh
@@ -1872,5 +1881,579 @@ jobs:
           path: |
             ${{ runner.temp }}/qualification-receipt.json
             artifacts/opl-first-run-vm/ui-walkthrough-atlas
+          if-no-files-found: error
+          retention-days: 14
+
+  build-wsl-base:
+    name: Build pre-baked Windows WSL2 Ubuntu 24.04 x64 base rootfs
+    needs: [prepare]
+    if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'wsl-base' || inputs.targets == 'windows-full') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
+
+      - name: Build WSL2 base rootfs archive
+        run: |
+          set -euo pipefail
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd
+          fi
+          bash scripts/build-wsl-base-image.sh dist/wsl-base
+
+      - name: Upload WSL2 base rootfs artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opl-wsl-base-x64-${{ github.run_id }}
+          path: |
+            dist/wsl-base/opl-wsl-base-x64.tar.zst
+            dist/wsl-base/opl-wsl-base-x64.manifest.json
+          if-no-files-found: error
+          retention-days: 14
+
+  build-linux-full:
+    name: Build Linux x64 Full offline seed and AppImage
+    needs: [prepare]
+    if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'linux-full' || inputs.targets == 'windows-full') }}
+    runs-on: ${{ fromJSON(vars.OPL_RELEASE_LINUX_X64_RUNNER_LABELS || '["ubuntu-latest"]') }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
+          path: one-person-lab-app
+
+      - name: Checkout active Shell
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.prepare.outputs.shell_repository }}
+          ref: ${{ needs.prepare.outputs.shell_ref }}
+          path: one-person-lab-app/${{ needs.prepare.outputs.shell_root }}
+          fetch-depth: '1'
+
+      - name: Checkout Framework
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
+          ref: ${{ needs.prepare.outputs.framework_ref }}
+          path: one-person-lab
+
+      - name: Setup Node.js and pnpm
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Setup pnpm for Shell DSH dependencies
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '12.18.0'
+
+      - name: Resolve Linux x64 Full dependencies and sibling source pins
+        id: full_inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+        run: |
+          set -euo pipefail
+          npm --prefix one-person-lab-app ci --ignore-scripts --no-audit --no-fund
+          npm --prefix one-person-lab ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types one-person-lab-app/scripts/resolve-build-dependencies.ts \
+            --app-root one-person-lab-app --framework-root one-person-lab \
+            --platform linux --arch x64 \
+            --output "$RUNNER_TEMP/opl-full-deps" \
+            --github-output "$GITHUB_OUTPUT"
+          full_manifest="$RUNNER_TEMP/opl-full-deps/full-input-manifest.json"
+          qual_manifest="$RUNNER_TEMP/opl-full-deps/qualification-input-manifest.json"
+          deps_json="$RUNNER_TEMP/opl-full-deps/dependency-resolution.json"
+          {
+            echo "OPL_RELEASE_DEPENDENCY_MANIFEST=$qual_manifest"
+            echo "OPL_FULL_RESOLVED_INPUT_MANIFEST=$full_manifest"
+            echo "bun_version=$(jq -er .toolchain.bun.version "$full_manifest")"
+            echo "go_version=$(jq -er .toolchain.go.version "$full_manifest")"
+            echo "uv_version=$(jq -er .toolchain.uv.version "$full_manifest")"
+            echo "zstd_version=$(jq -er .toolchain.zstd.version "$full_manifest")"
+            echo "zstd_url=$(jq -er '.dependencies[] | select(.dependency_id == "zstd") | .archive_url' "$deps_json")"
+            echo "zstd_sha256=$(jq -er '.dependencies[] | select(.dependency_id == "zstd") | .archive_sha256' "$deps_json")"
+          } >> "$GITHUB_ENV"
+
+          node --experimental-strip-types --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import { execFileSync } from 'node:child_process';
+          import { FULL_RUNTIME_DEFAULT_DEPENDENCY_CLOSURE } from './one-person-lab-app/scripts/build-full-first-install-package/runtime-cache-package-set.ts';
+          const { officialSoftwareCatalogIndexUrl, readOfficialSoftwareCatalog, requireCatalogSourceSeed } =
+            await import('./one-person-lab-app/scripts/official-software-catalog.mjs');
+          const indexPath = path.join(process.env.RUNNER_TEMP, 'opl-full-catalog-index.json');
+          const bytes = execFileSync('curl', ['--fail', '--silent', '--show-error', '--max-time', '30', officialSoftwareCatalogIndexUrl()], { maxBuffer: 16 * 1024 * 1024 });
+          const index = readOfficialSoftwareCatalog(bytes);
+          fs.writeFileSync(indexPath, bytes);
+          fs.appendFileSync(process.env.GITHUB_ENV, `OPL_FULL_CATALOG_INDEX_PATH=${indexPath}\n`);
+          for (const id of [...FULL_RUNTIME_DEFAULT_DEPENDENCY_CLOSURE, 'mac-media-assets']) {
+            const owner = requireCatalogSourceSeed(index, id);
+            const commit = owner.v2_release?.source_commit ?? owner.codex_surface?.carrier_source_commit;
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `${id}=${commit}\n`);
+          }
+          NODE
+
+      - name: Checkout frozen Full sibling repositories
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+        run: |
+          set -euo pipefail
+          checkout_repo() {
+            local org_repo="$1" dest="$2" ref="$3"
+            : "${ref:?Missing resolved source ref for $org_repo}"
+            git init -q "$dest"
+            git -C "$dest" remote add origin "https://github.com/${org_repo}.git"
+            git -C "$dest" fetch --quiet --depth 1 origin "$ref"
+            git -C "$dest" checkout -q FETCH_HEAD
+          }
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.mas }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/med-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autocast" med-autocast '${{ steps.full_inputs.outputs.med-autocast }}'
+          git init -q mac-media-assets
+          git -C mac-media-assets remote add origin "https://github.com/${OPL_FAMILY_OWNER}/med-autocast-assets.git"
+          git -C mac-media-assets config core.sparseCheckout true
+          printf '%s\n' '/opl-package.json' '/contracts/opl_capability_package_manifest.json' '/catalog/media-storage.json' > mac-media-assets/.git/info/sparse-checkout
+          git -C mac-media-assets fetch --quiet --depth 1 --filter=blob:none origin '${{ steps.full_inputs.outputs.mac-media-assets }}'
+          git -C mac-media-assets checkout -q FETCH_HEAD
+          node --experimental-strip-types one-person-lab-app/scripts/prepare-catalog-media-seed.ts --root mac-media-assets
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.mag }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-slideforge" redcube-ai '${{ steps.full_inputs.outputs.rca }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-meta-agent" opl-meta-agent '${{ steps.full_inputs.outputs.oma }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-bookforge" opl-bookforge '${{ steps.full_inputs.outputs.obf }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-flow" opl-flow '${{ steps.full_inputs.outputs.opl-flow }}'
+          checkout_repo "iOfficeAI/OfficeCLI" OfficeCLI '${{ steps.full_inputs.outputs.officecli_ref }}'
+          checkout_repo "opendatalab/MinerU-Ecosystem" MinerU-Ecosystem '${{ steps.full_inputs.outputs.mineru_ref }}'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.full_inputs.outputs.bun_version }}
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.11.29'
+          enable-cache: true
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ steps.full_inputs.outputs.go_version }}
+
+      - name: Materialize Linux x64 Python, uv, Node, zstd, OfficeCLI, MinerU, and domain payloads
+        env:
+          EXPECTED_PYTHON_VERSION: ${{ steps.full_inputs.outputs.python_version }}
+          EXPECTED_UV_VERSION: ${{ steps.full_inputs.outputs.uv_version }}
+          PYTHON_ARCHIVE_URL: ${{ steps.full_inputs.outputs.python_url }}
+          PYTHON_ARCHIVE_SHA256: ${{ steps.full_inputs.outputs.python_sha256 }}
+          NODE_ARCHIVE_URL: ${{ steps.full_inputs.outputs.node_url }}
+          NODE_ARCHIVE_SHA256: ${{ steps.full_inputs.outputs.node_sha256 }}
+        run: |
+          set -euo pipefail
+          fetch_verified() {
+            local url="$1" expected_sha256="$2" output="$3"
+            mkdir -p "$(dirname "$output")"
+            curl -fsSL --retry 3 --retry-delay 2 "$url" -o "$output"
+            printf '%s  %s\n' "$expected_sha256" "$output" | sha256sum -c -
+          }
+
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd
+          fi
+
+          uv_py_dir="${UV_PYTHON_INSTALL_DIR:-$RUNNER_TEMP/uv-python}"
+          py_archive="$RUNNER_TEMP/opl-python.tar.gz"
+          fetch_verified "$PYTHON_ARCHIVE_URL" "$PYTHON_ARCHIVE_SHA256" "$py_archive"
+          python_root="${uv_py_dir}/cpython-${EXPECTED_PYTHON_VERSION}-x86_64-unknown-linux-gnu"
+          rm -rf "$python_root" && mkdir -p "$python_root"
+          tar -xzf "$py_archive" --strip-components=1 -C "$python_root"
+          toolchain_root="$RUNNER_TEMP/opl-python-toolchain"
+          uv venv --python "$python_root/bin/python3" "$toolchain_root"
+          uv pip install --python "$toolchain_root/bin/python" --no-deps "uv==$EXPECTED_UV_VERSION"
+
+          node_archive="$RUNNER_TEMP/opl-node.tar.xz"
+          fetch_verified "$NODE_ARCHIVE_URL" "$NODE_ARCHIVE_SHA256" "$node_archive"
+          node_root="$RUNNER_TEMP/opl-node"
+          rm -rf "$node_root" && mkdir -p "$node_root"
+          tar -xJf "$node_archive" --strip-components=1 -C "$node_root"
+
+          export PATH="$node_root/bin:$toolchain_root/bin:$HOME/go/bin:$HOME/.local/bin:$PATH"
+          echo "$toolchain_root/bin" >> "$GITHUB_PATH"
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "OPL_FULL_NODE_BIN=$node_root/bin/node" >> "$GITHUB_ENV"
+          echo "OPL_FULL_PYTHON_ROOT=$python_root" >> "$GITHUB_ENV"
+          echo "OPL_FULL_PYTHON_BIN=$python_root/bin/python3" >> "$GITHUB_ENV"
+          echo "OPL_FULL_UV_BIN=$toolchain_root/bin/uv" >> "$GITHUB_ENV"
+          echo "OPL_FULL_BUN_BIN=$(command -v bun)" >> "$GITHUB_ENV"
+
+          mkdir -p "$HOME/.local/bin"
+          (cd MinerU-Ecosystem/cli/mineru-open-api && go install .)
+
+          deps_json="$RUNNER_TEMP/opl-full-deps/dependency-resolution.json"
+          mkdir -p "$RUNNER_TEMP/opl-l0-tools"
+          officecli_dep="$(jq -ec '.dependencies[] | select(.dependency_id == "officecli")' "$deps_json")"
+          officecli_url="$(printf '%s' "$officecli_dep" | jq -er '.archive_url')"
+          officecli_sha256="$(printf '%s' "$officecli_dep" | jq -er '.archive_sha256')"
+          officecli_format="$(printf '%s' "$officecli_dep" | jq -er '.install_metadata.format // "binary"')"
+          officecli_stage="$RUNNER_TEMP/opl-l0-tools/officecli"
+          mkdir -p "$officecli_stage"
+          officecli_archive="$RUNNER_TEMP/opl-l0-tools/officecli.archive"
+          fetch_verified "$officecli_url" "$officecli_sha256" "$officecli_archive"
+          case "$officecli_format" in
+            tar.gz) tar -xzf "$officecli_archive" -C "$officecli_stage" ;;
+            tar.zst) zstd -q -d -c "$officecli_archive" | tar -xf - -C "$officecli_stage" ;;
+            zip) unzip -q "$officecli_archive" -d "$officecli_stage" ;;
+            binary) cp "$officecli_archive" "$officecli_stage/officecli" ;;
+            *) echo "Unsupported officecli archive format: $officecli_format" >&2; exit 1 ;;
+          esac
+          officecli_bin="$(find "$officecli_stage" -type f -name 'officecli' -print -quit)"
+          [ -n "$officecli_bin" ] || { echo "officecli binary missing from verified archive" >&2; exit 1; }
+          chmod +x "$officecli_bin"
+          cp "$officecli_bin" "$HOME/.local/bin/officecli"
+          chmod +x "$HOME/.local/bin/officecli"
+          echo "OPL_FULL_OFFICECLI_BIN=$HOME/.local/bin/officecli" >> "$GITHUB_ENV"
+
+          for tool in xberg rg fd jq rtk; do
+            tool_root="$RUNNER_TEMP/opl-l0-tools/$tool"
+            mkdir -p "$tool_root"
+            dependency="$(jq -ec --arg id "$tool" '.dependencies[] | select(.dependency_id == $id)' "$deps_json")"
+            archive_url="$(printf '%s' "$dependency" | jq -er '.archive_url')"
+            archive_sha256="$(printf '%s' "$dependency" | jq -er '.archive_sha256')"
+            archive_format="$(printf '%s' "$dependency" | jq -er '.install_metadata.format')"
+            archive="$RUNNER_TEMP/opl-l0-tools/$tool.archive"
+            fetch_verified "$archive_url" "$archive_sha256" "$archive"
+            case "$archive_format" in
+              tar.gz) tar -xzf "$archive" -C "$tool_root" ;;
+              tar.zst) zstd -q -d -c "$archive" | tar -xf - -C "$tool_root" ;;
+              zip) unzip -q "$archive" -d "$tool_root" ;;
+              binary) cp "$archive" "$tool_root/$tool" ;;
+              *) echo "Unsupported $tool archive format: $archive_format" >&2; exit 1 ;;
+            esac
+            binary="$(find "$tool_root" -type f -name "$tool" -print -quit)"
+            [ -n "$binary" ] || { echo "$tool executable missing from verified archive" >&2; exit 1; }
+            chmod +x "$binary"
+            if [ -f "$(dirname "$binary")/${tool}.bin" ]; then
+              chmod +x "$(dirname "$binary")/${tool}.bin"
+            fi
+            tool_upper="$(printf '%s' "$tool" | tr '[:lower:]' '[:upper:]')"
+            echo "OPL_FULL_${tool_upper}_BIN=$binary" >> "$GITHUB_ENV"
+            echo "$(dirname "$binary")" >> "$GITHUB_PATH"
+          done
+
+          if [ "$(node -p "require('./one-person-lab/package.json').scripts?.prepare || ''")" != 'npm run build' ]; then
+            npm --prefix one-person-lab run build
+          fi
+          shell_root='${{ needs.prepare.outputs.shell_root }}'
+          npm --prefix "one-person-lab-app/${shell_root}" ci
+          uv sync --project med-autoscience --python "$python_root/bin/python3" --no-dev
+          uv sync --project med-autogrant --python "$python_root/bin/python3" --no-dev
+          npm ci --prefix redcube-ai
+          npm install --prefix redcube-ai --no-save --package-lock=false "$PWD/one-person-lab"
+          npm run --prefix redcube-ai build
+
+      - name: Build shared linux-x64 Full offline seed
+        env:
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+        run: |
+          set -euo pipefail
+          shell_root='${{ needs.prepare.outputs.shell_root }}'
+          export OPL_APP_REPO_ROOT="$PWD/one-person-lab-app"
+          export OPL_FULL_GUI_ROOT="$PWD/one-person-lab-app/${shell_root}"
+          export OPL_FRAMEWORK_ROOT="$PWD/one-person-lab"
+          export OPL_FULL_FRAMEWORK_REF='${{ needs.prepare.outputs.framework_ref }}'
+          export OPL_FULL_MAS_ROOT="$PWD/med-autoscience"
+          export OPL_FULL_MAS_REF='${{ steps.full_inputs.outputs.mas }}'
+          export OPL_FULL_MAS_SCHOLAR_SKILLS_ROOT="$PWD/mas-scholar-skills"
+          export OPL_FULL_MAS_SCHOLAR_SKILLS_REF='${{ steps.full_inputs.outputs.mas-scholar-skills }}'
+          export OPL_FULL_MAC_ROOT="$PWD/med-autocast"
+          export OPL_FULL_MAC_MEDIA_ASSETS_ROOT="$PWD/mac-media-assets"
+          export OPL_FULL_MAG_ROOT="$PWD/med-autogrant"
+          export OPL_FULL_MAG_REF='${{ steps.full_inputs.outputs.mag }}'
+          export OPL_FULL_RCA_ROOT="$PWD/redcube-ai"
+          export OPL_FULL_RCA_REF='${{ steps.full_inputs.outputs.rca }}'
+          export OPL_FULL_META_AGENT_ROOT="$PWD/opl-meta-agent"
+          export OPL_FULL_META_AGENT_REF='${{ steps.full_inputs.outputs.oma }}'
+          export OPL_FULL_BOOKFORGE_ROOT="$PWD/opl-bookforge"
+          export OPL_FULL_BOOKFORGE_REF='${{ steps.full_inputs.outputs.obf }}'
+          export OPL_FULL_OPL_FLOW_ROOT="$PWD/opl-flow"
+          export OPL_FULL_OPL_FLOW_REF='${{ steps.full_inputs.outputs.opl-flow }}'
+          export OPL_FULL_OFFICECLI_ROOT="$PWD/OfficeCLI"
+          export OPL_FULL_OFFICECLI_REF='${{ steps.full_inputs.outputs.officecli_ref }}'
+          export OPL_FULL_MINERU_ROOT="$PWD/MinerU-Ecosystem"
+          export OPL_FULL_MINERU_REF='${{ steps.full_inputs.outputs.mineru_ref }}'
+          export OPL_FULL_MINERU_OPEN_API_BIN="$HOME/go/bin/mineru-open-api"
+          export OPL_FULL_MINERU_DOCUMENT_EXTRACTOR_ROOT="$PWD/one-person-lab-app/assets/companion-skills/mineru-document-extractor"
+
+          node --experimental-strip-types one-person-lab-app/scripts/build-linux-x64-offline-seed.ts \
+            --version "$OPL_RELEASE_VERSION" \
+            --updater-version "$OPL_UPDATER_VERSION" \
+            --gui-root "$PWD/one-person-lab-app/${shell_root}" \
+            --out-dir "$PWD/one-person-lab-app/dist/linux-x64-offline-seed"
+
+      - name: Upload shared linux-x64 Full offline seed
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x64-offline-seed-${{ github.run_id }}
+          path: |
+            one-person-lab-app/dist/linux-x64-offline-seed/opl-offline-seed-linux-x64.tar.zst
+            one-person-lab-app/dist/linux-x64-offline-seed/full-package-manifest.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build Linux x64 Full AppImage
+        if: ${{ inputs.targets == 'linux-full' }}
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          OPL_SHELL_FINGERPRINT: ${{ needs.prepare.outputs.shell_fingerprint }}
+          OPL_EMBED_FULL_RUNTIME: '1'
+          CI: 'true'
+          NODE_OPTIONS: '--max-old-space-size=8192'
+        run: |
+          set -euo pipefail
+          shell_root='${{ needs.prepare.outputs.shell_root }}'
+          export OPL_APP_REPO_ROOT="$PWD/one-person-lab-app"
+          (cd one-person-lab-app && node --experimental-strip-types scripts/prepare-standard-release-payload.ts)
+          npm --prefix "one-person-lab-app/${shell_root}" run build:plugins
+          mkdir -p "one-person-lab-app/${shell_root}/resources/opl-studio-full-runtime"
+          cp one-person-lab-app/dist/linux-x64-offline-seed/opl-offline-seed-linux-x64.tar.zst \
+            "one-person-lab-app/${shell_root}/resources/opl-studio-full-runtime/opl-offline-seed.tar.zst"
+          cp one-person-lab-app/dist/linux-x64-offline-seed/full-package-manifest.json \
+            "one-person-lab-app/${shell_root}/resources/opl-studio-full-runtime/full-package-manifest.json"
+          (cd "one-person-lab-app/${shell_root}" && node scripts/desktop/build-release.mjs --platform linux --arch x64)
+
+          mkdir -p one-person-lab-app/dist/linux-full-release
+          cp "one-person-lab-app/${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-linux-x64.AppImage" \
+            "one-person-lab-app/dist/linux-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-linux-x64.AppImage"
+          cp "one-person-lab-app/${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-linux-x64.AppImage.blockmap" \
+            "one-person-lab-app/dist/linux-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-linux-x64.AppImage.blockmap"
+          cp "one-person-lab-app/${shell_root}/out/latest-linux.yml" \
+            "one-person-lab-app/dist/linux-full-release/latest-linux.yml"
+
+      - name: Upload Linux x64 Full AppImage artifact
+        if: ${{ inputs.targets == 'linux-full' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: full-linux-x64-${{ github.run_id }}
+          path: |
+            one-person-lab-app/dist/linux-full-release/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-linux-x64.AppImage
+            one-person-lab-app/dist/linux-full-release/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-linux-x64.AppImage.blockmap
+            one-person-lab-app/dist/linux-full-release/latest-linux.yml
+          if-no-files-found: error
+          retention-days: 14
+
+  prepare-wsl-host-full:
+    name: Prepare Windows Full WSL2 guest payload
+    needs: [prepare, build-wsl-base, build-linux-full]
+    if: ${{ (inputs.source_run_id || '') == '' && inputs.targets == 'windows-full' }}
+    runs-on: ${{ fromJSON(vars.OPL_RELEASE_LINUX_X64_RUNNER_LABELS || '["ubuntu-latest"]') }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
+          path: app-authority
+
+      - name: Checkout active Shell repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.prepare.outputs.shell_repository }}
+          ref: ${{ needs.prepare.outputs.shell_ref }}
+          path: studio
+
+      - name: Checkout Framework repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
+          ref: ${{ needs.prepare.outputs.framework_ref }}
+          path: windows-bootstrap-framework
+          persist-credentials: false
+
+      - name: Setup Node.js and Bun
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.0'
+          no-cache: ${{ runner.environment == 'self-hosted' }}
+
+      - name: Download pre-baked WSL2 base rootfs and linux-x64 Full seed
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: opl-wsl-base-x64-${{ github.run_id }}
+          path: wsl-base-input
+
+      - name: Download shared linux-x64 Full offline seed
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x64-offline-seed-${{ github.run_id }}
+          path: linux-full-seed-input
+
+      - name: Install App and Framework dependencies and resolve Linux bootstrap
+        run: |
+          set -euo pipefail
+          npm --prefix app-authority ci --ignore-scripts --no-audit --no-fund
+          npm --prefix windows-bootstrap-framework ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types app-authority/scripts/resolve-build-dependencies.ts \
+            --app-root app-authority --framework-root windows-bootstrap-framework \
+            --dependency node --dependency codex-cli --platform linux --arch x64 \
+            --output windows-bootstrap-resolution
+
+      - name: Install Studio dependencies or tested DSH composition
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          GH_TOKEN: ${{ github.token }}
+          FINGERPRINT: ${{ needs.prepare.outputs.composition_fingerprint }}
+          APP_SHA: ${{ needs.prepare.outputs.app_ref }}
+          SHELL_SHA: ${{ needs.prepare.outputs.shell_ref }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FINGERPRINT" ]; then
+            npm --prefix studio ci --ignore-scripts --no-audit --no-fund
+            exit 0
+          fi
+          dir="$(mktemp -d "$RUNNER_TEMP/opl-dsh-guest.XXXXXX")"
+          trap 'rm -rf "$dir"' EXIT
+          node app-authority/scripts/stable-dsh-composition.mjs download \
+            --fingerprint "$FINGERPRINT" --app-sha "$APP_SHA" --shell-sha "$SHELL_SHA" --directory "$dir"
+          unset GH_TOKEN
+          node studio/scripts/composition-build-input.mjs install --directory "$dir"
+
+      - name: Build Studio Full WSL guest payload
+        working-directory: studio
+        env:
+          OPL_SHELL_SOURCE_REF: ${{ needs.prepare.outputs.shell_ref }}
+          OPL_APP_REPO_ROOT: ${{ github.workspace }}/app-authority
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_WINDOWS_BOOTSTRAP_RESOLUTION: ${{ github.workspace }}/windows-bootstrap-resolution/dependency-resolution.json
+          OPL_WINDOWS_WSL_BASE_ARCHIVE: ${{ github.workspace }}/wsl-base-input/opl-wsl-base-x64.tar.zst
+          OPL_WINDOWS_WSL_BASE_MANIFEST: ${{ github.workspace }}/wsl-base-input/opl-wsl-base-x64.manifest.json
+          OPL_WINDOWS_WSL_BASE_EMBED: '1'
+          OPL_WINDOWS_FULL_SEED_ARCHIVE: ${{ github.workspace }}/linux-full-seed-input/opl-offline-seed-linux-x64.tar.zst
+          OPL_WINDOWS_FULL_SEED_MANIFEST: ${{ github.workspace }}/linux-full-seed-input/full-package-manifest.json
+          OPL_DSH_REGISTRY_PLUGINS: ${{ needs.prepare.outputs.composition_fingerprint != '' && '1' || '' }}
+        run: node scripts/desktop/prepare-wsl-host-payload.mjs
+
+      - name: Upload Studio Full WSL guest payload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opl-studio-wsl-host-full-${{ github.run_id }}
+          path: studio/resources/opl-wsl-host
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+
+  build-windows-full:
+    name: Build Windows x64 Full NSIS installer
+    needs: [prepare, prepare-wsl-host-full]
+    if: ${{ (inputs.source_run_id || '') == '' && inputs.targets == 'windows-full' }}
+    runs-on: ${{ fromJSON(vars.OPL_RELEASE_WINDOWS_X64_RUNNER_LABELS || '["windows-latest"]') }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.app_ref }}
+
+      - name: Setup active shell dependencies
+        uses: ./.github/actions/setup-active-shell-deps
+        with:
+          shell-ref: ${{ needs.prepare.outputs.shell_ref }}
+          fetch-depth: '1'
+          opl-family-owner: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+
+      - name: Download prepared Full WSL guest host payload
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: opl-studio-wsl-host-full-${{ github.run_id }}
+          path: ${{ needs.prepare.outputs.shell_root }}/resources/opl-wsl-host
+
+      - name: Checkout Framework dependency resolver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}/one-person-lab
+          ref: ${{ needs.prepare.outputs.framework_ref }}
+          path: dependency-framework-source
+          persist-credentials: false
+
+      - name: Install App tooling and prepare Full Windows payload
+        shell: bash
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm --prefix dependency-framework-source ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types scripts/resolve-build-dependencies.ts \
+            --app-root . --framework-root dependency-framework-source \
+            --dependency codex-cli --platform win32 --arch x64 --output standard-dependency-resolution
+          manifest_path="$(node -p "require('node:path').resolve('standard-dependency-resolution/qualification-input-manifest.json')")"
+          node -e "require('node:fs').appendFileSync(process.env.GITHUB_ENV, 'OPL_RELEASE_DEPENDENCY_MANIFEST=' + process.argv[1] + '\n')" "$manifest_path"
+          OPL_RELEASE_DEPENDENCY_MANIFEST="$manifest_path" \
+            node --experimental-strip-types scripts/prepare-standard-release-payload.ts
+
+      - name: Build Windows Full NSIS installer and updater metadata
+        working-directory: ${{ needs.prepare.outputs.shell_root }}
+        shell: pwsh
+        env:
+          OPL_APP_REPO_ROOT: ${{ github.workspace }}
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          OPL_SHELL_FINGERPRINT: ${{ needs.prepare.outputs.shell_fingerprint }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CI: 'true'
+          NODE_OPTIONS: '--max-old-space-size=8192'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node scripts/desktop/build-release.mjs --platform win32 --arch x64 --config.nsis.differentialPackage=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate and stage Windows Full artifacts
+        shell: bash
+        env:
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+        run: |
+          set -euo pipefail
+          shell_root='${{ needs.prepare.outputs.shell_root }}'
+          node --experimental-strip-types scripts/validate-windows-updater-assets.ts \
+            --artifact-dir "${shell_root}/out" \
+            --release-version "$OPL_RELEASE_VERSION" \
+            --updater-version "$OPL_UPDATER_VERSION" \
+            --output "${shell_root}/out/opl-windows-updater-assets.json"
+          mkdir -p dist/windows-full-release
+          cp "${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-win-x64.exe" \
+            "dist/windows-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-win-x64.exe"
+          cp "${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-win-x64.exe.blockmap" \
+            "dist/windows-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-win-x64.exe.blockmap"
+          cp "${shell_root}/out/latest.yml" dist/windows-full-release/latest.yml
+          cp "${shell_root}/out/opl-windows-updater-assets.json" dist/windows-full-release/opl-windows-updater-assets.json
+
+      - name: Upload Windows Full artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: full-windows-x64-${{ github.run_id }}
+          path: |
+            dist/windows-full-release/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-win-x64.exe
+            dist/windows-full-release/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-win-x64.exe.blockmap
+            dist/windows-full-release/latest.yml
+            dist/windows-full-release/opl-windows-updater-assets.json
           if-no-files-found: error
           retention-days: 14
