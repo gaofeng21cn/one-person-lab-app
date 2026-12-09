@@ -34,6 +34,7 @@ instructions begin at the root [README](../README.md) or its [Chinese edition](.
 | Topic | Entry |
 | --- | --- |
 | Distribution and installer identity | [Distribution reference](delivery/distribution-and-install-ssot.md) |
+| Five-platform packaging parity & experience SSOT | [Five-platform packaging SSOT](delivery/five-platform-packaging-and-experience-ssot.md) |
 | Release operations, guide inputs and exact-cohort evidence | [Delivery](delivery/README.md) |
 | Install routes | [English](delivery/install/README.md), [Chinese](delivery/install/README.zh-CN.md) |
 | Guide rendering | [Publishing](publishing/README.md) |

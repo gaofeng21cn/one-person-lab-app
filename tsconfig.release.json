@@ -13,6 +13,7 @@
     "scripts/validate-windows-updater-assets.ts",
     "scripts/verify-apple-release-credentials.ts",
     "scripts/resolve-build-dependencies.ts",
-    "scripts/resolve-release-platform-matrix.ts"
+    "scripts/resolve-release-platform-matrix.ts",
+    "scripts/stage-universal-catalog-seed.ts"
   ]
 }

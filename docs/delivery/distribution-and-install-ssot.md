@@ -1,14 +1,16 @@
 # OPL App 分发与安装 SSOT
 
-## 产品边界
+## 产品边界与五端同构顶层契约
 
-OPL App 对用户发布的产品只有 **Desktop**。浏览器访问不是第二个 App 产品：
+OPL App 面向桌面、移动端与容器发布同源工作台产品；五端（macOS arm64、Windows x64、Linux x64、Android 12+ `arm64-v8a`、Docker WebUI `linux/amd64` + `linux/arm64`）的打包同构、通用 `catalog-seed` 组装与跨端能力自适应规范由顶层设计 [`five-platform-packaging-and-experience-ssot.md`](five-platform-packaging-and-experience-ssot.md) 及机器真值 [`contracts/app-five-platform-packaging-ssot.json`](../../contracts/app-five-platform-packaging-ssot.json) 统一约束。
+
+OPL App 对用户发布的桌面产品只有 **Desktop**。浏览器访问不是第二个 App 产品：
 macOS 与 Linux Desktop 可在无图形会话中运行，并通过 Desktop 自带的 WebUI 提供同一工作台。
 
 `--headless` 只安装 Framework Base/CLI，不安装 App，因此不属于 Desktop 发布产品。
 Docker WebUI 保留为独立容器产品线，使用 GHCR 自己的版本、资格与移动标签；它不是
-Desktop GitHub Release 的附加资产。Stable 自动以同一 App/Framework cohort 和日期版本
-发布 Docker；它独立验收与恢复，不阻塞 macOS 主发布。完整入口见
+Desktop GitHub Release 的附加资产。Stable 自动以同一 App/Framework cohort 和统一版本
+发布 Docker（默认内置与 Android 同源的 L0 `xberg` 与 8 包 `catalog-seed`）；它独立验收与恢复，不阻塞 macOS 主发布。完整入口见
 [发布路径与矩阵](release/release-paths.md)。
 
 ## 名称、帮助与运行环境
@@ -129,7 +131,7 @@ Fleet Bridge 的 [GitHub Latest Release](https://github.com/gaofeng21cn/opl-flee
 1. **共享 Node 瘦身随附与 `Install-Once` 静默首装**：`Standard` 与 `Full` 安装载体随附经签名与摘要锁定的轻量版 `OPL Fleet Bridge`（运行期通过 `OPL_FLEET_BRIDGE_NODE_BIN` 复用 OPL 受管 Node，不重复携带第二份独立 Node 二进制）。Fleet Bridge `v1.0.6`（构建 `1000600`）的 macOS 随附归档为 `14,999,658` 字节。冷启动引导（`runtime-bootstrap`）在首次安装时调用 `install-from-opl-app.sh` 静默装入系统并拉起；若本机已存在同等或更高 `CFBundleVersion` 则原位保留，绝不反向降级。
 2. **尊重用户自由开关与主动退出（Zero Nagging）**：首次写入引导回执后，若用户手动退出 `OPL Fleet Bridge` 或将其移除，OPL App 日常启动绝不强行复活或静默重装，仅在用户于设置页主动启用远控或舰队功能时提供一键唤醒/恢复。
 3. **分级默认启用策略**：新机首装默认开启零系统特权弹窗的 `pulse_fuel`、`fleet_link`、`gateway`；涉及跨机守护与 macOS 完全磁盘访问（FDA）的 `fleet_host` 仅在检测到既有舰队配置时自动开启，普通单机默认关闭待命（关闭的插件 0 子进程驻留）。
-4. **独立自更新与桌面私有远控退役**：`OPL Fleet Bridge` 安装后通过自身单一 Sparkle 2 `appcast.xml`（及对应平台伴侣通道）独立热更，不绑架 OPL App 发版频率；桌面端在舰桥随包门禁就位后移除 `opl-studio` 重复内置的 `linkInternet`（仅无桌面伴侣的 Docker WebUI / Cloud 容器保留受限 `/api/link` 路由）。
+4. **独立自更新与五端远控无缝自适应**：`OPL Fleet Bridge` 安装后通过自身单一 Sparkle 2 `appcast.xml`（及对应平台伴侣通道）独立热更，不绑架 OPL App 发版频率；已随包内嵌舰桥的 macOS 与 Windows 桌面端默认禁用 Studio 进程内 `linkInternet`；尚未随包内嵌 GUI 舰桥的 Linux 桌面端采用自适应双轨（检测到独立 `opl-fleet-bridge` 或 `opl-link-host.service` 时自动礼让，未安装时自动回退进程内 `linkInternet`）；无独立桌面伴侣的 Docker WebUI / Cloud 容器与 Android 平板进程内直嵌 `@one-person-lab/opl-link-host`，保证五端一致的 `Codex` + `AGY` 双引擎远控体验。
 
 ## 安装入口
 

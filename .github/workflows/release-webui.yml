@@ -204,6 +204,10 @@ jobs:
             --dependency codex-cli --platform linux --arch "$codex_arch" --output webui-dependency-resolution
           codex_version="$(jq -er .runtime_payloads.codex_cli.version webui-dependency-resolution/qualification-input-manifest.json)"
           local_image="opl-webui-build:${GITHUB_RUN_ID}-${{ matrix.architecture }}"
+          OPL_APP_REPO_ROOT="$PWD" node "$shell_root/scripts/oci/stage-catalog-seed.mjs" \
+            --dest "$shell_root/.opl-frozen-inputs/catalog-seed"
+          cleanup_frozen_seed() { rm -rf "$shell_root/.opl-frozen-inputs/catalog-seed"; rmdir "$shell_root/.opl-frozen-inputs" 2>/dev/null || true; }
+          trap cleanup_frozen_seed EXIT
           docker build \
             --platform "linux/${{ matrix.architecture }}" \
             --build-arg "OPL_FRAMEWORK_REF=${{ needs.prepare.outputs.framework_ref }}" \
@@ -232,7 +236,7 @@ jobs:
           fi
           docker run --rm --entrypoint cat "$local_image" /opt/opl/image-manifest.json > webui-out/image-manifest.json
           docker run --rm --entrypoint cat "$local_image" /opt/opl/seed/metadata.json > webui-out/seed-metadata.json
-          docker run --rm --entrypoint sh "$local_image" -c 'command -v opl >/dev/null && command -v codex >/dev/null'
+          docker run --rm --entrypoint sh "$local_image" -c 'command -v opl >/dev/null && command -v codex >/dev/null && command -v agy >/dev/null && command -v xberg >/dev/null'
           node --experimental-strip-types scripts/validate-webui-runtime-image.ts \
             --image-inspect webui-out/image-inspect.json \
             --image-manifest webui-out/image-manifest.json \

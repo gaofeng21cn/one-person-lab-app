@@ -10,5 +10,15 @@
     "selection_policy": "latest_stable_at_operation_start"
   },
   "node": { "dependency_id": "node" },
-  "codex": { "dependency_id": "codex-cli", "version_source": "resolved_manifest.runtime_payloads.codex_cli" }
+  "codex": { "dependency_id": "codex-cli", "version_source": "resolved_manifest.runtime_payloads.codex_cli" },
+  "agy": { "dependency_id": "agy-cli", "version_source": "resolved_manifest.runtime_payloads.agy_cli" },
+  "l0_tools": [
+    { "dependency_id": "uv" },
+    { "dependency_id": "officecli" },
+    { "dependency_id": "xberg" },
+    { "dependency_id": "rg" },
+    { "dependency_id": "fd" },
+    { "dependency_id": "jq" },
+    { "dependency_id": "rtk" }
+  ]
 }

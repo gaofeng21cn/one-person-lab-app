@@ -1,0 +1,155 @@
+{
+  "schema": "opl_app_five_platform_packaging_ssot.v1",
+  "owner": "one-person-lab-app",
+  "purpose": "top_level_five_platform_packaging_and_experience_parity_contract",
+  "state": "active",
+  "human_ssot": "docs/delivery/five-platform-packaging-and-experience-ssot.md",
+  "related_contracts": {
+    "product_profile": "contracts/app-product-profile.json",
+    "release_channel": "contracts/app-release-channel.json",
+    "windows_bootstrap_pins": "contracts/app-windows-bootstrap-pins.json",
+    "framework_dependency_sources": "one-person-lab/contracts/opl-framework/dependency-release-sources.json"
+  },
+  "shared_product_soul": {
+    "renderer": "opl-studio",
+    "dsh_plugin_count": 16,
+    "official_profile_id": "opl-official",
+    "desired_root_package_ids": [
+      "mas",
+      "mag",
+      "rca",
+      "oma",
+      "obf",
+      "med-autocast",
+      "opl-flow"
+    ],
+    "catalog_media_package_id": "mac-media-assets",
+    "catalog_media_max_unpacked_bytes": 52428800,
+    "mirror_first_origin": "https://dl.medopl.com",
+    "cohort_freeze_refs": [
+      "app_ref",
+      "shell_ref",
+      "framework_ref"
+    ]
+  },
+  "universal_l0_microkernel": {
+    "required_commands": [
+      "node",
+      "opl",
+      "codex",
+      "agy",
+      "uv",
+      "officecli",
+      "xberg",
+      "rg",
+      "fd",
+      "jq",
+      "rtk"
+    ],
+    "dual_engines": [
+      "codex",
+      "agy"
+    ],
+    "local_document_parser": "xberg",
+    "heavy_document_parser_route": "mineru-open-api",
+    "forbidden_client_runtime_payloads": [
+      "bun_runtime_binary",
+      "local_mineru_python_torch_weights"
+    ]
+  },
+  "universal_catalog_seed": {
+    "schema": "opl_universal_catalog_seed.v1",
+    "producer": "opl-studio/scripts/oci/stage-catalog-seed.mjs",
+    "app_verifier": "scripts/stage-universal-catalog-seed.ts",
+    "source_authority": "opl-catalog_and_ghcr_opl_package_v2",
+    "platform_agnostic": true,
+    "package_ids": [
+      "mas",
+      "mag",
+      "rca",
+      "oma",
+      "obf",
+      "med-autocast",
+      "opl-flow",
+      "mac-media-assets"
+    ],
+    "eliminates_multi_repo_ci_source_checkouts": true
+  },
+  "five_platforms": {
+    "macos-arm64": {
+      "carrier_family": "electron_desktop",
+      "runtime_substrate": "native_posix",
+      "supported_densities": [
+        "standard",
+        "full"
+      ],
+      "standard_payload": "thin_shell_with_pinned_framework_bootstrap_and_shared_node_fleet_bridge",
+      "full_payload": "reused_verified_standard_shell_plus_universal_catalog_seed_and_l0_l1_offline_runtime",
+      "remote_companion_mode": "fleet_bridge_companion",
+      "disable_desktop_embedded_link_internet": true
+    },
+    "windows-x64": {
+      "carrier_family": "electron_desktop",
+      "runtime_substrate": "wsl2_linux_guest",
+      "supported_densities": [
+        "standard",
+        "full"
+      ],
+      "standard_payload": "thin_shell_with_wsl2_guest_host_dual_engines_l0_tools_external_wsl_base_and_fleet_bridge",
+      "full_payload": "standard_carrier_plus_universal_catalog_seed_and_offline_wsl_runtime",
+      "remote_companion_mode": "fleet_bridge_companion",
+      "disable_desktop_embedded_link_internet": true
+    },
+    "linux-x64": {
+      "carrier_family": "electron_desktop",
+      "runtime_substrate": "native_posix",
+      "supported_densities": [
+        "standard",
+        "full"
+      ],
+      "standard_payload": "thin_shell_with_pinned_framework_bootstrap_and_adaptive_link_host",
+      "full_payload": "reused_verified_standard_shell_plus_universal_catalog_seed_and_l0_l1_offline_runtime",
+      "remote_companion_mode": "adaptive_systemd_or_embedded",
+      "disable_desktop_embedded_link_internet": false
+    },
+    "android-arm64": {
+      "carrier_family": "android_apk_plus_proot_rootfs",
+      "runtime_substrate": "proot_linux_arm64",
+      "supported_densities": [
+        "self_contained_l0_plus_catalog_seed"
+      ],
+      "standard_payload": "signed_apk_plus_zstd_arm64_rootfs_with_dual_engines_l0_xberg_and_universal_catalog_seed",
+      "remote_companion_mode": "embedded_in_process",
+      "disable_desktop_embedded_link_internet": false
+    },
+    "docker-webui": {
+      "carrier_family": "oci_multiarch_container",
+      "architectures": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "runtime_substrate": "oci_container",
+      "supported_densities": [
+        "self_contained_l0_plus_catalog_seed"
+      ],
+      "standard_payload": "node26_slim_with_dual_engines_l0_xberg_and_universal_catalog_seed",
+      "remote_companion_mode": "embedded_in_process",
+      "disable_desktop_embedded_link_internet": false
+    }
+  },
+  "carrier_capability_contract": {
+    "schema": "opl_app_carrier_capabilities.v1",
+    "host_rpc": "readCarrierCapabilities",
+    "implementation": "opl-studio/packages/host-kit/carrier-capabilities.mjs",
+    "required_surface_flags": [
+      "desktopCua",
+      "structuredBrowserMcp",
+      "nativeFileDialog",
+      "localPathReveal",
+      "setLogDirectory",
+      "remoteCompanion",
+      "workspaceMountModel"
+    ],
+    "graceful_degradation_policy": "hide_unsupported_os_privilege_prompts_and_route_to_supported_workspace_or_gateway_capabilities"
+  }
+}

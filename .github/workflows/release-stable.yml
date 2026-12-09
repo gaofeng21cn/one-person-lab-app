@@ -278,7 +278,10 @@ jobs:
           npm --prefix windows-bootstrap-framework ci --ignore-scripts --no-audit --no-fund
           node --experimental-strip-types app-authority/scripts/resolve-build-dependencies.ts \
             --app-root app-authority --framework-root windows-bootstrap-framework \
-            --dependency node --dependency codex-cli --platform linux --arch x64 \
+            --dependency node --dependency codex-cli --dependency agy-cli \
+            --dependency uv --dependency officecli --dependency xberg \
+            --dependency rg --dependency fd --dependency jq --dependency rtk \
+            --platform linux --arch x64 \
             --output windows-bootstrap-resolution
 
       - name: Install Studio dependencies or tested DSH composition
@@ -2471,7 +2474,10 @@ jobs:
           npm --prefix windows-bootstrap-framework ci --ignore-scripts --no-audit --no-fund
           node --experimental-strip-types app-authority/scripts/resolve-build-dependencies.ts \
             --app-root app-authority --framework-root windows-bootstrap-framework \
-            --dependency node --dependency codex-cli --platform linux --arch x64 \
+            --dependency node --dependency codex-cli --dependency agy-cli \
+            --dependency uv --dependency officecli --dependency xberg \
+            --dependency rg --dependency fd --dependency jq --dependency rtk \
+            --platform linux --arch x64 \
             --output windows-bootstrap-resolution
 
       - name: Install Studio dependencies or tested DSH composition
