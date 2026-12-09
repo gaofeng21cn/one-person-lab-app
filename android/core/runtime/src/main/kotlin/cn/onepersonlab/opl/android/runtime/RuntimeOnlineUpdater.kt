@@ -172,6 +172,8 @@ object RuntimeOnlineUpdater {
                 sigUrl = "$base/$archiveName.json.sig",
                 currentActive = currentActive,
                 fallbackArchiveUrl = fallbackBase?.let { "$it/$archiveName" },
+                fallbackManifestUrl = fallbackBase?.let { "$it/$archiveName.json" },
+                fallbackSigUrl = fallbackBase?.let { "$it/$archiveName.json.sig" },
                 sourceLabel = sourceLabel,
             ) ?: continue
             if (best == null || compareStudioVersion(candidate.manifest.studioVersion, best.manifest.studioVersion) > 0) {
@@ -188,15 +190,21 @@ object RuntimeOnlineUpdater {
         sigUrl: String,
         currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
         fallbackArchiveUrl: String? = null,
+        fallbackManifestUrl: String? = null,
+        fallbackSigUrl: String? = null,
         sourceLabel: String = sourceLabelForUrl(archiveUrl),
     ): RuntimeOnlineCandidate? {
         if (!isAllowlistedUrl(archiveUrl) || !isAllowlistedUrl(manifestUrl) || !isAllowlistedUrl(sigUrl)) {
             return null
         }
         val safeFallback = fallbackArchiveUrl?.takeIf { it != archiveUrl && isAllowlistedUrl(it) }
+        val safeFallbackManifest = fallbackManifestUrl?.takeIf { it != manifestUrl && isAllowlistedUrl(it) }
+        val safeFallbackSig = fallbackSigUrl?.takeIf { it != sigUrl && isAllowlistedUrl(it) }
         return runCatching {
-            val manifestBytes = fetchBytes(manifestUrl, MAX_MANIFEST_BYTES)
-            val sigBytes = fetchBytes(sigUrl, MAX_SIGNATURE_BYTES)
+            val manifestBytes = runCatching { fetchBytes(manifestUrl, MAX_MANIFEST_BYTES) }
+                .getOrElse { err -> safeFallbackManifest?.let { fetchBytes(it, MAX_MANIFEST_BYTES) } ?: throw err }
+            val sigBytes = runCatching { fetchBytes(sigUrl, MAX_SIGNATURE_BYTES) }
+                .getOrElse { err -> safeFallbackSig?.let { fetchBytes(it, MAX_SIGNATURE_BYTES) } ?: throw err }
             val parsed = AndroidRuntimeArtifactVerifier.verifySignedManifest(manifestBytes, sigBytes)
             val installedSame = currentActive != null && currentActive.artifactSha256 == parsed.artifactSha256
             RuntimeOnlineCandidate(
@@ -436,21 +444,47 @@ object RuntimeOnlineUpdater {
         return total == "*" || total.toLongOrNull() == expectedTotal
     }
 
+    internal fun compareSemVerPrerelease(leftPre: String, rightPre: String): Int {
+        val leftParts = leftPre.split('.')
+        val rightParts = rightPre.split('.')
+        val count = maxOf(leftParts.size, rightParts.size)
+        for (i in 0 until count) {
+            if (i >= leftParts.size) return -1
+            if (i >= rightParts.size) return 1
+            val leftId = leftParts[i]
+            val rightId = rightParts[i]
+            if (leftId == rightId) continue
+            val leftNum = leftId.toLongOrNull()
+            val rightNum = rightId.toLongOrNull()
+            if (leftNum != null && rightNum != null) {
+                val diff = leftNum.compareTo(rightNum)
+                if (diff != 0) return diff
+                continue
+            }
+            if ((leftNum != null) != (rightNum != null)) {
+                return if (leftNum != null) -1 else 1
+            }
+            val diff = leftId.compareTo(rightId)
+            if (diff != 0) return diff
+        }
+        return 0
+    }
+
     internal fun compareStudioVersion(left: String, right: String): Int {
-        val l = left.split('-', limit = 2)
-        val r = right.split('-', limit = 2)
+        val l = left.trim().removePrefix("v").split('-', limit = 2)
+        val r = right.trim().removePrefix("v").split('-', limit = 2)
         val lp = l[0].split('.').map { it.toIntOrNull() ?: 0 }
         val rp = r[0].split('.').map { it.toIntOrNull() ?: 0 }
         for (i in 0 until maxOf(lp.size, rp.size)) {
             val diff = lp.getOrElse(i) { 0 }.compareTo(rp.getOrElse(i) { 0 })
             if (diff != 0) return diff
         }
-        val lPre = l.getOrNull(1)
-        val rPre = r.getOrNull(1)
+        val lPre = l.getOrNull(1)?.takeIf { it.isNotEmpty() }
+        val rPre = r.getOrNull(1)?.takeIf { it.isNotEmpty() }
         if (lPre == null && rPre == null) return 0
         if (lPre == null) return 1
         if (rPre == null) return -1
-        return lPre.compareTo(rPre)
+        return compareSemVerPrerelease(lPre, rPre)
     }
 
     internal fun isAllowlistedUrl(raw: String): Boolean = runCatching {

@@ -24,4 +24,21 @@ class AndroidLocalRuntimeContractTest {
         assertTrue(script.contains("rc=$?"))
         assertTrue(script.contains("exit \"\${rc}\"") || script.contains("exit \"\$rc\""))
     }
+
+    @Test
+    fun exportsUnifiedFourWayXdgAndDshGuestDirectoryContract() {
+        val env = AndroidLocalRuntimeManager.buildGuestDirectoryEnvironment("/data")
+        assertEquals("/data", env["HOME"])
+        assertEquals("/data/.config", env["XDG_CONFIG_HOME"])
+        assertEquals("/data/.local/share", env["XDG_DATA_HOME"])
+        assertEquals("/data/.local/state", env["XDG_STATE_HOME"])
+        assertEquals("/data/.cache", env["XDG_CACHE_HOME"])
+        assertEquals("/data/.dsh", env["DSH_HOME"])
+        assertEquals("/data/.local/state/opl/runtime", env["OPL_RUNTIME_ROOT"])
+        assertTrue(".config" in AndroidLocalRuntimeManager.GUEST_XDG_SUBDIRS)
+        assertTrue(".local/share" in AndroidLocalRuntimeManager.GUEST_XDG_SUBDIRS)
+        assertTrue(".local/state/opl/runtime" in AndroidLocalRuntimeManager.GUEST_XDG_SUBDIRS)
+        assertTrue(".cache" in AndroidLocalRuntimeManager.GUEST_XDG_SUBDIRS)
+        assertTrue(".dsh" in AndroidLocalRuntimeManager.GUEST_XDG_SUBDIRS)
+    }
 }

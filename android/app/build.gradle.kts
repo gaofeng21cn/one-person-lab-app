@@ -6,6 +6,37 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+fun computeAndroidVersionCode(versionName: String, fallback: Int): Int {
+    val match = Regex("^v?(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.-]+))?$")
+        .matchEntire(versionName.trim()) ?: return fallback
+    val major = match.groupValues[1].toIntOrNull() ?: return fallback
+    val minor = match.groupValues[2].toIntOrNull() ?: return fallback
+    val patch = match.groupValues[3].toIntOrNull() ?: return fallback
+    val preRaw = match.groupValues[4]
+    val preOffset = if (preRaw.isEmpty()) {
+        99
+    } else {
+        val parts = preRaw.lowercase().split('.')
+        val num = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        when (parts.first()) {
+            "alpha" -> 10 + num.coerceIn(0, 19)
+            "beta" -> 30 + num.coerceIn(0, 39)
+            "rc" -> 70 + num.coerceIn(0, 28)
+            else -> 50
+        }
+    }
+    return major * 1_000_000 + minor * 10_000 + patch * 100 + preOffset
+}
+
+val envAndroidVersionName = providers.environmentVariable("OPL_ANDROID_VERSION_NAME").orNull?.trim()?.takeIf { it.isNotEmpty() }
+val resolvedVersionName = envAndroidVersionName ?: "1.0.1-beta.4"
+val envAndroidVersionCode = providers.environmentVariable("OPL_ANDROID_VERSION_CODE").orNull?.trim()?.toIntOrNull()
+val resolvedVersionCode = envAndroidVersionCode ?: if (envAndroidVersionName != null) {
+    computeAndroidVersionCode(envAndroidVersionName, 4)
+} else {
+    4
+}
+
 val signingStore = providers.environmentVariable("OPL_ANDROID_RELEASE_KEYSTORE").orNull?.let(::file)
 val signingPassword = providers.environmentVariable("OPL_ANDROID_RELEASE_STORE_PASSWORD").orNull
 val signingAlias = providers.environmentVariable("OPL_ANDROID_RELEASE_KEY_ALIAS").orNull
@@ -21,8 +52,8 @@ android {
         applicationId = "cn.onepersonlab.opl"
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.1-beta.4"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
         ndk.abiFilters += "arm64-v8a"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

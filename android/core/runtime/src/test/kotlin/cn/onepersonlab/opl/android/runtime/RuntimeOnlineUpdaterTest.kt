@@ -33,6 +33,10 @@ class RuntimeOnlineUpdaterTest {
     @Test
     fun comparesStudioSemVerProperly() {
         assertTrue(RuntimeOnlineUpdater.compareStudioVersion("0.1.20", "0.1.19") > 0)
+        assertTrue(RuntimeOnlineUpdater.compareStudioVersion("0.1.21-beta.10", "0.1.21-beta.2") > 0)
+        assertTrue(RuntimeOnlineUpdater.compareStudioVersion("0.1.21-beta.2", "0.1.21-beta.10") < 0)
+        assertTrue(RuntimeOnlineUpdater.compareStudioVersion("0.1.21", "0.1.21-beta.10") > 0)
+        assertTrue(RuntimeOnlineUpdater.compareStudioVersion("0.1.21-rc.1", "0.1.21-beta.10") > 0)
         assertEquals(0, RuntimeOnlineUpdater.compareStudioVersion("0.1.19", "0.1.19"))
     }
 
