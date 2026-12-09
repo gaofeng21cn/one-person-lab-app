@@ -19,7 +19,7 @@
       "lane": "stable",
       "workflow": "release-stable.yml",
       "primary": false,
-      "title_pattern": "\\[targets:(all|standard|windows|linux|homebrew|webui)\\]",
+      "title_pattern": "\\[targets:(all|standard|windows|linux|wsl-base|linux-full|windows-full|homebrew|webui|android)\\]",
       "channel": {
         "kind": "github_release"
       }
@@ -28,10 +28,20 @@
       "lane": "stable-full",
       "workflow": "release-stable.yml",
       "primary": false,
-      "title_pattern": "\\[targets:(all|full)\\]",
+      "title_pattern": "\\[targets:(all|full|linux-full|windows-full)\\]",
       "channel": {
         "kind": "github_release",
         "asset_pattern": "One-Person-Lab-Full-.*-mac-arm64\\.dmg"
+      }
+    },
+    {
+      "lane": "android",
+      "workflow": "release-android.yml",
+      "primary": false,
+      "channel": {
+        "kind": "github_prerelease",
+        "tag_pattern": "android-v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?",
+        "asset_pattern": "OnePersonLab-Android-arm64\\.apk"
       }
     }
   ]

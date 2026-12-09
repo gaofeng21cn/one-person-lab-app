@@ -270,6 +270,7 @@ class AndroidLocalRuntimeManager(context: Context) {
         var startedProcess: Process? = null
         return try {
             val data = File(applicationContext.filesDir, "local-host/data").also { require(it.mkdirs() || it.isDirectory) }
+            GUEST_XDG_SUBDIRS.forEach { rel -> File(data, rel).mkdirs() }
             File(data, ".opl-studio/node-compile-cache").mkdirs()
             val projects = workspaceForStudio()
             val temporary = File(applicationContext.cacheDir, "local-host/tmp").also { require(it.mkdirs() || it.isDirectory) }
@@ -309,33 +310,36 @@ class AndroidLocalRuntimeManager(context: Context) {
                 "PROOT_TMP_DIR" to temporary.absolutePath,
                 "PROOT_LOADER" to loader.absolutePath,
                 "LD_LIBRARY_PATH" to native.absolutePath,
-                "HOME" to "/data",
-                "XDG_STATE_HOME" to "/data/.local/state",
-                "OPL_RUNTIME_ROOT" to "/data/.local/state/opl/runtime",
-                "TMPDIR" to "/tmp",
-                "PATH" to "/data/.local/state/opl/runtime/current/bin:/opt/opl-framework/bin:/opt/codex/bin:/opt/agy/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-                "NODE_COMPILE_CACHE" to "/data/.opl-studio/node-compile-cache",
-                "NODE_OPTIONS" to "--max-old-space-size=$maxOldSpaceMb",
-                "UV_THREADPOOL_SIZE" to uvThreadPoolSize,
-                "MALLOC_ARENA_MAX" to "2",
-                "OPL_HEADLESS_HOST" to "127.0.0.1",
-                "OPL_HEADLESS_PORT" to "0",
-                "OPL_LINK_ALLOW_LOOPBACK_HTTP" to "1",
-                "OPL_LINK_HOST_NAME" to localHostName(),
-                "OPL_LINK_HOST_PLATFORM" to "android",
-                // Unify engine slot resolution & 4-layer modular OTA with Desktop (OPL_RUNTIME_ROOT first, /opt/* seed fallback).
-                "OPL_CODEX_RUNTIME_SOURCE" to "opl_managed_current",
-                "OPL_AGY_RUNTIME_SOURCE" to "opl_managed_current",
-                "OPL_AGY_BIN" to "/opt/agy/bin/agy",
-                "OPL_FULL_RUNTIME_HOME" to "/opt/opl/full-seed",
-                "OPL_MIRROR_BASE_URL" to "https://dl.medopl.com",
-                "OPL_STUDIO_MANAGED_UPDATES" to "1",
-                "OPL_HEADLESS_ALLOW_SELF_RESTART" to "1",
-                "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT" to "1",
-                "OPL_WEBUI_PASSWORD_FILE" to "/data/.opl-studio/webui-password",
-                "OPL_WEBUI_SESSION_SECRET_FILE" to "/data/.opl-studio/webui-session-secret",
-                "SSL_CERT_FILE" to "/etc/ssl/certs/ca-certificates.crt",
-            )
+            ).apply {
+                putAll(buildGuestDirectoryEnvironment("/data"))
+                putAll(
+                    linkedMapOf(
+                        "TMPDIR" to "/tmp",
+                        "PATH" to "/data/.local/state/opl/runtime/current/bin:/opt/opl-framework/bin:/opt/codex/bin:/opt/agy/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                        "NODE_COMPILE_CACHE" to "/data/.opl-studio/node-compile-cache",
+                        "NODE_OPTIONS" to "--max-old-space-size=$maxOldSpaceMb",
+                        "UV_THREADPOOL_SIZE" to uvThreadPoolSize,
+                        "MALLOC_ARENA_MAX" to "2",
+                        "OPL_HEADLESS_HOST" to "127.0.0.1",
+                        "OPL_HEADLESS_PORT" to "0",
+                        "OPL_LINK_ALLOW_LOOPBACK_HTTP" to "1",
+                        "OPL_LINK_HOST_NAME" to localHostName(),
+                        "OPL_LINK_HOST_PLATFORM" to "android",
+                        // Unify engine slot resolution & 4-layer modular OTA with Desktop (OPL_RUNTIME_ROOT first, /opt/* seed fallback).
+                        "OPL_CODEX_RUNTIME_SOURCE" to "opl_managed_current",
+                        "OPL_AGY_RUNTIME_SOURCE" to "opl_managed_current",
+                        "OPL_AGY_BIN" to "/opt/agy/bin/agy",
+                        "OPL_FULL_RUNTIME_HOME" to "/opt/opl/full-seed",
+                        "OPL_MIRROR_BASE_URL" to "https://dl.medopl.com",
+                        "OPL_STUDIO_MANAGED_UPDATES" to "1",
+                        "OPL_HEADLESS_ALLOW_SELF_RESTART" to "1",
+                        "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT" to "1",
+                        "OPL_WEBUI_PASSWORD_FILE" to "/data/.opl-studio/webui-password",
+                        "OPL_WEBUI_SESSION_SECRET_FILE" to "/data/.opl-studio/webui-session-secret",
+                        "SSL_CERT_FILE" to "/etc/ssl/certs/ca-certificates.crt",
+                    ),
+                )
+            }
             if (!useSeccomp) environment["PROOT_NO_SECCOMP"] = "1"
             val started = ProcessBuilder(command).apply {
                 directory(applicationContext.filesDir)
@@ -611,7 +615,27 @@ class AndroidLocalRuntimeManager(context: Context) {
     internal companion object {
         const val GRACEFUL_RESTART_EXIT_CODE = 75
         private const val MAX_OUTPUT_LINES = 80
+        internal val GUEST_XDG_SUBDIRS = listOf(
+            ".config",
+            ".local/share",
+            ".local/state/opl/runtime",
+            ".cache",
+            ".dsh",
+        )
         private val SECRET_LINE_PATTERN = Regex("(Bearer\\s+[A-Za-z0-9._~+/=-]+|Authorization:|opl-studio-session=|\"password\"|\"token\"|\"access_token\"|\"refresh_token\")", RegexOption.IGNORE_CASE)
+
+        internal fun buildGuestDirectoryEnvironment(dataRoot: String = "/data"): Map<String, String> {
+            val base = dataRoot.trimEnd('/').ifEmpty { "/data" }
+            return linkedMapOf(
+                "HOME" to base,
+                "XDG_CONFIG_HOME" to "$base/.config",
+                "XDG_DATA_HOME" to "$base/.local/share",
+                "XDG_STATE_HOME" to "$base/.local/state",
+                "XDG_CACHE_HOME" to "$base/.cache",
+                "DSH_HOME" to "$base/.dsh",
+                "OPL_RUNTIME_ROOT" to "$base/.local/state/opl/runtime",
+            )
+        }
 
         internal fun isGracefulRestartExit(exitCode: Int?, stoppingByUser: Boolean): Boolean =
             !stoppingByUser && exitCode == GRACEFUL_RESTART_EXIT_CODE

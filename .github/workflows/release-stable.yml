@@ -24,6 +24,7 @@ on:
           - windows-full
           - homebrew
           - webui
+          - android
           - qualify-snapshot
       studio_ref:
         description: OPL Studio ref to build (defaults to main)
@@ -1747,6 +1748,23 @@ jobs:
       framework_ref: ${{ needs.prepare.outputs.framework_ref }}
     secrets: inherit
 
+  android:
+    name: Build and publish Android arm64 APK
+    needs: [prepare, publish-standard]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success'
+        && (inputs.targets == 'android' || (inputs.targets == 'all' && needs['publish-standard'].result == 'success')) }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-android.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      tag: ${{ needs.prepare.outputs.tag }}
+      app_ref: ${{ needs.prepare.outputs.app_ref }}
+      prerelease: false
+      publish_release: true
+    secrets: inherit
+
   emit-stable-receipt:
     if: ${{ always() && !cancelled() && (inputs.targets == 'all' || inputs.targets == 'standard') }}
     needs: [prepare, publish-standard]
@@ -2305,9 +2323,11 @@ jobs:
           export OPL_APP_REPO_ROOT="$PWD/one-person-lab-app"
           (cd one-person-lab-app && node --experimental-strip-types scripts/prepare-standard-release-payload.ts)
           npm --prefix "one-person-lab-app/${shell_root}" run build:plugins
-          mkdir -p "one-person-lab-app/${shell_root}/resources/opl-studio-full-runtime"
+          mkdir -p "one-person-lab-app/${shell_root}/resources/opl-studio-full-runtime/manifest"
           cp one-person-lab-app/dist/linux-x64-offline-seed/opl-offline-seed-linux-x64.tar.zst \
             "one-person-lab-app/${shell_root}/resources/opl-studio-full-runtime/opl-offline-seed.tar.zst"
+          cp one-person-lab-app/dist/linux-x64-offline-seed/full-package-manifest.json \
+            "one-person-lab-app/${shell_root}/resources/opl-studio-full-runtime/manifest/full-package-manifest.json"
           cp one-person-lab-app/dist/linux-x64-offline-seed/full-package-manifest.json \
             "one-person-lab-app/${shell_root}/resources/opl-studio-full-runtime/full-package-manifest.json"
           (cd "one-person-lab-app/${shell_root}" && node scripts/desktop/build-release.mjs --platform linux --arch x64)

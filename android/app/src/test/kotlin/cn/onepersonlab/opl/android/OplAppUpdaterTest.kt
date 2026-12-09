@@ -31,14 +31,31 @@ class OplAppUpdaterTest {
     fun parsesSemVerIncludingAndroidPrefixAndDetectsNewerBeta() {
         val v1 = OplSemVer.parse("1.0.1-beta.1")
         val v2 = OplSemVer.parse("android-v1.0.1-beta.2")
+        val v10 = OplSemVer.parse("android-v1.0.1-beta.10")
+        val vRc = OplSemVer.parse("1.0.1-rc.1")
         val vStable = OplSemVer.parse("1.0.1")
         assertNotNull(v1)
         assertNotNull(v2)
+        assertNotNull(v10)
+        assertNotNull(vRc)
         assertNotNull(vStable)
         assertTrue(v2!! > v1!!)
-        assertTrue(vStable!! > v2)
-        assertTrue(OplAppUpdater.isCandidateNewer(v1, "1.0.1-beta.1", v2, "android-v1.0.1-beta.2"))
-        assertFalse(OplAppUpdater.isCandidateNewer(v2, "1.0.1-beta.2", v1, "android-v1.0.1-beta.1"))
+        assertTrue(v10!! > v2)
+        assertTrue(vRc!! > v10)
+        assertTrue(vStable!! > vRc)
+        assertEquals("1.0.1-beta.10", OplAppUpdater.formatVersion(v10))
+        assertTrue(OplAppUpdater.isCandidateNewer(v2, "1.0.1-beta.2", v10, "android-v1.0.1-beta.10"))
+        assertFalse(OplAppUpdater.isCandidateNewer(v10, "1.0.1-beta.10", v2, "android-v1.0.1-beta.2"))
+
+        val urls = OplAppUpdater.candidateChecksumUrls(
+            downloadBaseUrl = "${OplAppUpdater.MIRROR_BASE_URL}/app-releases",
+            fallbackDownloadBaseUrl = "${OplAppUpdater.MIRROR_BASE_URL}/app-releases/download",
+            tag = "android-v1.0.1-beta.4",
+            checksumFile = "Android-SHA256SUMS.txt",
+        )
+        assertEquals(2, urls.size)
+        assertTrue(urls[0].endsWith("/app-releases/android-v1.0.1-beta.4/Android-SHA256SUMS.txt"))
+        assertTrue(urls[1].endsWith("/app-releases/download/android-v1.0.1-beta.4/Android-SHA256SUMS.txt"))
     }
 
     @Test

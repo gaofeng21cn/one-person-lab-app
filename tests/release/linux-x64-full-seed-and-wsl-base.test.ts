@@ -45,9 +45,23 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
   const workflowPath = path.join(appRoot, '.github', 'workflows', 'release-stable.yml');
   const workflow = parseYaml(fs.readFileSync(workflowPath, 'utf8')) as any;
   const options: string[] = workflow.on.workflow_dispatch.inputs.targets.options;
-  for (const target of ['wsl-base', 'linux-full', 'windows-full']) {
+  for (const target of ['wsl-base', 'linux-full', 'windows-full', 'android']) {
     assert.ok(options.includes(target), `targets must include ${target}`);
   }
+  const androidJob = workflow.jobs['android'];
+  assert.ok(androidJob, 'workflow must define job android');
+  assert.equal(androidJob.uses, './.github/workflows/release-android.yml');
+  assert.match(String(androidJob.if), /inputs\.targets == 'all'/);
+  assert.match(String(androidJob.if), /inputs\.targets == 'android'/);
+
+  const androidWorkflowPath = path.join(appRoot, '.github', 'workflows', 'release-android.yml');
+  const androidWorkflow = parseYaml(fs.readFileSync(androidWorkflowPath, 'utf8')) as any;
+  assert.ok(androidWorkflow.on.workflow_call, 'release-android.yml must support workflow_call');
+  const buildApkStep = androidWorkflow.jobs['build-android'].steps.find(
+    (step: any) => step.name === 'Build Debug & Release APK',
+  );
+  assert.equal(buildApkStep?.env?.OPL_ANDROID_VERSION_NAME, '${{ inputs.version }}');
+  assert.match(String(buildApkStep?.run), /scripts\/check-apk\.py/);
 
   const buildLinuxUpload = workflow.jobs['build-linux'].steps.find(
     (step: any) => step.name === 'Upload Linux AppImage & DEB artifacts',

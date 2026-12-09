@@ -47,33 +47,58 @@ internal data class OplSemVer(
     val major: Int,
     val minor: Int,
     val patch: Int,
-    val preTag: String?,
-    val preNumber: Int?,
+    val preParts: List<String> = emptyList(),
 ) : Comparable<OplSemVer> {
+    val isPrerelease: Boolean get() = preParts.isNotEmpty()
+
     override fun compareTo(other: OplSemVer): Int {
         compareValues(major, other.major).let { if (it != 0) return it }
         compareValues(minor, other.minor).let { if (it != 0) return it }
         compareValues(patch, other.patch).let { if (it != 0) return it }
-        val thisPre = preTag
-        val otherPre = other.preTag
-        if (thisPre == null && otherPre == null) return 0
-        if (thisPre == null) return 1
-        if (otherPre == null) return -1
-        thisPre.compareTo(otherPre).let { if (it != 0) return it }
-        return compareValues(preNumber ?: 0, other.preNumber ?: 0)
+        if (preParts.isEmpty() && other.preParts.isEmpty()) return 0
+        if (preParts.isEmpty()) return 1
+        if (other.preParts.isEmpty()) return -1
+        val count = maxOf(preParts.size, other.preParts.size)
+        for (i in 0 until count) {
+            if (i >= preParts.size) return -1
+            if (i >= other.preParts.size) return 1
+            val left = preParts[i]
+            val right = other.preParts[i]
+            if (left == right) continue
+            val leftNum = left.toLongOrNull()
+            val rightNum = right.toLongOrNull()
+            if (leftNum != null && rightNum != null) {
+                val diff = leftNum.compareTo(rightNum)
+                if (diff != 0) return diff
+                continue
+            }
+            if ((leftNum != null) != (rightNum != null)) {
+                return if (leftNum != null) -1 else 1
+            }
+            val diff = left.compareTo(right)
+            if (diff != 0) return diff
+        }
+        return 0
     }
 
     companion object {
-        private val PATTERN = Regex("^(?:android-)?v?(\\d+)\\.(\\d+)\\.(\\d+)(?:-([A-Za-z]+)(?:\\.(\\d+))?)?$")
+        private val PATTERN = Regex("^(?:android-)?v?(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.-]+))?$")
 
         fun parse(raw: String): OplSemVer? {
             val match = PATTERN.matchEntire(raw.trim()) ?: return null
+            val preRaw = match.groupValues[4].takeIf { it.isNotEmpty() }
+            val preSegments = if (preRaw != null) {
+                val split = preRaw.split('.')
+                if (split.any { it.isEmpty() }) return null
+                split.map { it.lowercase(Locale.ROOT) }
+            } else {
+                emptyList()
+            }
             return OplSemVer(
                 major = match.groupValues[1].toIntOrNull() ?: return null,
                 minor = match.groupValues[2].toIntOrNull() ?: return null,
                 patch = match.groupValues[3].toIntOrNull() ?: return null,
-                preTag = match.groupValues[4].takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT),
-                preNumber = match.groupValues[5].toIntOrNull(),
+                preParts = preSegments,
             )
         }
     }
@@ -230,7 +255,7 @@ class OplAppUpdater(
             .distinct()
             .mapNotNull { tag ->
                 val semVer = OplSemVer.parse(tag) ?: return@mapNotNull null
-                if (!includePrereleases && semVer.preTag != null) return@mapNotNull null
+                if (!includePrereleases && semVer.isPrerelease) return@mapNotNull null
                 semVer to tag
             }
             .sortedByDescending { it.first }
@@ -253,16 +278,19 @@ class OplAppUpdater(
                 ?.takeIf { it != downloadUrl && runCatching { requireAllowlistedHttpsUrl(it) }.isSuccess }
             val checksumFile = CHECKSUM_ASSETS.firstOrNull { it in names }
             val sha = checksumFile?.let { name ->
-                runCatching {
-                    val text = fetchAllowlistedBytes(
-                        url = "$downloadBaseUrl/$tag/$name",
-                        accept = "text/plain",
-                        apiHeaders = false,
-                        limitBytes = MAX_WEB_BYTES,
-                        errorPrefix = "读取校验摘要失败",
-                    ).toString(Charsets.UTF_8)
-                    parseChecksumFromText(text, EXPECTED_ASSET)
-                }.getOrNull()
+                candidateChecksumUrls(downloadBaseUrl, fallbackDownloadBaseUrl, tag, name)
+                    .firstNotNullOfOrNull { checksumUrl ->
+                        runCatching {
+                            val text = fetchAllowlistedBytes(
+                                url = checksumUrl,
+                                accept = "text/plain",
+                                apiHeaders = false,
+                                limitBytes = MAX_WEB_BYTES,
+                                errorPrefix = "读取校验摘要失败",
+                            ).toString(Charsets.UTF_8)
+                            parseChecksumFromText(text, EXPECTED_ASSET)
+                        }.getOrNull()
+                    }
             }
             return latestSeen to (
                 semVer to OplAppReleaseInfo(
@@ -273,7 +301,7 @@ class OplAppUpdater(
                     sizeBytes = 0L,
                     expectedSha256 = sha,
                     notes = "",
-                    prerelease = semVer.preTag != null,
+                    prerelease = semVer.isPrerelease,
                     fallbackDownloadUrl = fallbackUrl,
                     sourceLabel = sourceLabel,
                 )
@@ -604,9 +632,19 @@ class OplAppUpdater(
             "dl.medopl.com",
         )
 
-        private fun formatVersion(semVer: OplSemVer): String =
+        internal fun formatVersion(semVer: OplSemVer): String =
             "${semVer.major}.${semVer.minor}.${semVer.patch}" +
-                (semVer.preTag?.let { "-$it" + (semVer.preNumber?.let { n -> ".$n" } ?: "") } ?: "")
+                (if (semVer.preParts.isNotEmpty()) "-${semVer.preParts.joinToString(".")}" else "")
+
+        internal fun candidateChecksumUrls(
+            downloadBaseUrl: String,
+            fallbackDownloadBaseUrl: String?,
+            tag: String,
+            checksumFile: String,
+        ): List<String> = listOfNotNull(
+            "$downloadBaseUrl/$tag/$checksumFile",
+            fallbackDownloadBaseUrl?.let { "$it/$tag/$checksumFile" },
+        ).distinct().filter { url -> runCatching { requireAllowlistedHttpsUrl(url) }.isSuccess }
 
         internal fun parseAtomReleaseTags(xml: String, repo: String): List<String> {
             val pattern = Regex("/${Regex.escape(repo)}/releases/tag/([^\"<\\s?#]+)")
