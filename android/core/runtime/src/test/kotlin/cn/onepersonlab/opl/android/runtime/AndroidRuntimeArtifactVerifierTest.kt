@@ -24,6 +24,21 @@ class AndroidRuntimeArtifactVerifierTest {
         assertEquals(834_893_034L, manifest.artifactBytes)
         assertEquals("0.1.19", manifest.studioVersion)
         assertEquals("0.172.0", manifest.codexVersion)
+
+        val ciSignedManifest = AndroidRuntimeArtifactVerifier.verifySignedManifest(
+            manifestBytes,
+            fixture("manifest-ci.json.sig"),
+        )
+        assertEquals(manifest, ciSignedManifest)
+        assertEquals(2, AndroidRuntimeArtifactVerifier.trustedSignerKeys.size)
+
+        val untrustedError = assertThrows(IllegalArgumentException::class.java) {
+            AndroidRuntimeArtifactVerifier.verifySignedManifest(
+                manifestBytes,
+                fixture("manifest-untrusted.json.sig"),
+            )
+        }
+        assertEquals("Runtime signer does not match any pinned Ed25519 key", untrustedError.message)
     }
 
     @Test

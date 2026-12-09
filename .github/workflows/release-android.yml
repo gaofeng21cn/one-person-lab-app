@@ -248,7 +248,10 @@ jobs:
             printf '%s\n' "$SSHSIG_KEY" > "$key_file"
             chmod 600 "$key_file"
             ssh-keygen -Y sign -f "$key_file" -n opl-studio-android-runtime-v1 "$RUNTIME_MANIFEST"
-            printf '%s\n' 'opl@onepersonlab.cn ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJmVHoVORamPHEt9wkflSyh5aY9N3SAvbQ1vPdjrMU8/' > "$allowed_file"
+            {
+              printf '%s\n' 'opl@onepersonlab.cn ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJmVHoVORamPHEt9wkflSyh5aY9N3SAvbQ1vPdjrMU8/'
+              printf '%s\n' 'opl@onepersonlab.cn ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHQ8+e4nqlc04kolY0j7/UDhd/Ebk/xibOHJl9NRD+Le'
+            } > "$allowed_file"
             ssh-keygen -Y verify -f "$allowed_file" -I opl@onepersonlab.cn -n opl-studio-android-runtime-v1 -s "${RUNTIME_MANIFEST}.sig" < "$RUNTIME_MANIFEST"
           else
             echo "OPL_ANDROID_RUNTIME_SSHSIG_PRIVATE_KEY not configured; skipping SSHSIG signing."
