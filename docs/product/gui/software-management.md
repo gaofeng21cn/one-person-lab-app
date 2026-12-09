@@ -36,7 +36,7 @@ surface 计入 OPL 自有 MiniApp 数量。
 | --- | --- | --- |
 | 全部软件（默认） | 各来源的智能体、应用、效率扩展与连接通道 | 共用目录、统计、状态反馈与更新入口 |
 | OPL 软件 | OPL 维护的独立软件及 App 内置插件 | 按软件 owner 提供的生命周期管理 |
-| 其他来源 | 外部 Codex 扩展、Billion Context 等 DSH 扩展及其他渠道软件 | 通过对应的 Codex、pnpm、Homebrew 等原生管理器执行 |
+| 其他来源 | 外部 Codex 扩展、第三方 DSH 扩展及其他渠道软件 | 通过对应的 Codex、pnpm、Homebrew 等原生管理器执行 |
 | 运行组件 | 运行底座、产品依赖及内部组件 | 展示使用关系、维护者和当前状态，按所属产品或依赖管理器更新 |
 
 产品类型使用 owner 提供的 `software_type`，原生插件提供同一类别语义。Framework Package 的维护归属来自 `catalog_origin`、`origin_basis` 和 `catalog_source`。Studio 内置插件的维护归属来自 DSH profile 投影，权限和动作由实际来源、载体及软件 owner 决定。
