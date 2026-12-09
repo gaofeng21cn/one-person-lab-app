@@ -1,6 +1,6 @@
 # OPL App 发布与晋升 SOP
 
-本文件是 One Person Lab App 的发布与稳定版晋升操作规程。完整架构真值、同源周度晋升协议、三道稳定版验收门禁（净室 VM + 全页面 UI 巡检 + 认知签收）及 `v1.0.0` 标准 SemVer 纪元规则见权威规范 [`engine-update-and-release-channels.md`](engine-update-and-release-channels.md)；入口索引见 [发布路径与矩阵](release-paths.md)。所有 CI/CD 均由 4 个扁平工作流（[`ci.yml`](../../../.github/workflows/ci.yml)、[`release-stable.yml`](../../../.github/workflows/release-stable.yml)、[`release-nightly.yml`](../../../.github/workflows/release-nightly.yml)、[`release-webui.yml`](../../../.github/workflows/release-webui.yml)）与 `gaofeng21cn/opl-release` 通道晋升工具协同执行。
+本文件是 One Person Lab App 的发布与稳定版晋升操作规程。完整架构真值、同源周度晋升协议、三道稳定版验收门禁（净室 VM + 全页面 UI 巡检 + 认知签收）及 `v1.0.0` 标准 SemVer 纪元规则见权威规范 [`engine-update-and-release-channels.md`](engine-update-and-release-channels.md)；入口索引见 [发布路径与矩阵](release-paths.md)。所有 CI/CD 均由 5 个扁平工作流（[`ci.yml`](../../../.github/workflows/ci.yml)、[`release-stable.yml`](../../../.github/workflows/release-stable.yml)、[`release-nightly.yml`](../../../.github/workflows/release-nightly.yml)、[`release-webui.yml`](../../../.github/workflows/release-webui.yml)、[`release-android.yml`](../../../.github/workflows/release-android.yml)）与 `gaofeng21cn/opl-release` 通道晋升工具协同执行。
 
 ## 1. 先选入口与发版节奏（每日自动 Canary + 每周同源升 Stable）
 
@@ -18,7 +18,7 @@ OPL App 严格执行**“同源构建、同摘要晋升（Build Once, Promote Sa
 - **只查状态**：使用只读 `gh release view` / `gh run view`，不触发构建或资产写入。
 - **日常插件 / 前端快更（默认高频路径）**：在 `opl-studio` 走插件快更通道（`npm run dsh:plugins:bump` → Track 1/2 CI）；本机开发验证走 `npm run manual:plugins:apply`。
 - **每周 / 按需 `Canary → Stable` 同版本晋升与首装包自动刷新**：在 `opl-release` 由 `weekly-promote-stable.yml` 对目标 `<snapshot_id>` 完成净室 VM 首装登录与 7 域全页面 UI 走查后，原子更新 `channels/stable/manifest.json`；若本周框架或领域包相比当前 `Latest` 安装包发生实质演进，自动派发 `release-stable.yml` 重封装 `Standard` + `Full` 首装包（`oplShellFingerprint` 不变时存量客户端自动跳过整包重装，新用户直接下载最新基线）。
-- **低频桌面薄壳基线手动发版（`Standard` + `Full`）**：壳层大/中版本变更时手动派发 `release-stable.yml`，默认 `targets=all`，强制跑完净室 VM 首装登录 + 7 域全页面 UI 走查门禁后直发正式稳定版（若仅补全部分产物，传 `targets=standard|full|windows|linux|homebrew|webui` 与已分配的 `version`；纯快照刷新可传 `composition_run_id`）。
+- **低频桌面薄壳基线手动发版（`Standard` + `Full`）**：壳层大/中版本变更时手动派发 `release-stable.yml`，默认 `targets=all`，强制跑完净室 VM 首装登录 + 7 域全页面 UI 走查门禁后直发正式稳定版（若仅补全部分产物，传 `targets=standard|full|windows|linux|wsl-base|linux-full|windows-full|homebrew|webui|android` 与已分配的 `version`；纯快照刷新可传 `composition_run_id`）。
 - **按需壳层预发布（`release-nightly.yml`）**：每日定时已退役；仅在桌面壳层重构需跨机预验时手动 `workflow_dispatch`（若 `oplShellFingerprint` 与引导指纹未变且未传 `force_build=true`，直接回传 `stage=unchanged` 免构建）。
 - **独立 Docker WebUI**：使用 `release-webui.yml` 构建并推送多架构镜像（`linux/amd64`、`linux/arm64`），生成构建溯源 attestation。
 
@@ -36,7 +36,7 @@ OPL_APP_SHELL_ROOT=/Users/gaofeng/workspace/opl-studio npm run test:release
 说明：
 - `npm test` 检查测试归属（`test:ownership`）、产品 `tsconfig.json`、Codex 模型策略与仓根边界。
 - `npm run typecheck:release` 检查 `tsconfig.release.json` 列出的发布关键 TypeScript 脚本。
-- `npm run validate:workflows` 校验 4 个扁平工作流与 2 个 Action 的 YAML 语法、本地脚本引用及 `.opl-release.json` lanes 配置。
+- `npm run validate:workflows` 校验 5 个扁平工作流与 2 个 Action 的 YAML 语法、本地脚本引用及 `.opl-release.json` lanes 配置。
 
 ## 3. macOS 签名、公证与 Clean-VM 验收
 
@@ -48,7 +48,7 @@ OPL_APP_SHELL_ROOT=/Users/gaofeng/workspace/opl-studio npm run test:release
 ## 4. 公开资产与 Homebrew 同步
 
 - **GitHub Release 资产契约**：
-  - `publish-standard` 生成冻结安装器 `opl-install.sh`、`opl-app-component-manifest.json`（含 `shell_fingerprint`）、`opl-release-attestation.json`（含公证回执与组件清单 SHA-256），连同 macOS/Windows/Linux 安装包及 updater feed 上传。
+  - `publish-standard` 生成冻结安装器 `opl-install.sh`、`opl-app-component-manifest.json`（含 `shell_fingerprint`）、`opl-release-attestation.json`（含公证回执与组件清单 SHA-256），连同 macOS/Windows/Linux 安装包及 updater feed 上传；随后 `android` 作业追加已签名的 Android APK 与 ARM64 Zstd 运行时资产。
   - `publish-full` 下载同 tag 的 `opl-release-attestation.json`，生成 `opl-release-manifest.json`（`schema: opl_public_release_manifest.v1`、`package_kind: opl_full_first_install_macos_arm64`）并连同 Full DMG 一并上传，兼容 `install.sh` 校验。
 - **Homebrew Cask 推送**：统一使用 `scripts/push-homebrew-cask.mjs`（npm 别名 `npm run release:homebrew:push`），读取已公开 GitHub Release 资产与组件清单渲染 Cask，避免手工改 Tap 导致版本或摘要漂移。
 - **集中发布回执**：`release-stable.yml` 与 `release-nightly.yml` 完成后调用 `gaofeng21cn/opl-release` 回执工具回传完成状态（含 Nightly 未发生壳层变更时的 `stage=unchanged`）。
