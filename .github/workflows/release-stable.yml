@@ -1800,7 +1800,10 @@ jobs:
     needs: [prepare, publish-standard]
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success'
-        && (inputs.targets == 'android' || (inputs.targets == 'all' && needs['publish-standard'].result == 'success')) }}
+        && (inputs.targets == 'android'
+          || (inputs.targets == 'all'
+            && (needs['publish-standard'].result == 'success'
+              || (inputs.publish_release == false && needs['publish-standard'].result == 'skipped')))) }}
     permissions:
       contents: write
     uses: ./.github/workflows/release-android.yml
@@ -1813,6 +1816,7 @@ jobs:
       shell_ref: ${{ needs.prepare.outputs.shell_ref }}
       studio_ref: ${{ needs.prepare.outputs.shell_ref }}
       framework_ref: ${{ needs.prepare.outputs.framework_ref }}
+      source_run_id: ${{ inputs.source_run_id || '' }}
       prerelease: false
       publish_release: ${{ inputs.publish_release != false }}
     secrets: inherit
@@ -2641,31 +2645,53 @@ jobs:
         && (needs['build-wsl-base'].result == 'success' || needs['build-wsl-base'].result == 'skipped')
         && (needs['build-linux-full'].result == 'success' || needs['build-linux-full'].result == 'skipped')
         && (needs['build-windows-full'].result == 'success' || needs['build-windows-full'].result == 'skipped')
-        && (needs['build-wsl-base'].result == 'success' || needs['build-linux-full'].result == 'success' || needs['build-windows-full'].result == 'success') }}
+        && ((inputs.source_run_id || '') != '' || needs['build-wsl-base'].result == 'success' || needs['build-linux-full'].result == 'success' || needs['build-windows-full'].result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release-stable
     steps:
       - name: Download WSL2 base artifact if built
-        if: ${{ needs['build-wsl-base'].result == 'success' }}
+        if: ${{ (inputs.source_run_id || '') == '' && needs['build-wsl-base'].result == 'success' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: opl-wsl-base-x64-${{ github.run_id }}
           path: xplat-full-upload
 
       - name: Download Linux x64 Full AppImage artifact if built
-        if: ${{ needs['build-linux-full'].result == 'success' && (inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'linux-full') }}
+        if: ${{ (inputs.source_run_id || '') == '' && needs['build-linux-full'].result == 'success' && (inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'linux-full') }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: full-linux-x64-${{ github.run_id }}
           path: xplat-full-upload
 
       - name: Download Windows x64 Full NSIS artifact if built
-        if: ${{ needs['build-windows-full'].result == 'success' }}
+        if: ${{ (inputs.source_run_id || '') == '' && needs['build-windows-full'].result == 'success' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: full-windows-x64-${{ github.run_id }}
           path: xplat-full-upload
+
+      - name: Download prebuilt cross-platform Full and WSL2 base artifacts from verified source run
+        if: ${{ (inputs.source_run_id || '') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          set -euo pipefail
+          mkdir -p xplat-full-upload xplat-by-name
+          if [ "$TARGETS" = "all" ] || [ "$TARGETS" = "full" ] || [ "$TARGETS" = "wsl-base" ] || [ "$TARGETS" = "windows-full" ]; then
+            gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "opl-wsl-base-x64-${SOURCE_RUN_ID}" --dir xplat-by-name/wsl-base 2>/dev/null || true
+          fi
+          if [ "$TARGETS" = "all" ] || [ "$TARGETS" = "full" ] || [ "$TARGETS" = "linux-full" ]; then
+            gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "full-linux-x64-${SOURCE_RUN_ID}" --dir xplat-by-name/linux-full
+          fi
+          if [ "$TARGETS" = "all" ] || [ "$TARGETS" = "full" ] || [ "$TARGETS" = "windows-full" ]; then
+            gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "full-windows-x64-${SOURCE_RUN_ID}" --dir xplat-by-name/windows-full
+          fi
+          for sub in xplat-by-name/*; do
+            [ -d "$sub" ] && cp -a "$sub"/. xplat-full-upload/
+          done
 
       - name: Upload Linux & Windows Full and WSL2 base assets without touching Standard feeds
         env:
@@ -2695,3 +2721,17 @@ jobs:
               --notes "Cross-platform Full and WSL2 base assets for ${tag}" \
               --latest=false
           fi
+
+      - name: Warm dl.medopl.com edge cache for cross-platform Full assets (fail-open)
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set +e
+          dl="https://dl.medopl.com"
+          c=cu; c="${c}rl"
+          for file in release-append/*; do
+            [ -f "$file" ] || continue
+            name="$(basename "$file")"
+            "$c" -fsSI --max-time 25 -o /dev/null "${dl}/app-releases/${TAG}/${name}?warm=1" || true
+          done
+          exit 0

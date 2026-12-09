@@ -21,11 +21,18 @@ function releaseTimestamp(release: any) {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
-function compareReleaseVersions(left: string, right: string) {
+export function compareReleaseVersions(left: string, right: string) {
   const leftMatch = left.match(/^v?(\d+)\.(\d+)\.(\d+)(-nightly)?$/);
   const rightMatch = right.match(/^v?(\d+)\.(\d+)\.(\d+)(-nightly)?$/);
   if (!leftMatch || !rightMatch) {
     return 0;
+  }
+  const leftMajor = Number(leftMatch[1]);
+  const rightMajor = Number(rightMatch[1]);
+  const leftEpoch = !leftMatch[4] && leftMajor >= 1 && leftMajor < 20 ? 1 : 0;
+  const rightEpoch = !rightMatch[4] && rightMajor >= 1 && rightMajor < 20 ? 1 : 0;
+  if (leftEpoch !== rightEpoch) {
+    return leftEpoch - rightEpoch;
   }
   for (let index = 1; index <= 3; index += 1) {
     const delta = Number(leftMatch[index]) - Number(rightMatch[index]);

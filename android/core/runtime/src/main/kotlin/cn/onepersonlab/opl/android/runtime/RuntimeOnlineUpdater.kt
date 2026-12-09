@@ -56,18 +56,47 @@ object RuntimeOnlineUpdater {
     private const val MAX_MANIFEST_BYTES = 64 * 1024
     private const val MAX_SIGNATURE_BYTES = 16 * 1024
 
+    private data class ChannelRuntimeResult(
+        val candidate: RuntimeOnlineCandidate,
+        val isRollbackPin: Boolean,
+    )
+
+    internal fun pickPreferredCandidate(
+        channelCandidate: RuntimeOnlineCandidate?,
+        mirrorCandidate: RuntimeOnlineCandidate?,
+        isChannelRollbackPin: Boolean = false,
+    ): RuntimeOnlineCandidate? {
+        if (channelCandidate != null && isChannelRollbackPin) return channelCandidate
+        if (channelCandidate == null) return mirrorCandidate
+        if (mirrorCandidate == null) return channelCandidate
+        return if (compareStudioVersion(mirrorCandidate.manifest.studioVersion, channelCandidate.manifest.studioVersion) > 0) {
+            mirrorCandidate
+        } else {
+            channelCandidate
+        }
+    }
+
     fun checkLatest(
         currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
         channel: OplUpdateChannel = OplUpdateChannel.CANARY,
     ): RuntimeOnlineCandidate? {
-        val channelCandidate = runCatching { checkChannelManifest(currentActive, channel) }.getOrNull()
-        if (channelCandidate != null) return channelCandidate
+        val channelResult = runCatching { checkChannelManifest(currentActive, channel) }.getOrNull()
+        if (channelResult != null && channelResult.isRollbackPin) {
+            return channelResult.candidate
+        }
 
-        val mirrorCandidate = runCatching { checkPrimaryMirror(currentActive, channel.includePrereleases) }.getOrNull()
-        if (mirrorCandidate != null) return mirrorCandidate
+        val mirrorResult = runCatching { checkPrimaryMirror(currentActive, channel.includePrereleases) }
+        val bestEdge = pickPreferredCandidate(
+            channelCandidate = channelResult?.candidate,
+            mirrorCandidate = mirrorResult.getOrNull(),
+            isChannelRollbackPin = channelResult?.isRollbackPin == true,
+        )
+        if (bestEdge != null) return bestEdge
 
+        val primaryCheckedCleanly = mirrorResult.isSuccess
         var best: RuntimeOnlineCandidate? = null
         for (repo in REPOS) {
+            if (repo == PRIMARY_REPO && primaryCheckedCleanly) continue
             val apiUrl = "https://api.github.com/repos/$repo/releases?per_page=10"
             val releases = runCatching { fetchJsonArray(apiUrl) }.getOrNull()
             if (releases != null) {
@@ -121,7 +150,7 @@ object RuntimeOnlineUpdater {
     private fun checkChannelManifest(
         currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
         channel: OplUpdateChannel,
-    ): RuntimeOnlineCandidate? {
+    ): ChannelRuntimeResult? {
         val manifestBytes = fetchBytes(
             "$MIRROR_BASE_URL/channels/${channel.id}/manifest.json",
             MAX_WEB_BYTES,
@@ -144,7 +173,7 @@ object RuntimeOnlineUpdater {
         if (!candidate.manifest.artifactSha256.equals(pointer.archiveSha256, ignoreCase = true)) {
             return null
         }
-        return candidate
+        return ChannelRuntimeResult(candidate = candidate, isRollbackPin = pointer.isRollbackPin)
     }
 
     private fun githubReleaseDownloadBase(repo: String, tag: String): String =
@@ -259,14 +288,19 @@ object RuntimeOnlineUpdater {
             val sigBytes = runCatching { fetchBytes(sigUrl, MAX_SIGNATURE_BYTES) }
                 .getOrElse { err -> safeFallbackSig?.let { fetchBytes(it, MAX_SIGNATURE_BYTES) } ?: throw err }
             val parsed = AndroidRuntimeArtifactVerifier.verifySignedManifest(manifestBytes, sigBytes)
-            val installedSame = currentActive != null && currentActive.artifactSha256 == parsed.artifactSha256
+            val alreadyCurrentOrNewer = isAlreadyInstalledOrNotNewer(
+                installedSha256 = currentActive?.artifactSha256,
+                installedVersion = currentActive?.studioVersion,
+                candidateSha256 = parsed.artifactSha256,
+                candidateVersion = parsed.studioVersion,
+            )
             RuntimeOnlineCandidate(
                 tag = tag,
                 manifest = parsed,
                 manifestBytes = manifestBytes,
                 signatureBytes = sigBytes,
                 archiveUrl = archiveUrl,
-                alreadyInstalled = installedSame,
+                alreadyInstalled = alreadyCurrentOrNewer,
                 fallbackArchiveUrl = safeFallback,
                 sourceLabel = sourceLabel,
             )
@@ -529,11 +563,29 @@ object RuntimeOnlineUpdater {
         return 0
     }
 
+    internal fun isAlreadyInstalledOrNotNewer(
+        installedSha256: String?,
+        installedVersion: String?,
+        candidateSha256: String,
+        candidateVersion: String,
+    ): Boolean {
+        if (installedSha256 != null && installedSha256.equals(candidateSha256, ignoreCase = true)) {
+            return true
+        }
+        if (!installedVersion.isNullOrBlank() && compareStudioVersion(candidateVersion, installedVersion) < 0) {
+            return true
+        }
+        return false
+    }
+
     internal fun compareStudioVersion(left: String, right: String): Int {
-        val l = left.trim().removePrefix("v").split('-', limit = 2)
-        val r = right.trim().removePrefix("v").split('-', limit = 2)
+        val l = left.trim().replace(Regex("^(?:android-runtime-|android-)?v?", RegexOption.IGNORE_CASE), "").split('-', limit = 2)
+        val r = right.trim().replace(Regex("^(?:android-runtime-|android-)?v?", RegexOption.IGNORE_CASE), "").split('-', limit = 2)
         val lp = l[0].split('.').map { it.toIntOrNull() ?: 0 }
         val rp = r[0].split('.').map { it.toIntOrNull() ?: 0 }
+        val lEpoch = if (lp.getOrElse(0) { 0 } in 1..19) 1 else 0
+        val rEpoch = if (rp.getOrElse(0) { 0 } in 1..19) 1 else 0
+        if (lEpoch != rEpoch) return lEpoch.compareTo(rEpoch)
         for (i in 0 until maxOf(lp.size, rp.size)) {
             val diff = lp.getOrElse(i) { 0 }.compareTo(rp.getOrElse(i) { 0 })
             if (diff != 0) return diff

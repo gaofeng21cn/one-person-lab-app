@@ -237,9 +237,10 @@ internal fun OplAppShell(
             runCatching { RuntimeOnlineUpdater.checkLatest(runtimeManager.activeManifest(), channelOverride) }.getOrNull()
         }
         runtimeCandidate = found
+        val activeRuntimeVer = runtimeManager.activeManifest()?.studioVersion
         runtimeMessage = when {
             found == null -> if (silentIfCurrent) null else "暂未获取到${channelOverride.titleZh}已签名 Linux ARM64 运行环境。"
-            found.alreadyInstalled -> if (silentIfCurrent) null else "当前运行环境（v${found.manifest.studioVersion}）已是最新已签名版本。"
+            found.alreadyInstalled -> if (silentIfCurrent) null else "当前运行环境（v${activeRuntimeVer ?: found.manifest.studioVersion}）已是最新已签名版本。"
             else -> "发现新版运行环境 v${found.manifest.studioVersion}（${found.manifest.artifactBytes / (1024 * 1024)} MB · ${found.sourceLabel}）。"
         }
     }
@@ -253,8 +254,8 @@ internal fun OplAppShell(
             runtimeMessage = "未能获取已签名运行环境，请检查网络或使用本地导入。"
             return
         }
-        if (candidate.alreadyInstalled && snapshot.status == LocalRuntimeStatus.VERIFIED) {
-            bootRuntimeAndOpenSession()
+        if (candidate.alreadyInstalled && (snapshot.status == LocalRuntimeStatus.VERIFIED || snapshot.status == LocalRuntimeStatus.RUNNING)) {
+            if (snapshot.status == LocalRuntimeStatus.VERIFIED) bootRuntimeAndOpenSession()
             return
         }
         val wasRunning = snapshot.status == LocalRuntimeStatus.RUNNING

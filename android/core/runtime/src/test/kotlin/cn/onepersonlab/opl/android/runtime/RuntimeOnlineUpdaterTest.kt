@@ -147,4 +147,59 @@ class RuntimeOnlineUpdaterTest {
         assertTrue(RuntimeOnlineUpdater.isPrereleaseVersionOrTag("android-v1.0.1-beta.4"))
         assertTrue(RuntimeOnlineUpdater.isPrereleaseVersionOrTag("0.1.22-rc.1"))
     }
+
+    @Test
+    fun preventsRuntimeVersionDowngradeAndHonorsRollbackPins() {
+        assertTrue(RuntimeOnlineUpdater.compareStudioVersion("1.0.2", "0.1.22") > 0)
+        assertTrue(RuntimeOnlineUpdater.compareStudioVersion("1.0.0", "26.12.5") > 0)
+        assertFalse(
+            RuntimeOnlineUpdater.isAlreadyInstalledOrNotNewer(
+                installedSha256 = "a".repeat(64),
+                installedVersion = "0.1.22",
+                candidateSha256 = "b".repeat(64),
+                candidateVersion = "1.0.2",
+            ),
+        )
+        // Downgrade candidate (0.1.22 when 1.0.2 is already active) must be marked alreadyInstalled=true
+        assertTrue(
+            RuntimeOnlineUpdater.isAlreadyInstalledOrNotNewer(
+                installedSha256 = "b".repeat(64),
+                installedVersion = "1.0.2",
+                candidateSha256 = "a".repeat(64),
+                candidateVersion = "0.1.22",
+            ),
+        )
+        // Same version with different SHA (hotfix rebuild) remains upgradable
+        assertFalse(
+            RuntimeOnlineUpdater.isAlreadyInstalledOrNotNewer(
+                installedSha256 = "a".repeat(64),
+                installedVersion = "1.0.2",
+                candidateSha256 = "c".repeat(64),
+                candidateVersion = "1.0.2",
+            ),
+        )
+
+        val sha = "d".repeat(64)
+        val rolledJson = """
+            {
+              "schema": "opl_channel_manifest.v1",
+              "channel": "stable",
+              "snapshot_id": "2026-12-09T05-00-00Z-s1",
+              "rolled_back_from": "2026-12-09T08-00-00Z-s2",
+              "android_runtime": {
+                "studio_version": "1.0.1",
+                "release_tag": "v1.0.1",
+                "archive_asset": "opl-studio-android-1.0.1-linux-arm64.tar.zst",
+                "archive_sha256": "sha256:$sha",
+                "manifest_asset": "opl-studio-android-1.0.1-linux-arm64.tar.zst.json",
+                "signature_asset": "opl-studio-android-1.0.1-linux-arm64.tar.zst.json.sig",
+                "signature_namespace": "opl-studio-android-runtime-v1",
+                "mirror_base_path": "/app-releases/v1.0.1",
+                "prerelease": false
+              }
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val rolledPointer = OplUpdateChannelStore.parseAndroidRuntimePointer(rolledJson, OplUpdateChannel.STABLE)
+        assertTrue(rolledPointer?.isRollbackPin == true)
+    }
 }

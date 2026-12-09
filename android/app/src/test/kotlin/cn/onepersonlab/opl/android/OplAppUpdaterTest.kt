@@ -139,4 +139,51 @@ class OplAppUpdaterTest {
             assertEquals(1_000_099, BuildConfig.VERSION_CODE)
         }
     }
+
+    @Test
+    fun ranksEpoch1AboveLegacyCalendarBacklogAndPrefersNewerMirrorOverLaggingChannel() {
+        val vEpoch1Ga = requireNotNull(OplSemVer.parse("v1.0.2"))
+        val vEpoch1Beta = requireNotNull(OplSemVer.parse("android-v1.0.1-beta.6"))
+        val vLegacyCal = requireNotNull(OplSemVer.parse("v26.12.5"))
+        val vEpoch0 = requireNotNull(OplSemVer.parse("v0.5.0"))
+        assertTrue("Epoch-1 GA must outrank legacy 26.x calendar release", vEpoch1Ga > vLegacyCal)
+        assertTrue("Epoch-1 beta must outrank legacy 26.x calendar release", vEpoch1Beta > vLegacyCal)
+        assertTrue("Epoch-1 must outrank 0.x", vEpoch1Ga > vEpoch0)
+
+        val calendarBacklog = (1..10).map { "v26.12.$it" }
+        val feedTags = calendarBacklog + listOf("android-v1.0.1-beta.6", "v1.0.2")
+        val prioritizedCanary = OplAppUpdater.prioritizeCarrierTags(feedTags, includePrereleases = true)
+        assertEquals("v1.0.2", prioritizedCanary[0].second)
+        assertEquals("android-v1.0.1-beta.6", prioritizedCanary[1].second)
+
+        val prioritizedStable = OplAppUpdater.prioritizeCarrierTags(feedTags, includePrereleases = false)
+        assertEquals("v1.0.2", prioritizedStable[0].second)
+        assertFalse(prioritizedStable.any { it.second.contains("beta") })
+
+        val channelLagging = requireNotNull(OplSemVer.parse("1.0.1-beta.4")) to OplAppReleaseInfo(
+            tag = "android-v1.0.1-beta.4",
+            version = "1.0.1-beta.4",
+            assetName = OplAppUpdater.EXPECTED_ASSET,
+            downloadUrl = "${OplAppUpdater.MIRROR_BASE_URL}/app-releases/android-v1.0.1-beta.4/${OplAppUpdater.EXPECTED_ASSET}",
+            sizeBytes = 0L,
+            expectedSha256 = "a".repeat(64),
+            notes = "",
+            prerelease = true,
+        )
+        val mirrorNewer = vEpoch1Ga to OplAppReleaseInfo(
+            tag = "v1.0.2",
+            version = "1.0.2",
+            assetName = OplAppUpdater.EXPECTED_ASSET,
+            downloadUrl = "${OplAppUpdater.MIRROR_BASE_URL}/app-releases/v1.0.2/${OplAppUpdater.EXPECTED_ASSET}",
+            sizeBytes = 0L,
+            expectedSha256 = "b".repeat(64),
+            notes = "",
+            prerelease = false,
+        )
+        val picked = OplAppUpdater.selectPreferredCarrierCandidate(channelLagging, mirrorNewer, isChannelRollbackPin = false)
+        assertEquals("v1.0.2", picked?.second?.tag)
+
+        val pinned = OplAppUpdater.selectPreferredCarrierCandidate(channelLagging, mirrorNewer, isChannelRollbackPin = true)
+        assertEquals("android-v1.0.1-beta.4", pinned?.second?.tag)
+    }
 }

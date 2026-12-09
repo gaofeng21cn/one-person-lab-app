@@ -6,7 +6,12 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { buildFallbackReleaseNotes, validatePreparedReleaseNotes } from '../../scripts/release-notes-ai-writer/fallback-chain.ts';
 import { extractLocalizedReleaseNotes, stripLocalizedReleaseNotes } from '../../scripts/release-notes-ai-writer/markdown-normalization.ts';
-import { enrichInstallerSizesInMarkdown } from '../../scripts/refresh-full-release-notes.ts';
+import {
+  buildGenerateFullReleaseNotesArgs,
+  compareStableReleaseTagOrder,
+  enrichInstallerSizesInMarkdown,
+} from '../../scripts/refresh-full-release-notes.ts';
+import { compareReleaseVersions } from '../../scripts/release-notes/tags.ts';
 import { stableInstallCommand } from './app-release-boundary-cases/release-notes-fixtures.ts';
 import type { ReleaseNotesEvidence } from '../../scripts/release-notes/types.ts';
 
@@ -217,4 +222,64 @@ test('the new Stable chain fills missing installer guide and compare links when 
   assert.ok(result.notes.includes(stableInstallCommand));
   assert.ok(result.notes.includes(evidence.full_changelog_url!));
   validatePreparedReleaseNotes(result.notes, evidence);
+});
+
+test('refresh-full-release-notes binds --full-payload-authority, enriches 5-platform installer sizes, and orders Epoch-1 tags above calendar tags', (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-refresh-notes-args-'));
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+
+  const manifestPath = path.join(tempDir, 'opl-release-manifest.json');
+  fs.writeFileSync(manifestPath, JSON.stringify({ schema: 'opl_public_release_manifest.v1', version: '1.0.2' }));
+  const argsWithManifest = buildGenerateFullReleaseNotesArgs({
+    version: '1.0.2',
+    tag: 'v1.0.2',
+    shellRoot: 'shells/opl-studio',
+    appRef: 'a'.repeat(40),
+    shellRef: 'b'.repeat(40),
+    evidencePath: path.join(tempDir, 'evidence.json'),
+    notesPath: path.join(tempDir, 'notes.md'),
+    prevTag: 'v1.0.1',
+    fullManifestPath: manifestPath,
+    tempDir,
+  });
+  assert.ok(argsWithManifest.includes('--full-payload-authority'));
+  assert.ok(!argsWithManifest.includes('--full-package-manifest'));
+  assert.equal(argsWithManifest[argsWithManifest.indexOf('--full-payload-authority') + 1], manifestPath);
+
+  const argsFallback = buildGenerateFullReleaseNotesArgs({
+    version: '1.0.2',
+    tag: 'v1.0.2',
+    shellRoot: 'shells/opl-studio',
+    appRef: 'a'.repeat(40),
+    shellRef: 'b'.repeat(40),
+    evidencePath: path.join(tempDir, 'evidence2.json'),
+    notesPath: path.join(tempDir, 'notes2.md'),
+    tempDir,
+  });
+  const fallbackAuthority = argsFallback[argsFallback.indexOf('--full-payload-authority') + 1]!;
+  assert.ok(fs.existsSync(fallbackAuthority));
+
+  assert.ok(compareStableReleaseTagOrder('v1.0.1', 'v26.12.5') > 0);
+  assert.ok(compareStableReleaseTagOrder('v1.0.1', 'v1.0.2') < 0);
+  assert.ok(compareReleaseVersions('v26.12.5', 'v1.0.0') < 0);
+  assert.ok(compareReleaseVersions('v1.0.1', 'v1.0.2') < 0);
+
+  const md = [
+    '- `One-Person-Lab-Full-1.0.2-win-x64.exe`',
+    '- `One-Person-Lab-Full-1.0.2-linux-x64.AppImage`',
+    '- `One-Person-Lab-1.0.2-linux-x64.AppImage`',
+    '- `OnePersonLab-Android-arm64.apk`',
+    '- `opl-studio-android-1.0.2-linux-arm64.tar.zst`',
+  ].join('\n');
+  const enriched = enrichInstallerSizesInMarkdown(md, '1.0.2', [
+    { name: 'One-Person-Lab-Full-1.0.2-win-x64.exe', size: 1_450_000_000 },
+    { name: 'One-Person-Lab-Full-1.0.2-linux-x64.AppImage', size: 820_000_000 },
+    { name: 'One-Person-Lab-1.0.2-linux-x64.AppImage', size: 210_000_000 },
+    { name: 'OnePersonLab-Android-arm64.apk', size: 42_000_000 },
+    { name: 'opl-studio-android-1.0.2-linux-arm64.tar.zst', size: 410_000_000 },
+  ]);
+  assert.match(enriched, /`One-Person-Lab-Full-1\.0\.2-win-x64\.exe`（1\.45 GB）/);
+  assert.match(enriched, /`One-Person-Lab-Full-1\.0\.2-linux-x64\.AppImage`（782 MiB \/ 820\.00 MB）/);
+  assert.match(enriched, /`OnePersonLab-Android-arm64\.apk`（40 MiB \/ 42\.00 MB）/);
+  assert.match(enriched, /`opl-studio-android-1\.0\.2-linux-arm64\.tar\.zst`（391 MiB \/ 410\.00 MB）/);
 });

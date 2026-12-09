@@ -31,8 +31,14 @@ export function enrichInstallerSizesInMarkdown(markdown: string, version: string
   const targets = [
     `One-Person-Lab-Full-${version}-mac-arm64.dmg`,
     `One-Person-Lab-${version}-mac-arm64.dmg`,
+    `One-Person-Lab-Full-${version}-win-x64.exe`,
     `One-Person-Lab-${version}-win-x64.exe`,
+    `One-Person-Lab-Full-${version}-linux-x64.AppImage`,
+    `One-Person-Lab-${version}-linux-x64.AppImage`,
     `One-Person-Lab-${version}-linux-x64.deb`,
+    'OnePersonLab-Android-arm64.apk',
+    `opl-studio-android-${version}-linux-arm64.tar.zst`,
+    'opl-wsl-base-x64.tar.zst',
   ];
   for (const fileName of targets) {
     const size = sizeByName.get(fileName);
@@ -44,6 +50,59 @@ export function enrichInstallerSizesInMarkdown(markdown: string, version: string
     enriched = enriched.replace(pattern, `${bareCode}（${label}）`);
   }
   return enriched;
+}
+
+export function compareStableReleaseTagOrder(leftTag: string, rightTag: string): number {
+  const parse = (raw: string) => {
+    const m = raw.trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/);
+    if (!m) return null;
+    const major = Number(m[1]);
+    const minor = Number(m[2]);
+    const patch = Number(m[3]);
+    const epoch = major >= 1 && major < 20 ? 1 : 0;
+    return [epoch, major, minor, patch] as const;
+  };
+  const l = parse(leftTag);
+  const r = parse(rightTag);
+  if (!l || !r) return 0;
+  for (let i = 0; i < l.length; i += 1) {
+    if (l[i] !== r[i]) return l[i]! - r[i]!;
+  }
+  return 0;
+}
+
+export function buildGenerateFullReleaseNotesArgs(options: {
+  version: string;
+  tag: string;
+  shellRoot: string;
+  appRef: string;
+  shellRef: string;
+  evidencePath: string;
+  notesPath: string;
+  prevTag?: string;
+  fullManifestPath?: string;
+  tempDir: string;
+}): string[] {
+  let authorityPath = options.fullManifestPath?.trim() || '';
+  if (!authorityPath || !fs.existsSync(authorityPath)) {
+    authorityPath = path.join(options.tempDir, 'fallback-full-payload-authority.json');
+    fs.writeFileSync(authorityPath, '{}\n', 'utf8');
+  }
+  const genArgs = [
+    '--experimental-strip-types',
+    'scripts/generate-release-notes.ts',
+    '--version', options.version,
+    '--channel', 'stable',
+    '--current-tag', options.tag,
+    '--shell-root', options.shellRoot,
+    '--current-app-ref', options.appRef,
+    '--current-shell-ref', options.shellRef,
+    '--full-payload-authority', authorityPath,
+    '--evidence-output', options.evidencePath,
+    '--output', options.notesPath,
+  ];
+  if (options.prevTag) genArgs.push('--previous-tag', options.prevTag);
+  return genArgs;
 }
 
 async function main() {
@@ -75,11 +134,14 @@ async function main() {
     try {
       const rawReleases = execFileSync(
         'gh',
-        ['release', 'list', '--repo', values.repo!, '--limit', '20', '--json', 'tagName,isDraft,isPrerelease'],
+        ['release', 'list', '--repo', values.repo!, '--limit', '40', '--json', 'tagName,isDraft,isPrerelease'],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
       );
       const parsed = JSON.parse(rawReleases) as Array<{ tagName: string; isDraft: boolean; isPrerelease: boolean }>;
-      prevTag = parsed.find((r) => !r.isDraft && !r.isPrerelease && r.tagName !== tag && /^v\d+\.\d+\.\d+$/.test(r.tagName))?.tagName ?? '';
+      prevTag = parsed
+        .filter((r) => !r.isDraft && !r.isPrerelease && r.tagName !== tag && /^v\d+\.\d+\.\d+$/.test(r.tagName))
+        .filter((r) => compareStableReleaseTagOrder(r.tagName, tag) < 0)
+        .sort((a, b) => compareStableReleaseTagOrder(b.tagName, a.tagName))[0]?.tagName ?? '';
     } catch {
       prevTag = '';
     }
@@ -88,23 +150,18 @@ async function main() {
     const notesPath = path.join(tempDir, 'full-notes.md');
     const receiptPath = path.join(tempDir, 'full-notes-receipt.json');
 
-    const genArgs = [
-      '--experimental-strip-types',
-      'scripts/generate-release-notes.ts',
-      '--version', version,
-      '--channel', 'stable',
-      '--current-tag', tag,
-      '--shell-root', values['shell-root']!,
-      '--current-app-ref', values['app-ref']!,
-      '--current-shell-ref', values['shell-ref']!,
-      '--include-full-package',
-      '--evidence-output', evidencePath,
-      '--output', notesPath,
-    ];
-    if (prevTag) genArgs.push('--previous-tag', prevTag);
-    if (values['full-manifest'] && fs.existsSync(values['full-manifest'])) {
-      genArgs.push('--full-package-manifest', values['full-manifest']);
-    }
+    const genArgs = buildGenerateFullReleaseNotesArgs({
+      version,
+      tag,
+      shellRoot: values['shell-root']!,
+      appRef: values['app-ref']!,
+      shellRef: values['shell-ref']!,
+      evidencePath,
+      notesPath,
+      prevTag,
+      fullManifestPath: values['full-manifest'],
+      tempDir,
+    });
 
     const genRun = spawnSync(process.execPath, genArgs, { encoding: 'utf8' });
     if (genRun.status !== 0) {

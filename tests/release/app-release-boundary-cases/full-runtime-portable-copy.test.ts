@@ -207,6 +207,7 @@ test('Full staging clone and ditto fallback preserve metadata and independent fi
   try {
     fs.mkdirSync(path.dirname(executable), { recursive: true });
     fs.writeFileSync(executable, 'original', { mode: 0o755 });
+    fs.chmodSync(executable, 0o755);
     fs.symlinkSync('tool', path.join(source, 'bin', 'link'));
     assert.equal(spawnSync('xattr', ['-w', 'org.opl.test', 'preserved', executable]).status, 0);
     copyAppBundleForDmg(source, target);

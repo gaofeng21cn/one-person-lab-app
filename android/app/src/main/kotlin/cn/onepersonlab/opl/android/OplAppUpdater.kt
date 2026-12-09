@@ -52,8 +52,10 @@ internal data class OplSemVer(
     val preParts: List<String> = emptyList(),
 ) : Comparable<OplSemVer> {
     val isPrerelease: Boolean get() = preParts.isNotEmpty()
+    val epoch: Int get() = if (major in 1..19) 1 else 0
 
     override fun compareTo(other: OplSemVer): Int {
+        compareValues(epoch, other.epoch).let { if (it != 0) return it }
         compareValues(major, other.major).let { if (it != 0) return it }
         compareValues(minor, other.minor).let { if (it != 0) return it }
         compareValues(patch, other.patch).let { if (it != 0) return it }
@@ -133,6 +135,17 @@ class OplAppUpdater(
     fun checkForUpdate(channel: OplUpdateChannel): OplAppUpdateCheckResult =
         checkForUpdate(includePrereleases = channel.includePrereleases, channel = channel)
 
+    private data class ChannelCarrierResult(
+        val candidate: Pair<OplSemVer, OplAppReleaseInfo>,
+        val isRollbackPin: Boolean,
+    )
+
+    private data class FeedCheckResult(
+        val latestTagSeen: String?,
+        val candidate: Pair<OplSemVer, OplAppReleaseInfo>?,
+        val authoritativeComplete: Boolean,
+    )
+
     fun checkForUpdate(
         includePrereleases: Boolean = true,
         channel: OplUpdateChannel? = null,
@@ -142,17 +155,20 @@ class OplAppUpdater(
         var latestTagSeen: String? = null
         var succeededAny = false
         var lastError: Throwable? = null
+        var channelRollbackPinned = false
+        var mirrorAuthoritativeComplete = false
 
         if (channel != null) {
-            val channelCandidate = runCatching { checkViaChannelManifest(channel) }.getOrNull()
-            if (channelCandidate != null) {
+            val channelResult = runCatching { checkViaChannelManifest(channel) }.getOrNull()
+            if (channelResult != null) {
                 succeededAny = true
-                latestTagSeen = channelCandidate.second.tag
-                best = channelCandidate
+                latestTagSeen = channelResult.candidate.second.tag
+                best = channelResult.candidate
+                channelRollbackPinned = channelResult.isRollbackPin
             }
         }
 
-        if (best == null) {
+        if (!channelRollbackPinned) {
             val mirrorResult = runCatching {
                 checkViaFeeds(
                     atomUrl = "$MIRROR_BASE_URL/feeds/one-person-lab-app/releases.atom",
@@ -164,18 +180,29 @@ class OplAppUpdater(
                 )
             }
             if (mirrorResult.isSuccess) {
-                val (seenTag, candidate) = mirrorResult.getOrThrow()
-                if (seenTag != null) latestTagSeen = seenTag
-                if (candidate != null) {
+                val feed = mirrorResult.getOrThrow()
+                if (feed.authoritativeComplete) {
                     succeededAny = true
-                    best = candidate
+                    mirrorAuthoritativeComplete = true
+                }
+                if (feed.latestTagSeen != null && (best == null || (feed.candidate != null && feed.candidate.first > best.first))) {
+                    latestTagSeen = feed.latestTagSeen
+                }
+                if (feed.candidate != null) {
+                    succeededAny = true
+                    best = selectPreferredCarrierCandidate(
+                        channelCandidate = best,
+                        mirrorCandidate = feed.candidate,
+                        isChannelRollbackPin = false,
+                    )
+                    latestTagSeen = best?.second?.tag ?: latestTagSeen
                 }
             } else {
                 lastError = mirrorResult.exceptionOrNull()
             }
         }
 
-        if (best == null) {
+        if (best == null && !mirrorAuthoritativeComplete) {
             val apiResult = runCatching {
                 val body = fetchAllowlistedBytes(
                     url = "https://api.github.com/repos/$REPO/releases?per_page=20",
@@ -235,9 +262,9 @@ class OplAppUpdater(
                 }
                 if (atomResult.isSuccess) {
                     succeededAny = true
-                    val (seenTag, candidate) = atomResult.getOrThrow()
-                    if (seenTag != null) latestTagSeen = seenTag
-                    if (candidate != null) best = candidate
+                    val feed = atomResult.getOrThrow()
+                    if (feed.latestTagSeen != null) latestTagSeen = feed.latestTagSeen
+                    if (feed.candidate != null) best = feed.candidate
                 } else {
                     lastError = atomResult.exceptionOrNull()
                 }
@@ -256,7 +283,7 @@ class OplAppUpdater(
 
     private fun checkViaChannelManifest(
         channel: OplUpdateChannel,
-    ): Pair<OplSemVer, OplAppReleaseInfo>? {
+    ): ChannelCarrierResult? {
         val manifestBytes = fetchAllowlistedBytes(
             url = "$MIRROR_BASE_URL/channels/${channel.id}/manifest.json",
             accept = "application/json",
@@ -270,7 +297,7 @@ class OplAppUpdater(
         val downloadUrl = "$MIRROR_BASE_URL${pointer.mirrorBasePath}/${pointer.apkAsset}"
         requireAllowlistedHttpsUrl(downloadUrl)
         val fallbackUrl = "https://github.com/$REPO/releases/download/${pointer.releaseTag}/${pointer.apkAsset}"
-        return semVer to OplAppReleaseInfo(
+        val candidate = semVer to OplAppReleaseInfo(
             tag = pointer.releaseTag,
             version = formatVersion(semVer),
             assetName = EXPECTED_ASSET,
@@ -282,6 +309,7 @@ class OplAppUpdater(
             fallbackDownloadUrl = fallbackUrl,
             sourceLabel = SOURCE_MIRROR,
         )
+        return ChannelCarrierResult(candidate = candidate, isRollbackPin = pointer.isRollbackPin)
     }
 
     private fun checkViaFeeds(
@@ -291,7 +319,7 @@ class OplAppUpdater(
         fallbackDownloadBaseUrl: String?,
         sourceLabel: String,
         includePrereleases: Boolean,
-    ): Pair<String?, Pair<OplSemVer, OplAppReleaseInfo>?> {
+    ): FeedCheckResult {
         val atomXml = fetchAllowlistedBytes(
             url = atomUrl,
             accept = "application/atom+xml, application/xml, text/xml",
@@ -300,15 +328,9 @@ class OplAppUpdater(
             errorPrefix = "检查应用更新失败",
         ).toString(Charsets.UTF_8)
         val tags = parseAtomReleaseTags(atomXml, REPO)
-        val prioritized = (tags.filter { it.contains("android", ignoreCase = true) } + tags)
-            .distinct()
-            .mapNotNull { tag ->
-                val semVer = OplSemVer.parse(tag) ?: return@mapNotNull null
-                if (!includePrereleases && semVer.isPrerelease) return@mapNotNull null
-                semVer to tag
-            }
-            .sortedByDescending { it.first }
+        val prioritized = prioritizeCarrierTags(tags, includePrereleases)
         val latestSeen = prioritized.firstOrNull()?.second
+        var hadExpandedFetchFailure = false
         for ((semVer, tag) in prioritized.take(8)) {
             val html = runCatching {
                 fetchAllowlistedBytes(
@@ -318,7 +340,10 @@ class OplAppUpdater(
                     limitBytes = MAX_WEB_BYTES,
                     errorPrefix = "读取发行资产失败",
                 ).toString(Charsets.UTF_8)
-            }.getOrNull() ?: continue
+            }.getOrElse {
+                hadExpandedFetchFailure = true
+                null
+            } ?: continue
             val names = parseExpandedAssetNames(html, REPO, tag)
             if (EXPECTED_ASSET !in names) continue
             val downloadUrl = "$downloadBaseUrl/$tag/$EXPECTED_ASSET"
@@ -341,8 +366,9 @@ class OplAppUpdater(
                         }.getOrNull()
                     }
             }
-            return latestSeen to (
-                semVer to OplAppReleaseInfo(
+            return FeedCheckResult(
+                latestTagSeen = latestSeen,
+                candidate = semVer to OplAppReleaseInfo(
                     tag = tag,
                     version = formatVersion(semVer),
                     assetName = EXPECTED_ASSET,
@@ -353,10 +379,15 @@ class OplAppUpdater(
                     prerelease = semVer.isPrerelease,
                     fallbackDownloadUrl = fallbackUrl,
                     sourceLabel = sourceLabel,
-                )
+                ),
+                authoritativeComplete = true,
             )
         }
-        return latestSeen to null
+        return FeedCheckResult(
+            latestTagSeen = latestSeen,
+            candidate = null,
+            authoritativeComplete = tags.isNotEmpty() && !hadExpandedFetchFailure,
+        )
     }
 
     fun downloadAndVerify(
@@ -746,6 +777,34 @@ class OplAppUpdater(
                 if (file == assetName) return digest
             }
             return null
+        }
+
+        internal fun prioritizeCarrierTags(
+            tags: List<String>,
+            includePrereleases: Boolean,
+        ): List<Pair<OplSemVer, String>> = (
+            tags.filter { it.contains("android", ignoreCase = true) } + tags
+            )
+            .distinct()
+            .mapNotNull { tag ->
+                val semVer = OplSemVer.parse(tag) ?: return@mapNotNull null
+                if (!includePrereleases && semVer.isPrerelease) return@mapNotNull null
+                semVer to tag
+            }
+            .sortedWith(
+                compareByDescending<Pair<OplSemVer, String>> { it.first }
+                    .thenByDescending { it.second.startsWith("v", ignoreCase = true) },
+            )
+
+        internal fun selectPreferredCarrierCandidate(
+            channelCandidate: Pair<OplSemVer, OplAppReleaseInfo>?,
+            mirrorCandidate: Pair<OplSemVer, OplAppReleaseInfo>?,
+            isChannelRollbackPin: Boolean = false,
+        ): Pair<OplSemVer, OplAppReleaseInfo>? {
+            if (channelCandidate != null && isChannelRollbackPin) return channelCandidate
+            if (channelCandidate == null) return mirrorCandidate
+            if (mirrorCandidate == null) return channelCandidate
+            return if (mirrorCandidate.first > channelCandidate.first) mirrorCandidate else channelCandidate
         }
 
         internal fun isCandidateNewer(
