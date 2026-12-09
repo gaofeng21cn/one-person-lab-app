@@ -160,6 +160,14 @@ internal fun OplAppShell(
         }
     }
 
+    fun clearStaleRemoteMessageIfOnline(status: LocalRemoteAccessStatus?) {
+        if (status?.status in setOf("connected", "online", "ready") &&
+            runtimeMessage?.let { it.startsWith("已触发远控重连") || it.startsWith("远控重连失败") } == true
+        ) {
+            runtimeMessage = null
+        }
+    }
+
     suspend fun bootRuntimeAndOpenSession() {
         if (starting) return
         starting = true
@@ -232,6 +240,7 @@ internal fun OplAppShell(
     }
 
     suspend fun installOnlineRuntime() {
+        if (runtimeProgress != null || starting) return
         val candidate = runtimeCandidate ?: withContext(Dispatchers.IO) {
             runCatching { RuntimeOnlineUpdater.checkLatest(runtimeManager.activeManifest()) }.getOrNull()
         }.also { runtimeCandidate = it }
@@ -282,6 +291,7 @@ internal fun OplAppShell(
                 } else installed.detail
                 if (installed.status == LocalRuntimeStatus.VERIFIED) {
                     bootRuntimeAndOpenSession()
+                    if (session != null) showControlSheet = false
                 }
             },
             onFailure = { err ->
@@ -347,7 +357,7 @@ internal fun OplAppShell(
         val unsubscribe = runtimeManager.addSnapshotListener { updated ->
             scope.launch(Dispatchers.Main.immediate) {
                 snapshot = updated
-                if (updated.status != LocalRuntimeStatus.RUNNING) {
+                if (updated.status != LocalRuntimeStatus.RUNNING && !starting) {
                     session = null
                     OplRuntimeForegroundService.runtimeStopped(context)
                 } else if (session == null && !starting && !autoOpeningSession) {
@@ -395,6 +405,7 @@ internal fun OplAppShell(
                         if (reconciledRemote != null) {
                             withContext(Dispatchers.Main.immediate) {
                                 remoteStatus = reconciledRemote
+                                clearStaleRemoteMessageIfOnline(reconciledRemote)
                             }
                         }
                     }
@@ -467,7 +478,7 @@ internal fun OplAppShell(
                     scope.launch {
                         remoteStatus = withContext(Dispatchers.IO) {
                             runCatching { runtimeManager.remoteAccessStatus() }.getOrNull()
-                        }
+                        }.also { clearStaleRemoteMessageIfOnline(it) }
                     }
                     showControlSheet = true
                 },
@@ -524,7 +535,7 @@ internal fun OplAppShell(
                 scope.launch {
                     remoteStatus = withContext(Dispatchers.IO) {
                         runCatching { runtimeManager.remoteAccessStatus() }.getOrNull()
-                    }
+                    }.also { clearStaleRemoteMessageIfOnline(it) }
                 }
             },
             onReconnectRemote = {
@@ -547,7 +558,10 @@ internal fun OplAppShell(
             onToggleRemote = { enable ->
                 scope.launch {
                     runCatching { withContext(Dispatchers.IO) { runtimeManager.setRemoteAccess(enable) } }
-                        .onSuccess { remoteStatus = it }
+                        .onSuccess {
+                            remoteStatus = it
+                            clearStaleRemoteMessageIfOnline(it)
+                        }
                         .onFailure { runtimeMessage = it.message }
                 }
             },

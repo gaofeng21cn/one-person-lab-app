@@ -76,6 +76,16 @@ class RuntimeOnlineUpdaterTest {
     }
 
     @Test
+    fun prioritizesUnifiedLatestTagsAheadOfLargeBacklogOfBetaTags() {
+        val tags = listOf("v1.0.2", "v1.0.1") + (10 downTo 1).map { "android-v1.0.1-beta.$it" }
+        val prioritized = RuntimeOnlineUpdater.prioritizeFeedTags(tags)
+        assertEquals("v1.0.2", prioritized.first())
+        assertTrue("v1.0.2" in prioritized)
+        assertTrue("v1.0.1" in prioritized)
+        assertTrue("android-v1.0.1-beta.10" in prioritized)
+    }
+
+    @Test
     fun allowsOfficialGithubAndMirrorHttpsOriginsOnly() {
         assertTrue(RuntimeOnlineUpdater.isAllowlistedUrl("https://github.com/gaofeng21cn/one-person-lab-app/releases/download/android-v1.0.1-beta.3/opl-studio-android-0.1.21-linux-arm64.tar.zst"))
         assertTrue(RuntimeOnlineUpdater.isAllowlistedUrl("https://dl.medopl.com/app-releases/android-v1.0.1-beta.3/opl-studio-android-0.1.21-linux-arm64.tar.zst"))
