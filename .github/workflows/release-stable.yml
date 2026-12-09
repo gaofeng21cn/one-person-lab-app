@@ -1085,17 +1085,17 @@ jobs:
             git -C "$dest" checkout -q FETCH_HEAD
           }
           checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.mas }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/mas-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/med-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}'
           checkout_repo "${OPL_FAMILY_OWNER}/med-autocast" med-autocast '${{ steps.full_inputs.outputs.med-autocast }}'
           git init -q mac-media-assets
-          git -C mac-media-assets remote add origin "https://github.com/${OPL_FAMILY_OWNER}/mac-media-assets.git"
+          git -C mac-media-assets remote add origin "https://github.com/${OPL_FAMILY_OWNER}/med-autocast-assets.git"
           git -C mac-media-assets config core.sparseCheckout true
           printf '%s\n' '/opl-package.json' '/contracts/opl_capability_package_manifest.json' '/catalog/media-storage.json' > mac-media-assets/.git/info/sparse-checkout
           git -C mac-media-assets fetch --quiet --depth 1 --filter=blob:none origin '${{ steps.full_inputs.outputs.mac-media-assets }}'
           git -C mac-media-assets checkout -q FETCH_HEAD
           node --experimental-strip-types one-person-lab-app/scripts/prepare-catalog-media-seed.ts --root mac-media-assets
           checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.mag }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/redcube-ai" redcube-ai '${{ steps.full_inputs.outputs.rca }}'
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-slideforge" redcube-ai '${{ steps.full_inputs.outputs.rca }}'
           checkout_repo "${OPL_FAMILY_OWNER}/opl-meta-agent" opl-meta-agent '${{ steps.full_inputs.outputs.oma }}'
           checkout_repo "${OPL_FAMILY_OWNER}/opl-bookforge" opl-bookforge '${{ steps.full_inputs.outputs.obf }}'
           checkout_repo "${OPL_FAMILY_OWNER}/opl-flow" opl-flow '${{ steps.full_inputs.outputs.opl-flow }}'

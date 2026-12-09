@@ -44,7 +44,7 @@ Primary baseline: [`opl-link.md`](opl-link.md)
 
 ### 1. 独立电脑端守护进程与三仓物理归属
 - One Person Lab App 是面向复杂知识工作的桌面工作台，用户不会长期保持开启，且无头 Linux 工作站 / GPU 服务器并不运行桌面 GUI。
-- 电脑端远程宿主与 macOS 状态栏伴侣独立归属 **[`gaofeng21cn/opl-fleet-link`](https://github.com/gaofeng21cn/opl-fleet-link)**（对外产品名 **OPL Fleet Link**，内含 `host/` 守护进程 `opl-link-host` 与原生 `Sources/OPLFleetLinkMenuBar/`），与移动端/Web/Relay 仓库 [`gaofeng21cn/opl-link`](https://github.com/gaofeng21cn/opl-link) 及 Android 仓库 [`gaofeng21cn/opl-link-android`](https://github.com/gaofeng21cn/opl-link-android) 正交解耦：
+- 电脑端远程宿主与 macOS 状态栏伴侣独立归属 **[`gaofeng21cn/opl-fleet-link`](https://github.com/gaofeng21cn/opl-fleet-link)**（对外产品名 **OPL Fleet Link**，内含 `host/` 守护进程 `opl-link-host` 与原生 `Sources/OPLFleetLinkMenuBar/`），与移动端/Web/Relay 仓库 [`gaofeng21cn/opl-link-ios`](https://github.com/gaofeng21cn/opl-link-ios) 及 Android 仓库 [`gaofeng21cn/opl-link-android`](https://github.com/gaofeng21cn/opl-link-android) 正交解耦：
   - 统一托管 DSH Remote（Noise IK + WebRTC/TURN/WSS Relay）、OPL Cloud 账号授权、单次 QR 配对、30 天设备令牌与 Wire v2+ 瘦身投影层。
   - 各自 Harness 的**对话历史、执行循环、模型凭据与权限沙箱仍完全归属原宿主**，Host 仅作安全路由器与投影适配器，不创建第二套 Agent Runtime 或历史数据库。
   - **不放入 `OPL Fleet Agent`**：Fleet Agent 保持“纯只读吞吐与燃料配额采集、不读取或转发对话正文”的硬信任边界。

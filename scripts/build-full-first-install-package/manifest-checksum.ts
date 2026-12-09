@@ -334,7 +334,7 @@ export function buildResolvedFullPayloadRefs(options, sources, components, sourc
     mas_scholar_skills: {
       label: 'MAS Scholar Skills',
       source_path: options.masScholarSkillsRoot,
-      repository: readGitOriginUrl(options.masScholarSkillsRoot) || 'gaofeng21cn/mas-scholar-skills',
+      repository: readGitOriginUrl(options.masScholarSkillsRoot) || 'gaofeng21cn/med-scholar-skills',
       requested_ref: options.masScholarSkillsRef,
       requested_ref_commit: masScholarSkills.requested_ref_commit,
       resolved_commit: masScholarSkills.source_commit,
@@ -362,7 +362,7 @@ export function buildResolvedFullPayloadRefs(options, sources, components, sourc
     rca: {
       label: 'RCA',
       source_path: options.rcaRoot,
-      repository: readGitOriginUrl(options.rcaRoot) || 'gaofeng21cn/redcube-ai',
+      repository: readGitOriginUrl(options.rcaRoot) || 'gaofeng21cn/opl-slideforge',
       requested_ref: options.rcaRef,
       resolved_commit: components.rca?.git_commit ?? readGitHead(options.rcaRoot),
     },

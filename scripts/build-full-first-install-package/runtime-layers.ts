@@ -526,7 +526,7 @@ export function buildDomainLayer(layerRoot, options) {
 export function writeDomainMarkers(runtimeRoot, options, packagedAt) {
   if (fs.existsSync(path.join(runtimeRoot, 'modules', 'mac-media-assets', 'opl-package.json'))) {
     writePackagedModuleMarker(path.join(runtimeRoot, 'modules', 'mac-media-assets'), buildPackagedModuleMarker({
-      moduleId: 'mac-media-assets', repoName: 'mac-media-assets', sourcePath: options.macMediaAssetsRoot,
+      moduleId: 'mac-media-assets', repoName: 'med-autocast-assets', sourcePath: options.macMediaAssetsRoot,
       headSha: readGitHead(options.macMediaAssetsRoot), packagedAt,
     }));
   }
@@ -551,7 +551,7 @@ export function writeDomainMarkers(runtimeRoot, options, packagedAt) {
   }));
   writePackagedModuleMarker(path.join(runtimeRoot, 'modules', 'rca'), buildPackagedModuleMarker({
     moduleId: 'redcube',
-    repoName: 'redcube-ai',
+    repoName: 'opl-slideforge',
     sourcePath: options.rcaRoot,
     headSha: readGitHead(options.rcaRoot),
     packagedAt,

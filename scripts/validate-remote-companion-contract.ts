@@ -278,7 +278,7 @@ export function validateRemoteCompanionContract(policy: Record<string, any>, wir
     'OPL Link release readiness requires installed desktop and real-iPhone qualification');
   requireValue(!status.public_beta_or_app_store_published || status.real_iphone_qualified,
     'OPL Link public distribution cannot be claimed from source-only evidence');
-  fields(policy.source_refs, { wire_contract: wireRef, ios_repository: 'https://github.com/gaofeng21cn/opl-link',
+  fields(policy.source_refs, { wire_contract: wireRef, ios_repository: 'https://github.com/gaofeng21cn/opl-link-ios',
     desktop_repository: 'https://github.com/gaofeng21cn/opl-studio', product_document: 'docs/product/opl-link.md',
     extensions_contract: extensionsRef }, 'OPL Link source references');
   validateAndroidLocalHostContract(readContract('app-android-local-host.json'));
@@ -389,7 +389,7 @@ export function validateRemoteCompanionGuiProjection(projection: Record<string, 
 
 export function validateMobileCompanionTopology(mobile: Record<string, any>): void {
   fields(mobile, { initial_surface: 'native_ios_remote_companion', app_store_name: 'OPL Link', home_screen_name: 'OPL Link',
-    implementation_owner: 'opl-link', source_repository: 'https://github.com/gaofeng21cn/opl-link', companion_policy_ref: policyRef,
+    implementation_owner: 'opl-link', source_repository: 'https://github.com/gaofeng21cn/opl-link-ios', companion_policy_ref: policyRef,
     wire_contract_ref: wireRef, product_role: 'native_companion_for_opl_link_host_and_opl_app', primary_user_object: 'canonical_harness_conversation',
     desktop_host_owner: 'opl-studio', transport_target: 'managed_dsh_noise_adaptive_with_scoped_studio_http_sse',
     internet_contract_ref: internetRef, external_network_configuration_required: false, desktop_workbench_remains_canonical: true,

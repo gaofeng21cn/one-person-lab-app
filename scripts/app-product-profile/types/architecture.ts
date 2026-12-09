@@ -201,7 +201,7 @@ export type AppDeliveryTopology = {
     app_store_name: 'OPL Link';
     home_screen_name: 'OPL Link';
     implementation_owner: 'opl-link';
-    source_repository: 'https://github.com/gaofeng21cn/opl-link';
+    source_repository: 'https://github.com/gaofeng21cn/opl-link-ios';
     companion_policy_ref: 'contracts/app-remote-companion.json';
     wire_contract_ref: 'contracts/app-remote-companion-wire.json';
     product_role: 'native_companion_for_opl_link_host_and_opl_app';

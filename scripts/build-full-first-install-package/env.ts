@@ -77,12 +77,24 @@ function defaultWorkspaceRoots() {
     masRoot: envValue('OPL_FULL_MAS_ROOT', path.join(workspaceRoot, 'med-autoscience')),
     masScholarSkillsRoot: envValue(
       'OPL_FULL_MAS_SCHOLAR_SKILLS_ROOT',
-      path.join(workspaceRoot, 'mas-scholar-skills'),
+      !fs.existsSync(path.join(workspaceRoot, 'med-scholar-skills')) && fs.existsSync(path.join(workspaceRoot, 'mas-scholar-skills'))
+        ? path.join(workspaceRoot, 'mas-scholar-skills')
+        : path.join(workspaceRoot, 'med-scholar-skills'),
     ),
     macRoot: envValue('OPL_FULL_MAC_ROOT', path.join(workspaceRoot, 'med-autocast')),
-    macMediaAssetsRoot: envValue('OPL_FULL_MAC_MEDIA_ASSETS_ROOT', path.join(workspaceRoot, 'mac-media-assets')),
+    macMediaAssetsRoot: envValue(
+      'OPL_FULL_MAC_MEDIA_ASSETS_ROOT',
+      !fs.existsSync(path.join(workspaceRoot, 'med-autocast-assets')) && fs.existsSync(path.join(workspaceRoot, 'mac-media-assets'))
+        ? path.join(workspaceRoot, 'mac-media-assets')
+        : path.join(workspaceRoot, 'med-autocast-assets'),
+    ),
     magRoot: envValue('OPL_FULL_MAG_ROOT', path.join(workspaceRoot, 'med-autogrant')),
-    rcaRoot: envValue('OPL_FULL_RCA_ROOT', path.join(workspaceRoot, 'redcube-ai')),
+    rcaRoot: envValue(
+      'OPL_FULL_RCA_ROOT',
+      !fs.existsSync(path.join(workspaceRoot, 'opl-slideforge')) && fs.existsSync(path.join(workspaceRoot, 'redcube-ai'))
+        ? path.join(workspaceRoot, 'redcube-ai')
+        : path.join(workspaceRoot, 'opl-slideforge'),
+    ),
     metaAgentRoot: envValue('OPL_FULL_META_AGENT_ROOT', path.join(workspaceRoot, 'opl-meta-agent')),
     bookforgeRoot: envValue('OPL_FULL_BOOKFORGE_ROOT', path.join(workspaceRoot, 'opl-bookforge')),
     oplFlowRoot: envValue('OPL_FULL_OPL_FLOW_ROOT', path.join(workspaceRoot, 'opl-flow')),

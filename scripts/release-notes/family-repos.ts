@@ -69,7 +69,7 @@ const defaultFamilyRepoWindowSpecs = [
   },
   {
     label: 'RCA',
-    repository: `${oplFamilyOwner()}/redcube-ai`,
+    repository: `${oplFamilyOwner()}/opl-slideforge`,
   },
   {
     label: 'OPL Meta Agent',

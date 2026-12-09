@@ -2339,7 +2339,7 @@
         "gaofeng21cn/opl-meta-agent",
         "gaofeng21cn/med-autoscience",
         "gaofeng21cn/med-autogrant",
-        "gaofeng21cn/redcube-ai"
+        "gaofeng21cn/opl-slideforge"
       ],
       "consumer_refs": {
         "execution_environment": "opl_execution_environment_consumer",

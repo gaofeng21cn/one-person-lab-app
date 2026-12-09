@@ -40,12 +40,27 @@ const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OWNER_REPOS = {
   mas: 'med-autoscience',
   mag: 'med-autogrant',
-  rca: 'redcube-ai',
+  rca: 'opl-slideforge',
   oma: 'opl-meta-agent',
   obf: 'opl-bookforge',
-  'mas-scholar-skills': 'mas-scholar-skills',
+  'mas-scholar-skills': 'med-scholar-skills',
   'opl-flow': 'opl-flow',
 } as const;
+
+const LEGACY_OWNER_REPO_DIRS: Partial<Record<keyof typeof OWNER_REPOS, string>> = {
+  rca: 'redcube-ai',
+  'mas-scholar-skills': 'mas-scholar-skills',
+};
+
+function resolveOwnerRepoCheckout(workspaceRoot: string, packageId: keyof typeof OWNER_REPOS): string {
+  const preferred = path.join(workspaceRoot, OWNER_REPOS[packageId]);
+  const legacyName = LEGACY_OWNER_REPO_DIRS[packageId];
+  if (!fs.existsSync(preferred) && legacyName) {
+    const legacy = path.join(workspaceRoot, legacyName);
+    if (fs.existsSync(legacy)) return legacy;
+  }
+  return preferred;
+}
 
 type Mode = 'local-app' | 'full-dmg';
 
@@ -363,9 +378,9 @@ function repoSnapshots(options: ReturnType<typeof parseOptions> & { help: false 
     path.join(options.workspaceRoot, 'one-person-lab'),
     options.sourceRefs.framework,
   );
-  const owners = Object.fromEntries(Object.entries(OWNER_REPOS).map(([packageId, repoName]) => [
+  const owners = Object.fromEntries((Object.keys(OWNER_REPOS) as Array<keyof typeof OWNER_REPOS>).map((packageId) => [
     packageId,
-    snapshotDevelopmentRepo(packageId, path.join(options.workspaceRoot, repoName), options.sourceRefs[packageId]),
+    snapshotDevelopmentRepo(packageId, resolveOwnerRepoCheckout(options.workspaceRoot, packageId), options.sourceRefs[packageId]),
   ])) as Record<string, RepoSnapshot>;
   return {
     app: snapshotDevelopmentRepo('app', appRoot, options.sourceRefs.app),
