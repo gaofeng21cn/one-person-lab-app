@@ -284,14 +284,14 @@ jobs:
           cache: npm
 
       - name: Download APK build artifacts
-        uses: actions/download-artifact@d3f86a106a0bacd7b975239e89c9011fae077bb9 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android-apk-${{ inputs.version }}
           path: release-stage
 
       - name: Download Android runtime build artifacts
         if: ${{ needs.build-runtime.result == 'success' }}
-        uses: actions/download-artifact@d3f86a106a0bacd7b975239e89c9011fae077bb9 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android-runtime-${{ inputs.version }}
           path: release-stage
@@ -346,11 +346,15 @@ jobs:
           TAG: ${{ inputs.tag || format('android-v{0}', inputs.version) }}
         run: |
           set +e
-          curl -fsSIL --max-time 15 "https://dl.medopl.com/feeds/one-person-lab-app/releases.atom" || true
-          curl -fsSIL --max-time 15 "https://dl.medopl.com/feeds/one-person-lab-app/expanded_assets/${TAG}" || true
+          curl -fsSL --max-time 15 -o /dev/null "https://dl.medopl.com/feeds/one-person-lab-app/releases.atom" || true
+          curl -fsSL --max-time 15 -o /dev/null "https://dl.medopl.com/feeds/one-person-lab-app/expanded_assets/${TAG}" || true
           for file in "$RUNNER_TEMP/android-upload"/*; do
             [ -f "$file" ] || continue
             name="$(basename "$file")"
-            curl -fsSL --max-time 20 -r 0-0 -o /dev/null "https://dl.medopl.com/app-releases/${TAG}/${name}" || true
+            case "$name" in
+              *.tar.zst) max_time=90 ;;
+              *) max_time=60 ;;
+            esac
+            curl -fsSL --max-time "$max_time" -o /dev/null "https://dl.medopl.com/app-releases/${TAG}/${name}" || true
           done
           exit 0
