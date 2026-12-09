@@ -42,6 +42,7 @@ class AndroidLocalRuntimeManager(context: Context) {
     private var port: Int? = null
     private var instanceGeneration = 0L
     private var seccompSupported: Boolean? = null
+    @Volatile private var stoppingByUser = false
     private val perfPrefs by lazy {
         runCatching { applicationContext.getSharedPreferences("opl_runtime_perf", Context.MODE_PRIVATE) }.getOrNull()
     }
@@ -238,6 +239,7 @@ class AndroidLocalRuntimeManager(context: Context) {
     @Synchronized
     fun start(): LocalRuntimeSnapshot {
         if (process?.isAlive == true) return refresh()
+        stoppingByUser = false
         instanceGeneration++
         synchronized(outputLock) { recentOutput.clear() }
         val prev = previousVersion()
@@ -308,8 +310,10 @@ class AndroidLocalRuntimeManager(context: Context) {
                 "PROOT_LOADER" to loader.absolutePath,
                 "LD_LIBRARY_PATH" to native.absolutePath,
                 "HOME" to "/data",
+                "XDG_STATE_HOME" to "/data/.local/state",
+                "OPL_RUNTIME_ROOT" to "/data/.local/state/opl/runtime",
                 "TMPDIR" to "/tmp",
-                "PATH" to "/opt/opl-framework/bin:/opt/codex/bin:/opt/agy/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "PATH" to "/data/.local/state/opl/runtime/current/bin:/opt/opl-framework/bin:/opt/codex/bin:/opt/agy/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                 "NODE_COMPILE_CACHE" to "/data/.opl-studio/node-compile-cache",
                 "NODE_OPTIONS" to "--max-old-space-size=$maxOldSpaceMb",
                 "UV_THREADPOOL_SIZE" to uvThreadPoolSize,
@@ -319,11 +323,14 @@ class AndroidLocalRuntimeManager(context: Context) {
                 "OPL_LINK_ALLOW_LOOPBACK_HTTP" to "1",
                 "OPL_LINK_HOST_NAME" to localHostName(),
                 "OPL_LINK_HOST_PLATFORM" to "android",
-                // Route OPL Gateway Gemini turns through bundled native agy CLI (OPL Gateway L1) with automatic L2 fallback in opl-studio.
+                // Unify engine slot resolution & 4-layer modular OTA with Desktop (OPL_RUNTIME_ROOT first, /opt/* seed fallback).
+                "OPL_CODEX_RUNTIME_SOURCE" to "opl_managed_current",
                 "OPL_AGY_RUNTIME_SOURCE" to "opl_managed_current",
                 "OPL_AGY_BIN" to "/opt/agy/bin/agy",
                 "OPL_FULL_RUNTIME_HOME" to "/opt/opl/full-seed",
                 "OPL_MIRROR_BASE_URL" to "https://dl.medopl.com",
+                "OPL_STUDIO_MANAGED_UPDATES" to "1",
+                "OPL_HEADLESS_ALLOW_SELF_RESTART" to "1",
                 "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT" to "1",
                 "OPL_WEBUI_PASSWORD_FILE" to "/data/.opl-studio/webui-password",
                 "OPL_WEBUI_SESSION_SECRET_FILE" to "/data/.opl-studio/webui-session-secret",
@@ -395,6 +402,7 @@ class AndroidLocalRuntimeManager(context: Context) {
 
     @Synchronized
     fun stop(): LocalRuntimeSnapshot {
+        stoppingByUser = true
         val running = process
         if (running != null) instanceGeneration++
         running?.let(::stopProcess)
@@ -511,8 +519,36 @@ class AndroidLocalRuntimeManager(context: Context) {
     }
 
     private fun handleProcessExit(exited: Process) {
-        synchronized(this) {
-            if (process === exited) refresh()
+        val exitCode = runCatching { exited.exitValue() }.getOrNull()
+        runCatching { exited.outputStream.close() }
+        val shouldGracefulRestart = synchronized(this) {
+            if (process !== exited) return
+            val graceful = isGracefulRestartExit(exitCode, stoppingByUser)
+            if (!graceful) {
+                refresh()
+                return@synchronized false
+            }
+            instanceGeneration++
+            dnsSync.close()
+            process = null
+            port = null
+            publishSnapshot(
+                LocalRuntimeSnapshot(
+                    LocalRuntimeStatus.VERIFIED,
+                    "正在重启本机内核以应用模块更新…",
+                    current.version,
+                    null,
+                    seccompSupported,
+                    previousVersion(),
+                ),
+            )
+            true
+        }
+        if (shouldGracefulRestart) {
+            Thread({ start() }, "opl-studio-graceful-restart").apply {
+                isDaemon = true
+                start()
+            }
         }
     }
 
@@ -572,9 +608,13 @@ class AndroidLocalRuntimeManager(context: Context) {
         return port
     }
 
-    private companion object {
-        const val MAX_OUTPUT_LINES = 80
-        val SECRET_LINE_PATTERN = Regex("(Bearer\\s+[A-Za-z0-9._~+/=-]+|Authorization:|opl-studio-session=|\"password\"|\"token\"|\"access_token\"|\"refresh_token\")", RegexOption.IGNORE_CASE)
+    internal companion object {
+        const val GRACEFUL_RESTART_EXIT_CODE = 75
+        private const val MAX_OUTPUT_LINES = 80
+        private val SECRET_LINE_PATTERN = Regex("(Bearer\\s+[A-Za-z0-9._~+/=-]+|Authorization:|opl-studio-session=|\"password\"|\"token\"|\"access_token\"|\"refresh_token\")", RegexOption.IGNORE_CASE)
+
+        internal fun isGracefulRestartExit(exitCode: Int?, stoppingByUser: Boolean): Boolean =
+            !stoppingByUser && exitCode == GRACEFUL_RESTART_EXIT_CODE
 
         fun sanitizeLogLine(line: String): String {
             val trimmed = line.trim()
@@ -593,8 +633,12 @@ class AndroidLocalRuntimeManager(context: Context) {
             (read -r stop <&3
              kill -TERM "${'$'}studio_pid" 2>/dev/null
              sleep 6
-             kill -KILL "${'$'}studio_pid" 2>/dev/null) &
+             kill -KILL "${'$'}studio_pid" 2>/dev/null) </dev/null >/dev/null 2>&1 &
+            watchdog_pid=$!
             wait "${'$'}studio_pid"
+            rc=$?
+            kill "${'$'}watchdog_pid" 2>/dev/null
+            exit "${'$'}rc"
         """.trimIndent()
     }
 }
