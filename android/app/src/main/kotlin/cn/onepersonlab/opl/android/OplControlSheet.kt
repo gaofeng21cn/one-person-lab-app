@@ -1,15 +1,20 @@
 package cn.onepersonlab.opl.android
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,12 +32,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -46,6 +56,10 @@ import cn.onepersonlab.opl.android.runtime.LocalRemotePairing
 import cn.onepersonlab.opl.android.runtime.LocalRuntimeSnapshot
 import cn.onepersonlab.opl.android.runtime.LocalRuntimeStatus
 import cn.onepersonlab.opl.android.runtime.WorkspaceActivity
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -157,14 +171,14 @@ internal fun OplControlSheet(
                             OutlinedButton(enabled = !pairingBusy, onClick = onCreatePairing) {
                                 Text(if (pairingBusy) "生成中…" else "生成配对码")
                             }
-                            TextButton(onClick = { showSyncForm = !showSyncForm }) { Text("OPL 账号登录") }
+                            TextButton(onClick = { showSyncForm = !showSyncForm }) { Text("OPL Cloud 登录") }
                         }
                         if (showSyncForm) {
                             OutlinedTextField(
                                 value = syncEmail,
                                 onValueChange = { syncEmail = it },
                                 singleLine = true,
-                                label = { Text("OPL Gateway 账号邮箱") },
+                                label = { Text("OPL Cloud 账号邮箱") },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             OutlinedTextField(
@@ -191,7 +205,7 @@ internal fun OplControlSheet(
                         val harnessGroups = groupRemoteHarnesses(remoteStatus?.harnesses.orEmpty())
                         if (harnessGroups.isNotEmpty()) {
                             HorizontalDivider()
-                            Text("可远程访问的引擎", style = MaterialTheme.typography.labelLarge)
+                            Text("可远程访问的工具", style = MaterialTheme.typography.labelLarge)
                             harnessGroups.forEach { group ->
                                 Row(
                                     Modifier.fillMaxWidth(),
@@ -322,15 +336,62 @@ internal fun OplControlSheet(
     }
 
     pairingResult?.let { pairing ->
+        val deadline = remember(pairing.link) {
+            if (pairing.expiresAtMillis > 0L) pairing.expiresAtMillis else System.currentTimeMillis() + 120_000L
+        }
+        var nowMillis by remember(pairing.link) { mutableLongStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(pairing.link) {
+            while (true) {
+                delay(1_000L)
+                nowMillis = System.currentTimeMillis()
+            }
+        }
+        val remainingSec = ((deadline - nowMillis) / 1_000L).coerceAtLeast(0L)
+        val qrBitmap = remember(pairing.link) { renderQrBitmap(pairing.link, 512) }
         AlertDialog(
             onDismissRequest = onDismissPairing,
-            title = { Text("本机远程配对码（120 秒有效）") },
+            title = {
+                Text(
+                    if (remainingSec > 0L) "扫码配对（${remainingSec}s 内有效）" else "扫码配对（已过期，请刷新）",
+                )
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (pairing.fingerprint.isNotBlank()) {
-                        Text("主机指纹：${pairing.fingerprint}", style = MaterialTheme.typography.labelSmall)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (qrBitmap != null) {
+                        Box(
+                            modifier = Modifier
+                                .background(Color.White, RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                        ) {
+                            Image(
+                                bitmap = qrBitmap,
+                                contentDescription = "OPL Link 跨设备配对二维码",
+                                modifier = Modifier.size(188.dp),
+                            )
+                        }
                     }
-                    Text(pairing.link, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "用手机、平板或网页版 OPL Link 扫码，或在客户端粘贴下方单次配对链接：",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (pairing.fingerprint.isNotBlank()) {
+                        Text(
+                            "核对设备公钥指纹：${pairing.fingerprint}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Text(
+                        pairing.link,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             },
             confirmButton = {
@@ -346,18 +407,34 @@ internal fun OplControlSheet(
     }
 }
 
+private fun renderQrBitmap(content: String, sizePx: Int): ImageBitmap? = runCatching {
+    val hints = mapOf(
+        EncodeHintType.MARGIN to 1,
+        EncodeHintType.CHARACTER_SET to "UTF-8",
+    )
+    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+    val pixels = IntArray(matrix.width * matrix.height)
+    for (y in 0 until matrix.height) {
+        val rowOffset = y * matrix.width
+        for (x in 0 until matrix.width) {
+            pixels[rowOffset + x] = if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+    }
+    Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+}.getOrNull()
+
 internal fun describeRemoteAccess(status: LocalRemoteAccessStatus?): String {
-    if (status == null) return "远程状态同步中…在工作台内登录 OPL Gateway 后即可被其他设备发现与连接。"
+    if (status == null) return "远程状态同步中…在工作台内登录 OPL Cloud 账号后即可被其他设备发现与连接。"
     val reason = status.reasonCode
     return when {
         status.status == "account_required" || reason == "account_required" ->
-            "需在工作台或上方登录 OPL Gateway 账号后才能开启跨设备远控。"
+            "需在工作台或上方登录 OPL Cloud 账号后才能开启跨设备远控。"
         status.status in setOf("connected", "online", "ready") && status.enabled ->
             "远控在线 · 跨设备可达（link.medopl.com，已授权设备 ${status.deviceCount} 台）"
         status.status in setOf("connecting", "reconnecting") && status.enabled ->
-            "正在连接 OPL Link 远控中继…"
+            "正在连接 OPL Link 云端安全中继…"
         !status.enabled || status.status in setOf("disabled", "off") ->
-            "远控接入已关闭，点击「开启远控接入」可由 iPhone / Mac / OPL Link 远程连接这台设备。"
+            "远控接入已关闭，点击「开启远控接入」可由手机、平板或网页版 OPL Link 远程连接这台设备。"
         else -> "当前状态：${status.status}" + (reason?.let { "（$it）" } ?: "")
     }
 }
@@ -390,10 +467,11 @@ private fun groupRemoteHarnesses(harnesses: List<LocalRemoteHarness>): List<Remo
         val title = when (key) {
             "codex" -> "Codex"
             "antigravity" -> "Antigravity"
+            "dsh" -> "协作工作台"
             else -> first.name
         }
         val detail = when {
-            !enabled -> "已关闭，不对手机暴露"
+            !enabled -> "已关闭，未向 OPL Link 开放"
             readOnly -> "在线 · 实时只读监控中"
             online -> "在线 · 可远程发起与继续对话"
             else -> first.statusDetail ?: "未检测到可用运行态"
