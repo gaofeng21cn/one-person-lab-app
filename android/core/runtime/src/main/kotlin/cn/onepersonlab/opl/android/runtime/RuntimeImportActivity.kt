@@ -70,12 +70,12 @@ class RuntimeImportActivity : Activity() {
         status = TextView(this).apply {
             textSize = 14f
             setTextColor(Color.parseColor("#5E6572"))
-            text = "请依次选取维护者签名的 .tar.gz 运行时、.json 清单与 .sig 签名文件。"
+            text = "请依次选取维护者签名的 .tar.zst 或 .tar.gz 运行时、.json 清单与 .sig 签名文件。"
             setPadding(0, dp(8), 0, dp(16))
         }
         card.addView(header)
         card.addView(status)
-        card.addView(actionButton("1. 选择 runtime.tar.gz", primary = false, dp = ::dp) { choose(REQUEST_ARCHIVE, "application/gzip") })
+        card.addView(actionButton("1. 选择 runtime (.tar.zst / .tar.gz)", primary = false, dp = ::dp) { choose(REQUEST_ARCHIVE, "*/*") })
         card.addView(actionButton("2. 选择 manifest.json", primary = false, dp = ::dp) { choose(REQUEST_MANIFEST, "application/json") })
         card.addView(actionButton("3. 选择 manifest.json.sig", primary = false, dp = ::dp) { choose(REQUEST_SIGNATURE, "*/*") })
         card.addView(actionButton("校验 SSHSIG 并安装", primary = true, dp = ::dp) { install() })
@@ -131,7 +131,8 @@ class RuntimeImportActivity : Activity() {
                 val manifestBytes = contentResolver.openInputStream(manifest).use { requireNotNull(it).readBounded(MAX_MANIFEST_BYTES) }
                 val signatureBytes = contentResolver.openInputStream(signature).use { requireNotNull(it).readBounded(MAX_SIGNATURE_BYTES) }
                 val parsed = AndroidRuntimeArtifactVerifier.parseManifest(manifestBytes)
-                val temporary = File.createTempFile("opl-runtime-", ".tar.gz", cacheDir)
+                val suffix = if (parsed.artifactName.endsWith(".tar.zst")) ".tar.zst" else ".tar.gz"
+                val temporary = File.createTempFile("opl-runtime-", suffix, cacheDir)
                 try {
                     contentResolver.openInputStream(archive).use { input ->
                         requireNotNull(input)

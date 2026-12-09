@@ -1,7 +1,9 @@
 package cn.onepersonlab.opl.android.runtime
 
+import com.github.luben.zstd.ZstdInputStream
 import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
 import org.bouncycastle.crypto.signers.Ed25519Signer
+import java.io.BufferedInputStream
 import java.io.FilterInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -62,7 +64,7 @@ object AndroidRuntimeArtifactVerifier {
         require(sha256(archive) == manifest.artifactSha256) {
             "Runtime artifact digest does not match its signed manifest"
         }
-        archive.inputStream().use { input -> verifyTarGzip(input, manifest) }
+        archive.inputStream().use { input -> verifyTarArchive(input, manifest) }
         return VerifiedRuntime(manifest, archive.canonicalFile)
     }
 
@@ -117,10 +119,10 @@ object AndroidRuntimeArtifactVerifier {
                         // Keep digesting open so trailing gzip bytes can be drained into SHA-256.
                     }
                 }
-                GZIPInputStream(nonClosing, 256 * 1024).use { gzip ->
-                    extractVerifiedTarStream(gzip, manifest, destination)
+                openDecompressedStream(nonClosing, manifest.artifactName).use { decompressed ->
+                    extractVerifiedTarStream(decompressed, manifest, destination)
                 }
-                // Drain any trailing bytes (gzip padding/stream end) so SHA-256 covers the full file.
+                // Drain any trailing bytes (compression frame trailer/padding) so SHA-256 covers the full file.
                 val tail = ByteArray(4096)
                 while (digesting.read(tail) >= 0) {
                     require(compressedRead <= ARTIFACT_LIMIT) { "Runtime artifact exceeds the size limit" }
@@ -150,8 +152,8 @@ object AndroidRuntimeArtifactVerifier {
         require(destination.mkdirs() && destination.isDirectory) { "Cannot create runtime destination" }
         try {
             verified.archive.inputStream().buffered(256 * 1024).use { input ->
-                GZIPInputStream(input, 256 * 1024).use { gzip ->
-                    extractVerifiedTarStream(gzip, verified.manifest, destination)
+                openDecompressedStream(input, verified.manifest.artifactName).use { decompressed ->
+                    extractVerifiedTarStream(decompressed, verified.manifest, destination)
                 }
             }
         } catch (error: Throwable) {
@@ -243,9 +245,18 @@ object AndroidRuntimeArtifactVerifier {
         return parseManifest(manifestBytes)
     }
 
-    internal fun verifyTarGzip(input: InputStream, manifest: Manifest) {
-        GZIPInputStream(input.buffered(), 64 * 1024).use { gzip ->
-            val tar = TarReader(gzip, manifest.rootfsBytes)
+    private fun openDecompressedStream(input: InputStream, artifactName: String): InputStream =
+        if (artifactName.endsWith(".tar.zst")) {
+            BufferedInputStream(ZstdInputStream(input), 256 * 1024)
+        } else {
+            GZIPInputStream(input, 256 * 1024)
+        }
+
+    internal fun verifyTarGzip(input: InputStream, manifest: Manifest) = verifyTarArchive(input, manifest)
+
+    internal fun verifyTarArchive(input: InputStream, manifest: Manifest) {
+        openDecompressedStream(input.buffered(256 * 1024), manifest.artifactName).use { decompressed ->
+            val tar = TarReader(decompressed, manifest.rootfsBytes)
             val entries = HashSet<String>()
             val required = setOf(
                 manifest.entrypoint.removePrefix("/"),
@@ -302,7 +313,7 @@ object AndroidRuntimeArtifactVerifier {
         require(root.text("platform") == "linux/arm64")
         val artifact = root["artifact"] ?: throw JsonWireException("Missing runtime artifact metadata")
         val artifactName = artifact.text("name")
-        require(artifactName.matches(Regex("opl-studio-android-[0-9A-Za-z.+-]+-linux-arm64\\.tar\\.gz")))
+        require(artifactName.matches(Regex("opl-studio-android-[0-9A-Za-z.+-]+-linux-arm64\\.tar\\.(?:zst|gz)")))
         val artifactBytes = JsonCodec.integer(artifact["bytes"], 1, ARTIFACT_LIMIT)
         val digest = artifact.text("sha256")
         require(digest.matches(Regex("[0-9a-f]{64}")))

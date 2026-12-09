@@ -313,10 +313,12 @@ class AndroidLocalRuntimeManager(context: Context) {
                 "OPL_LINK_ALLOW_LOOPBACK_HTTP" to "1",
                 "OPL_LINK_HOST_NAME" to localHostName(),
                 "OPL_LINK_HOST_PLATFORM" to "android",
-                // Route OPL Gateway Gemini turns through opl-studio's built-in embedded_gemini_l2 harness without spawning OAuth-only agy binary.
+                // Route OPL Gateway Gemini turns through bundled native agy CLI (OPL Gateway L1) with automatic L2 fallback in opl-studio.
                 "OPL_AGY_RUNTIME_SOURCE" to "opl_managed_current",
-                "OPL_AGY_EXECUTION_TIER" to "embedded_gemini_l2",
-                "AGY_CLI_COMMAND" to "/dev/null",
+                "OPL_AGY_BIN" to "/opt/agy/bin/agy",
+                "OPL_FULL_RUNTIME_HOME" to "/opt/opl/full-seed",
+                "OPL_MIRROR_BASE_URL" to "https://dl.medopl.com",
+                "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT" to "1",
                 "OPL_WEBUI_PASSWORD_FILE" to "/data/.opl-studio/webui-password",
                 "OPL_WEBUI_SESSION_SECRET_FILE" to "/data/.opl-studio/webui-session-secret",
                 "SSL_CERT_FILE" to "/etc/ssl/certs/ca-certificates.crt",
