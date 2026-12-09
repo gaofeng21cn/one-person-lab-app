@@ -1,5 +1,8 @@
 name: OPL Stable Release
-run-name: OPL Stable Release ${{ inputs.version || 'auto' }} [targets:${{ inputs.targets || 'all' }}]
+run-name: >-
+  ${{ inputs.publish_release == false
+    && format('OPL Stable Build Verification {0} [dry-run:{1}]', inputs.version || 'auto', inputs.targets || 'all')
+    || format('OPL Stable Release {0} [targets:{1}]', inputs.version || 'auto', inputs.targets || 'all') }}
 
 on:
   workflow_dispatch:
@@ -51,6 +54,11 @@ on:
         type: boolean
       mark_latest:
         description: Mark published GitHub Release as Latest
+        required: false
+        default: true
+        type: boolean
+      publish_release:
+        description: Publish built assets to GitHub Release, Homebrew, WebUI, and release receipts (set false for build-only dry-run verification)
         required: false
         default: true
         type: boolean
@@ -830,6 +838,8 @@ jobs:
           set -euo pipefail
           node scripts/desktop/build-release.mjs --platform linux --arch x64
           node scripts/validate-desktop-package.mjs --distribution --identity stable --version "$OPL_RELEASE_VERSION"
+          test -s out/latest-linux.yml
+          grep -q "One-Person-Lab-${OPL_RELEASE_VERSION}-linux-x64.AppImage" out/latest-linux.yml
 
       - name: Upload Linux AppImage & DEB artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -838,7 +848,6 @@ jobs:
           path: |
             ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-linux-x64.deb
             ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-linux-x64.AppImage
-            ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-linux-x64.AppImage.blockmap
             ${{ needs.prepare.outputs.shell_root }}/out/latest-linux.yml
           if-no-files-found: error
           retention-days: 14
@@ -849,6 +858,7 @@ jobs:
     if: >-
       ${{ !cancelled()
         && needs.prepare.result == 'success'
+        && inputs.publish_release != false
         && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'windows' || inputs.targets == 'linux')
         && (needs['build-macos-standard'].result == 'success' || needs['build-macos-standard'].result == 'skipped')
         && (needs['vm-smoke-standard'].result == 'success' || needs['vm-smoke-standard'].result == 'skipped')
@@ -1546,6 +1556,7 @@ jobs:
     needs: [prepare, publish-standard, build-full, vm-smoke-full]
     if: >-
       ${{ !cancelled()
+        && inputs.publish_release != false
         && (inputs.targets == 'all' || inputs.targets == 'full')
         && (needs['build-full'].result == 'success' || ((inputs.source_run_id || '') != '' && needs['build-full'].result == 'skipped'))
         && (needs['vm-smoke-full'].result == 'success' || needs['vm-smoke-full'].result == 'skipped')
@@ -1662,6 +1673,7 @@ jobs:
     if: >-
       ${{ !cancelled()
         && needs.prepare.result == 'success'
+        && inputs.publish_release != false
         && (inputs.targets == 'homebrew'
           || ((inputs.targets == 'all' || inputs.targets == 'standard') && needs['publish-standard'].result == 'success')
           || ((inputs.targets == 'all' || inputs.targets == 'full') && needs['publish-full'].result == 'success')) }}
@@ -1733,6 +1745,7 @@ jobs:
     needs: [prepare, publish-standard]
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success'
+        && inputs.publish_release != false
         && (inputs.targets == 'webui' || (inputs.targets == 'all' && needs['publish-standard'].result == 'success')) }}
     permissions:
       contents: read
@@ -1761,15 +1774,17 @@ jobs:
       version: ${{ needs.prepare.outputs.version }}
       tag: ${{ needs.prepare.outputs.tag }}
       targets: all
+      build_runtime: true
       app_ref: ${{ needs.prepare.outputs.app_ref }}
       shell_ref: ${{ needs.prepare.outputs.shell_ref }}
+      studio_ref: ${{ needs.prepare.outputs.shell_ref }}
       framework_ref: ${{ needs.prepare.outputs.framework_ref }}
       prerelease: false
-      publish_release: true
+      publish_release: ${{ inputs.publish_release != false }}
     secrets: inherit
 
   emit-stable-receipt:
-    if: ${{ always() && !cancelled() && (inputs.targets == 'all' || inputs.targets == 'standard') }}
+    if: ${{ always() && !cancelled() && inputs.publish_release != false && (inputs.targets == 'all' || inputs.targets == 'standard') }}
     needs: [prepare, publish-standard]
     permissions:
       contents: read
@@ -1790,7 +1805,7 @@ jobs:
       blocker_message: ${{ needs['publish-standard'].result != 'success' && 'OPL Stable release did not complete publication' || '' }}
 
   emit-stable-full-receipt:
-    if: ${{ always() && !cancelled() && (inputs.targets == 'all' || inputs.targets == 'full') }}
+    if: ${{ always() && !cancelled() && inputs.publish_release != false && (inputs.targets == 'all' || inputs.targets == 'full') }}
     needs: [prepare, publish-full]
     permissions:
       contents: read
@@ -2177,13 +2192,17 @@ jobs:
           uv venv --python "$python_root/bin/python3" "$toolchain_root"
           uv pip install --python "$toolchain_root/bin/python" --no-deps "uv==$EXPECTED_UV_VERSION"
 
-          node_archive="$RUNNER_TEMP/opl-node.tar.xz"
+          node_archive="$RUNNER_TEMP/opl-node.archive"
           fetch_verified "$NODE_ARCHIVE_URL" "$NODE_ARCHIVE_SHA256" "$node_archive"
           node_root="$RUNNER_TEMP/opl-node"
           rm -rf "$node_root" && mkdir -p "$node_root"
-          tar -xJf "$node_archive" --strip-components=1 -C "$node_root"
+          case "$NODE_ARCHIVE_URL" in
+            *.tar.xz) tar -xJf "$node_archive" --strip-components=1 -C "$node_root" ;;
+            *.tar.gz|*.tgz) tar -xzf "$node_archive" --strip-components=1 -C "$node_root" ;;
+            *) tar -xf "$node_archive" --strip-components=1 -C "$node_root" ;;
+          esac
 
-          export PATH="$node_root/bin:$toolchain_root/bin:$HOME/go/bin:$HOME/.local/bin:$PATH"
+          export PATH="$toolchain_root/bin:$HOME/go/bin:$HOME/.local/bin:$PATH"
           echo "$toolchain_root/bin" >> "$GITHUB_PATH"
           echo "$HOME/go/bin" >> "$GITHUB_PATH"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
@@ -2338,8 +2357,10 @@ jobs:
           mkdir -p one-person-lab-app/dist/linux-full-release
           cp "one-person-lab-app/${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-linux-x64.AppImage" \
             "one-person-lab-app/dist/linux-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-linux-x64.AppImage"
-          cp "one-person-lab-app/${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-linux-x64.AppImage.blockmap" \
-            "one-person-lab-app/dist/linux-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-linux-x64.AppImage.blockmap"
+          if [ -f "one-person-lab-app/${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-linux-x64.AppImage.blockmap" ]; then
+            cp "one-person-lab-app/${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-linux-x64.AppImage.blockmap" \
+              "one-person-lab-app/dist/linux-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-linux-x64.AppImage.blockmap"
+          fi
           cp "one-person-lab-app/${shell_root}/out/latest-linux.yml" \
             "one-person-lab-app/dist/linux-full-release/latest-linux.yml"
 
@@ -2350,7 +2371,6 @@ jobs:
           name: full-linux-x64-${{ github.run_id }}
           path: |
             one-person-lab-app/dist/linux-full-release/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-linux-x64.AppImage
-            one-person-lab-app/dist/linux-full-release/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-linux-x64.AppImage.blockmap
             one-person-lab-app/dist/linux-full-release/latest-linux.yml
           if-no-files-found: error
           retention-days: 14
@@ -2581,6 +2601,7 @@ jobs:
     if: >-
       ${{ !cancelled()
         && needs.prepare.result == 'success'
+        && inputs.publish_release != false
         && (inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'wsl-base' || inputs.targets == 'linux-full' || inputs.targets == 'windows-full')
         && (needs['publish-standard'].result == 'success' || needs['publish-standard'].result == 'skipped')
         && (needs['build-wsl-base'].result == 'success' || needs['build-wsl-base'].result == 'skipped')
