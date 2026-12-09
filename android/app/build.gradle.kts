@@ -74,5 +74,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.material3)
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation(libs.zxing.core)
     testImplementation(libs.junit)
 }

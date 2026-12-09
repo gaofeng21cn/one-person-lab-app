@@ -83,33 +83,41 @@ internal fun OplAppTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val colors = if (dark) {
         darkColorScheme(
-            primary = Color(0xFFA2BAF2),
-            onPrimary = Color(0xFF0E1D3D),
-            primaryContainer = Color(0xFF283A63),
-            onPrimaryContainer = Color(0xFFDCE6FA),
-            secondary = Color(0xFFE7B768),
-            background = Color(0xFF1C2028),
-            surface = Color(0xFF272C36),
-            surfaceVariant = Color(0xFF333945),
-            onBackground = Color(0xFFF3F5FA),
-            onSurface = Color(0xFFF3F5FA),
-            onSurfaceVariant = Color(0xFFADB5C4),
-            outlineVariant = Color(0xFF3F4654),
+            primary = Color(0xFF0284C7),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFF112333),
+            onPrimaryContainer = Color(0xFF38BDF8),
+            secondary = Color(0xFFFBBF24),
+            secondaryContainer = Color(0xFF142233),
+            onSecondaryContainer = Color(0xFFF3F4F6),
+            background = Color(0xFF0C0D10),
+            surface = Color(0xFF161921),
+            surfaceVariant = Color(0xFF1C202B),
+            onBackground = Color(0xFFF3F4F6),
+            onSurface = Color(0xFFF3F4F6),
+            onSurfaceVariant = Color(0xFF8B93A6),
+            outline = Color(0xFF343B4A),
+            outlineVariant = Color(0xFF262B36),
+            error = Color(0xFFF87171),
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF4C65AD),
+            primary = Color(0xFF0369A1),
             onPrimary = Color(0xFFFFFFFF),
-            primaryContainer = Color(0xFFDCE4F7),
-            onPrimaryContainer = Color(0xFF1A2952),
-            secondary = Color(0xFF946013),
-            background = Color(0xFFF3F5FA),
+            primaryContainer = Color(0xFFF0F9FF),
+            onPrimaryContainer = Color(0xFF075985),
+            secondary = Color(0xFFB45309),
+            secondaryContainer = Color(0xFFEAF5FC),
+            onSecondaryContainer = Color(0xFF171717),
+            background = Color(0xFFF6F7F9),
             surface = Color(0xFFFFFFFF),
-            surfaceVariant = Color(0xFFE9EDF4),
-            onBackground = Color(0xFF181A20),
-            onSurface = Color(0xFF181A20),
-            onSurfaceVariant = Color(0xFF5E6572),
-            outlineVariant = Color(0xFFDCE2EE),
+            surfaceVariant = Color(0xFFF0F0F0),
+            onBackground = Color(0xFF171717),
+            onSurface = Color(0xFF171717),
+            onSurfaceVariant = Color(0xFF575757),
+            outline = Color(0xFFD4D4D4),
+            outlineVariant = Color(0xFFE5E5E5),
+            error = Color(0xFFB91C1C),
         )
     }
     MaterialTheme(colorScheme = colors, content = content)
@@ -518,12 +526,12 @@ internal fun OplAppShell(
             },
             onQuickGatewayLogin = { email, password ->
                 scope.launch {
-                    runtimeMessage = "正在登录 OPL Gateway 并激活 Codex / Antigravity…"
+                    runtimeMessage = "正在登录 OPL Cloud 并激活 Codex / Antigravity…"
                     val res = withContext(Dispatchers.IO) { runCatching { runtimeManager.loginGatewayAccount(email, password) } }
                     res.fold(
                         onSuccess = { next ->
                             remoteStatus = next
-                            runtimeMessage = "本机 OPL Gateway 已同步并激活双模型与远程接入。"
+                            runtimeMessage = "本机 OPL Cloud 账号已同步并激活多工具与跨设备远控。"
                             webViewController.reload()
                         },
                         onFailure = { err ->
