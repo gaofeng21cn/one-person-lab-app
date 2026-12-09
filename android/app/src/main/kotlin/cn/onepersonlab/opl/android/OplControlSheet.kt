@@ -303,7 +303,7 @@ internal fun OplControlSheet(
                         Column(Modifier.weight(1f)) {
                             Text("Linux ARM64 运行环境 v${snapshot.version ?: "--"}", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "内置 Codex + 原生 Antigravity L1、7 个领域智能体、rtk/uv/officecli；领域智能体更新可直接在工作台软件中心秒级热更。",
+                                "内置 Codex + 原生 AGY L1、7 个领域智能体与工具链；DSH 界面插件、OPL 底座、Codex/AGY 引擎及智能体均在工作台「软件与更新」按模块热更，此处仅用于底包环境升级或回滚。",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

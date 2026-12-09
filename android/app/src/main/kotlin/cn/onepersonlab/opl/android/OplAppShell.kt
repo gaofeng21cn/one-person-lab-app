@@ -137,6 +137,7 @@ internal fun OplAppShell(
     var snapshot by remember { mutableStateOf(runtimeManager.snapshot()) }
     var session by remember { mutableStateOf<StudioWebSession?>(null) }
     var starting by remember { mutableStateOf(false) }
+    var autoOpeningSession by remember { mutableStateOf(false) }
     var bootAttempted by remember { mutableStateOf(false) }
     var remoteStatus by remember { mutableStateOf<LocalRemoteAccessStatus?>(null) }
 
@@ -349,6 +350,22 @@ internal fun OplAppShell(
                 if (updated.status != LocalRuntimeStatus.RUNNING) {
                     session = null
                     OplRuntimeForegroundService.runtimeStopped(context)
+                } else if (session == null && !starting && !autoOpeningSession) {
+                    autoOpeningSession = true
+                    try {
+                        OplRuntimeForegroundService.runtimeStarted(context)
+                        val reopened = withContext(Dispatchers.IO) {
+                            runCatching { runtimeManager.openWorkbenchSession() }.getOrNull()
+                        }
+                        if (reopened != null) {
+                            session = reopened
+                            remoteStatus = withContext(Dispatchers.IO) {
+                                runCatching { runtimeManager.remoteAccessStatus() }.getOrNull()
+                            }
+                        }
+                    } finally {
+                        autoOpeningSession = false
+                    }
                 }
             }
         }
