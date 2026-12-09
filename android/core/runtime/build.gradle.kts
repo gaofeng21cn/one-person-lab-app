@@ -25,6 +25,8 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.github.luben:zstd-jni:${libs.versions.zstdJni.get()}@aar")
     implementation(libs.bcprov)
+    testImplementation(libs.zstd.jni.android)
     testImplementation(libs.junit)
 }

@@ -278,6 +278,11 @@ internal fun OplControlSheet(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Linux ARM64 运行环境 v${snapshot.version ?: "--"}", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "内置 Codex + 原生 Antigravity L1、7 个领域智能体、rtk/uv/officecli；领域智能体更新可直接在工作台软件中心秒级热更。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                             runtimeMessage?.let {
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                             }

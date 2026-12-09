@@ -2,6 +2,7 @@
 agp = "8.10.1"
 kotlin = "2.1.21"
 bcprov = "1.87"
+zstdJni = "1.5.7-2"
 junit = "4.13.2"
 zxingCore = "3.5.4"
 activity = "1.10.1"
@@ -15,6 +16,7 @@ testExtJunit = "1.2.1"
 
 [libraries]
 bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bcprov" }
+zstd-jni-android = { module = "com.github.luben:zstd-jni", version.ref = "zstdJni" }
 junit = { module = "junit:junit", version.ref = "junit" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxingCore" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }

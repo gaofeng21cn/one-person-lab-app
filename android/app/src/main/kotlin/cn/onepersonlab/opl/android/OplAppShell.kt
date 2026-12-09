@@ -195,7 +195,7 @@ internal fun OplAppShell(
                         appUpdateState = appUpdateState.copy(
                             checking = false,
                             availableRelease = check.release,
-                            statusText = "发现新版本 v${check.release.version}",
+                            statusText = "发现新版本 v${check.release.version}（${check.release.sourceLabel}）",
                         )
                         showAppDialog = true
                     }
@@ -226,7 +226,7 @@ internal fun OplAppShell(
         runtimeMessage = when {
             found == null -> if (silentIfCurrent) null else "暂未获取到已签名 Linux ARM64 运行环境。"
             found.alreadyInstalled -> if (silentIfCurrent) null else "当前运行环境（v${found.manifest.studioVersion}）已是最新已签名版本。"
-            else -> "发现新版运行环境 v${found.manifest.studioVersion}（${found.manifest.artifactBytes / (1024 * 1024)} MB）。"
+            else -> "发现新版运行环境 v${found.manifest.studioVersion}（${found.manifest.artifactBytes / (1024 * 1024)} MB · ${found.sourceLabel}）。"
         }
     }
 
@@ -252,13 +252,21 @@ internal fun OplAppShell(
         runtimeMessage = "正在准备下载 v${candidate.manifest.studioVersion}…"
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                RuntimeOnlineUpdater.downloadAndInstall(runtimeManager, context.cacheDir, candidate) { stage, done, total ->
-                    val ratio = if (total > 0L) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                RuntimeOnlineUpdater.downloadAndInstallWithTelemetry(runtimeManager, context.cacheDir, candidate) { progress ->
+                    val ratio = if (progress.totalBytes > 0L) {
+                        (progress.downloadedBytes.toFloat() / progress.totalBytes.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
                     runtimeProgress = ratio
-                    runtimeMessage = if (stage == "verifying") {
-                        "正在单遍流式验签与解包…"
+                    runtimeMessage = if (progress.stage == "verifying") {
+                        "正在单遍流式验签与 Zstd 解包（${progress.sourceLabel}）…"
                     } else {
-                        "正在下载运行环境：${done / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
+                        val doneMb = progress.downloadedBytes / (1024 * 1024)
+                        val totalMb = progress.totalBytes / (1024 * 1024)
+                        val speedSuffix = if (progress.bytesPerSecond > 0L) {
+                            " · ${"%.1f".format(progress.bytesPerSecond / (1024f * 1024f))} MB/s"
+                        } else ""
+                        val resumeTag = if (progress.resumed) " · 断点续传" else ""
+                        "正在下载运行环境：$doneMb / $totalMb MB$speedSuffix · ${progress.sourceLabel}$resumeTag"
                     }
                 }
             }
@@ -386,6 +394,7 @@ internal fun OplAppShell(
             MinimalRuntimeBootstrapScreen(
                 snapshot = snapshot,
                 starting = starting,
+                runtimeCandidate = runtimeCandidate,
                 runtimeProgress = runtimeProgress,
                 runtimeMessage = runtimeMessage,
                 appUpdateState = appUpdateState,
@@ -565,7 +574,7 @@ internal fun OplAppShell(
             AlertDialog(
                 onDismissRequest = { showAppDialog = false },
                 title = { Text("发现新版 One Person Lab v${release.version}") },
-                text = { Text("已从官方发布渠道获取签名更新包$sizeLabel，将自动校验 SHA-256 与签名证书后安装。") },
+                text = { Text("已从 ${release.sourceLabel} 获取签名安装包$sizeLabel（支持断点续传），将自动校验 SHA-256 与签名证书后安装。") },
                 confirmButton = {
                     Button(onClick = {
                         showAppDialog = false
@@ -586,6 +595,7 @@ internal fun OplAppShell(
 private fun MinimalRuntimeBootstrapScreen(
     snapshot: LocalRuntimeSnapshot,
     starting: Boolean,
+    runtimeCandidate: RuntimeOnlineCandidate?,
     runtimeProgress: Float?,
     runtimeMessage: String?,
     appUpdateState: OplAppUpdateUiState,
@@ -636,11 +646,27 @@ private fun MinimalRuntimeBootstrapScreen(
                         snapshot.status == LocalRuntimeStatus.VERIFIED ->
                             "已安装已验签运行环境 v${snapshot.version}，准备启动全屏工作台。"
                         snapshot.status == LocalRuntimeStatus.FAILED -> snapshot.detail
-                        else -> "首次使用需下载或导入已签名 Linux ARM64 运行环境（内置 OPL App Core、Codex 与 Antigravity），安装后自动全屏启动。"
+                        else -> "首次使用将自动从 dl.medopl.com 下载已签名完整运行环境（内置 OPL App Core、Codex、原生 Antigravity、7 个官方领域智能体与媒体目录、rtk / uv / officecli），Zstd 压缩且支持断点续传，开箱即用。"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                ) {
+                    Text(
+                        text = if (runtimeCandidate != null) {
+                            "加速通道：${runtimeCandidate.sourceLabel} · Zstd 流式验签 · 断点续传"
+                        } else {
+                            "通道策略：dl.medopl.com 边缘镜像优先 · GitHub Releases 自动回退"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
 
                 runtimeMessage?.let { msg ->
                     Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -663,7 +689,12 @@ private fun MinimalRuntimeBootstrapScreen(
                             OutlinedButton(onClick = onOpenWorkspace) { Text("工作区") }
                         }
                         else -> {
-                            Button(onClick = onInstallOnline, modifier = Modifier.weight(1f)) { Text("在线下载并安装运行环境") }
+                            Button(onClick = onInstallOnline, modifier = Modifier.weight(1f)) {
+                                val candidateLabel = runtimeCandidate?.let {
+                                    "下载完整运行环境 v${it.manifest.studioVersion} (${it.manifest.artifactBytes / (1024 * 1024)} MB)"
+                                } ?: "在线下载并安装运行环境"
+                                Text(candidateLabel)
+                            }
                             OutlinedButton(onClick = onImportLocal) { Text("本地导入") }
                         }
                     }

@@ -10,6 +10,15 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
 
+data class RuntimeDownloadProgress(
+    val stage: String,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val bytesPerSecond: Long = 0L,
+    val resumed: Boolean = false,
+    val sourceLabel: String = "",
+)
+
 data class RuntimeOnlineCandidate(
     val tag: String,
     val manifest: AndroidRuntimeArtifactVerifier.Manifest,
@@ -17,15 +26,22 @@ data class RuntimeOnlineCandidate(
     val signatureBytes: ByteArray,
     val archiveUrl: String,
     val alreadyInstalled: Boolean,
+    val fallbackArchiveUrl: String? = null,
+    val sourceLabel: String = RuntimeOnlineUpdater.sourceLabelForUrl(archiveUrl),
 )
 
 /**
  * Discovers, cryptographically authenticates (pinned Ed25519 SSHSIG), and installs or upgrades
- * the Linux ARM64 Studio runtime directly from GitHub Releases without needing USB.
+ * the Linux ARM64 Studio runtime via Hong Kong edge mirror (`dl.medopl.com`) with GitHub Releases fallback.
  */
 object RuntimeOnlineUpdater {
+    internal const val PRIMARY_REPO = "gaofeng21cn/one-person-lab-app"
+    internal const val MIRROR_BASE_URL = "https://dl.medopl.com"
+    private const val SOURCE_MIRROR = "dl.medopl.com (香港边缘加速)"
+    private const val SOURCE_GITHUB = "GitHub Releases"
+
     private val REPOS = listOf(
-        "gaofeng21cn/one-person-lab-app",
+        PRIMARY_REPO,
         "gaofeng21cn/opl-studio",
         "gaofeng21cn/opl-link-android",
     )
@@ -42,6 +58,9 @@ object RuntimeOnlineUpdater {
     private const val MAX_SIGNATURE_BYTES = 16 * 1024
 
     fun checkLatest(currentActive: AndroidRuntimeArtifactVerifier.Manifest?): RuntimeOnlineCandidate? {
+        val mirrorCandidate = runCatching { checkPrimaryMirror(currentActive) }.getOrNull()
+        if (mirrorCandidate != null) return mirrorCandidate
+
         var best: RuntimeOnlineCandidate? = null
         for (repo in REPOS) {
             val apiUrl = "https://api.github.com/repos/$repo/releases?per_page=10"
@@ -51,18 +70,30 @@ object RuntimeOnlineUpdater {
                     if (release["draft"]?.boolean == true) continue
                     val tag = release["tag_name"]?.string?.trim().orEmpty()
                     val assets = (release["assets"] as? JsonValue.Array)?.values.orEmpty()
-                    val archiveAsset = assets.firstOrNull { asset ->
-                        val name = asset["name"]?.string.orEmpty()
-                        name.startsWith("opl-studio-android-") && name.endsWith("-linux-arm64.tar.gz")
-                    } ?: continue
-                    val archiveName = archiveAsset["name"]?.string.orEmpty()
-                    val manifestAsset = assets.firstOrNull { it["name"]?.string == "$archiveName.json" } ?: continue
-                    val sigAsset = assets.firstOrNull { it["name"]?.string == "$archiveName.json.sig" } ?: continue
+                    val assetByName = assets.mapNotNull { asset ->
+                        val name = asset["name"]?.string?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        name to asset
+                    }.toMap()
+                    val archiveName = selectPreferredArchiveName(assetByName.keys) ?: continue
+                    val archiveAsset = assetByName[archiveName] ?: continue
+                    val manifestAsset = assetByName["$archiveName.json"] ?: continue
+                    val sigAsset = assetByName["$archiveName.json.sig"] ?: continue
 
-                    val archiveUrl = archiveAsset["browser_download_url"]?.string.orEmpty()
+                    val githubArchiveUrl = archiveAsset["browser_download_url"]?.string.orEmpty()
                     val manifestUrl = manifestAsset["browser_download_url"]?.string.orEmpty()
                     val sigUrl = sigAsset["browser_download_url"]?.string.orEmpty()
-                    val candidate = verifyCandidateUrls(tag, archiveUrl, manifestUrl, sigUrl, currentActive) ?: continue
+                    val mirrorUrl = if (repo == PRIMARY_REPO && tag.isNotBlank()) {
+                        "$MIRROR_BASE_URL/app-releases/$tag/$archiveName"
+                    } else null
+                    val candidate = verifyCandidateUrls(
+                        tag = tag,
+                        archiveUrl = githubArchiveUrl,
+                        manifestUrl = manifestUrl,
+                        sigUrl = sigUrl,
+                        currentActive = currentActive,
+                        fallbackArchiveUrl = mirrorUrl,
+                        sourceLabel = SOURCE_GITHUB,
+                    ) ?: continue
                     if (best == null || compareStudioVersion(candidate.manifest.studioVersion, best.manifest.studioVersion) > 0) {
                         best = candidate
                     }
@@ -77,37 +108,71 @@ object RuntimeOnlineUpdater {
         return best
     }
 
+    private fun checkPrimaryMirror(currentActive: AndroidRuntimeArtifactVerifier.Manifest?): RuntimeOnlineCandidate? {
+        return checkRepoViaFeeds(
+            repo = PRIMARY_REPO,
+            atomUrl = "$MIRROR_BASE_URL/feeds/one-person-lab-app/releases.atom",
+            expandedAssetsBaseUrl = "$MIRROR_BASE_URL/feeds/one-person-lab-app/expanded_assets",
+            downloadBaseUrl = "$MIRROR_BASE_URL/app-releases",
+            fallbackDownloadBaseUrl = "https://github.com/$PRIMARY_REPO/releases/download",
+            sourceLabel = SOURCE_MIRROR,
+            currentActive = currentActive,
+        )
+    }
+
     private fun checkRepoViaAtom(
         repo: String,
         currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
     ): RuntimeOnlineCandidate? {
+        return checkRepoViaFeeds(
+            repo = repo,
+            atomUrl = "https://github.com/$repo/releases.atom",
+            expandedAssetsBaseUrl = "https://github.com/$repo/releases/expanded_assets",
+            downloadBaseUrl = "https://github.com/$repo/releases/download",
+            fallbackDownloadBaseUrl = if (repo == PRIMARY_REPO) "$MIRROR_BASE_URL/app-releases" else null,
+            sourceLabel = SOURCE_GITHUB,
+            currentActive = currentActive,
+        )
+    }
+
+    private fun checkRepoViaFeeds(
+        repo: String,
+        atomUrl: String,
+        expandedAssetsBaseUrl: String,
+        downloadBaseUrl: String,
+        fallbackDownloadBaseUrl: String?,
+        sourceLabel: String,
+        currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
+    ): RuntimeOnlineCandidate? {
         val atomXml = fetchBytes(
-            "https://github.com/$repo/releases.atom",
+            atomUrl,
             MAX_WEB_BYTES,
             accept = "application/atom+xml, application/xml, text/xml",
         ).toString(Charsets.UTF_8)
         val allTags = parseAtomReleaseTags(atomXml, repo)
-        val prioritized = (allTags.filter { it.contains("runtime", ignoreCase = true) } + allTags)
-            .distinct()
-            .take(8)
+        val prioritized = (
+            allTags.filter { it.contains("runtime", ignoreCase = true) || it.contains("android", ignoreCase = true) } +
+                allTags
+            ).distinct().take(8)
         var best: RuntimeOnlineCandidate? = null
         for (tag in prioritized) {
             val html = runCatching {
-                fetchBytes("https://github.com/$repo/releases/expanded_assets/$tag", MAX_WEB_BYTES, accept = "text/html")
+                fetchBytes("$expandedAssetsBaseUrl/$tag", MAX_WEB_BYTES, accept = "text/html")
                     .toString(Charsets.UTF_8)
             }.getOrNull() ?: continue
             val names = parseExpandedAssetNames(html, repo, tag)
-            val archiveName = names.firstOrNull {
-                it.startsWith("opl-studio-android-") && it.endsWith("-linux-arm64.tar.gz")
-            } ?: continue
+            val archiveName = selectPreferredArchiveName(names) ?: continue
             if ("$archiveName.json" !in names || "$archiveName.json.sig" !in names) continue
-            val base = "https://github.com/$repo/releases/download/$tag"
+            val base = "$downloadBaseUrl/$tag"
+            val fallbackBase = fallbackDownloadBaseUrl?.let { "$it/$tag" }
             val candidate = verifyCandidateUrls(
                 tag = tag,
                 archiveUrl = "$base/$archiveName",
                 manifestUrl = "$base/$archiveName.json",
                 sigUrl = "$base/$archiveName.json.sig",
                 currentActive = currentActive,
+                fallbackArchiveUrl = fallbackBase?.let { "$it/$archiveName" },
+                sourceLabel = sourceLabel,
             ) ?: continue
             if (best == null || compareStudioVersion(candidate.manifest.studioVersion, best.manifest.studioVersion) > 0) {
                 best = candidate
@@ -122,10 +187,13 @@ object RuntimeOnlineUpdater {
         manifestUrl: String,
         sigUrl: String,
         currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
+        fallbackArchiveUrl: String? = null,
+        sourceLabel: String = sourceLabelForUrl(archiveUrl),
     ): RuntimeOnlineCandidate? {
         if (!isAllowlistedUrl(archiveUrl) || !isAllowlistedUrl(manifestUrl) || !isAllowlistedUrl(sigUrl)) {
             return null
         }
+        val safeFallback = fallbackArchiveUrl?.takeIf { it != archiveUrl && isAllowlistedUrl(it) }
         return runCatching {
             val manifestBytes = fetchBytes(manifestUrl, MAX_MANIFEST_BYTES)
             val sigBytes = fetchBytes(sigUrl, MAX_SIGNATURE_BYTES)
@@ -138,9 +206,26 @@ object RuntimeOnlineUpdater {
                 signatureBytes = sigBytes,
                 archiveUrl = archiveUrl,
                 alreadyInstalled = installedSame,
+                fallbackArchiveUrl = safeFallback,
+                sourceLabel = sourceLabel,
             )
         }.getOrNull()
     }
+
+    internal fun isRuntimeArchiveAsset(name: String): Boolean =
+        name.startsWith("opl-studio-android-") &&
+            (name.endsWith("-linux-arm64.tar.zst") || name.endsWith("-linux-arm64.tar.gz"))
+
+    internal fun selectPreferredArchiveName(names: Collection<String>): String? =
+        names.firstOrNull { isRuntimeArchiveAsset(it) && it.endsWith(".tar.zst") }
+            ?: names.firstOrNull { isRuntimeArchiveAsset(it) && it.endsWith(".tar.gz") }
+
+    internal fun sourceLabelForUrl(rawUrl: String): String =
+        if (runCatching { URI(rawUrl).host?.equals("dl.medopl.com", ignoreCase = true) }.getOrNull() == true) {
+            SOURCE_MIRROR
+        } else {
+            SOURCE_GITHUB
+        }
 
     internal fun parseAtomReleaseTags(xml: String, repo: String): List<String> {
         val pattern = Regex("/${Regex.escape(repo)}/releases/tag/([^\"<\\s?#]+)")
@@ -165,39 +250,190 @@ object RuntimeOnlineUpdater {
         cacheDir: File,
         candidate: RuntimeOnlineCandidate,
         onProgress: (stage: String, downloadedBytes: Long, totalBytes: Long) -> Unit,
+    ): LocalRuntimeSnapshot = downloadAndInstallWithTelemetry(manager, cacheDir, candidate) { progress ->
+        onProgress(progress.stage, progress.downloadedBytes, progress.totalBytes)
+    }
+
+    fun downloadAndInstallWithTelemetry(
+        manager: AndroidLocalRuntimeManager,
+        cacheDir: File,
+        candidate: RuntimeOnlineCandidate,
+        onProgress: (RuntimeDownloadProgress) -> Unit,
     ): LocalRuntimeSnapshot {
         require(isAllowlistedUrl(candidate.archiveUrl)) { "未授权的运行环境下载地址" }
         val stagingDir = File(cacheDir, "runtime-download").apply { mkdirs() }
-        val tempFile = File.createTempFile("opl-runtime-", ".tar.gz", stagingDir)
-        try {
-            val expectedBytes = candidate.manifest.artifactBytes
-            openAllowlistedGet(candidate.archiveUrl, accept = "application/octet-stream", timeoutMs = 120_000) { conn ->
-                val contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: expectedBytes
-                require(contentLength == expectedBytes) {
-                    "远端运行环境长度（$contentLength）与已签名 manifest（$expectedBytes）不匹配"
+        val ext = if (candidate.manifest.artifactName.endsWith(".tar.zst")) ".tar.zst" else ".tar.gz"
+        val partFile = File(stagingDir, "opl-runtime-${candidate.manifest.artifactSha256}$ext.part")
+        cleanupStalePartFiles(stagingDir, partFile.name)
+
+        val expectedBytes = candidate.manifest.artifactBytes
+        if (partFile.isFile && partFile.length() > expectedBytes) {
+            partFile.delete()
+        }
+        var downloadComplete = partFile.isFile && partFile.length() == expectedBytes
+        var activeSourceLabel = candidate.sourceLabel
+
+        if (downloadComplete) {
+            onProgress(
+                RuntimeDownloadProgress(
+                    stage = "verifying",
+                    downloadedBytes = expectedBytes,
+                    totalBytes = expectedBytes,
+                    bytesPerSecond = 0L,
+                    resumed = true,
+                    sourceLabel = "本地已缓存完整包",
+                ),
+            )
+        } else {
+            val urls = listOfNotNull(candidate.archiveUrl, candidate.fallbackArchiveUrl).distinct()
+            var lastError: Throwable? = null
+            for (url in urls) {
+                val sourceLabel = if (url == candidate.archiveUrl) candidate.sourceLabel else sourceLabelForUrl(url)
+                val attempt = runCatching {
+                    downloadWithResume(url, partFile, expectedBytes) { downloaded, speedBps, resumed ->
+                        onProgress(
+                            RuntimeDownloadProgress(
+                                stage = "downloading",
+                                downloadedBytes = downloaded,
+                                totalBytes = expectedBytes,
+                                bytesPerSecond = speedBps,
+                                resumed = resumed,
+                                sourceLabel = sourceLabel,
+                            ),
+                        )
+                    }
                 }
+                if (attempt.isSuccess) {
+                    activeSourceLabel = sourceLabel
+                    downloadComplete = true
+                    break
+                }
+                lastError = attempt.exceptionOrNull()
+            }
+            if (!downloadComplete) {
+                throw (lastError ?: IOException("下载运行环境失败"))
+            }
+        }
+
+        onProgress(
+            RuntimeDownloadProgress(
+                stage = "verifying",
+                downloadedBytes = expectedBytes,
+                totalBytes = expectedBytes,
+                bytesPerSecond = 0L,
+                resumed = false,
+                sourceLabel = activeSourceLabel,
+            ),
+        )
+        return try {
+            manager.install(candidate.manifestBytes, candidate.signatureBytes, partFile, moveSource = true)
+        } catch (error: Throwable) {
+            partFile.delete()
+            throw error
+        }
+    }
+
+    private fun cleanupStalePartFiles(stagingDir: File, keepName: String) {
+        stagingDir.listFiles().orEmpty().forEach { file ->
+            if (file.isFile && file.name != keepName) {
+                file.delete()
+            }
+        }
+    }
+
+    private fun downloadWithResume(
+        url: String,
+        partFile: File,
+        expectedBytes: Long,
+        onTransfer: (downloadedBytes: Long, bytesPerSecond: Long, resumed: Boolean) -> Unit,
+    ) {
+        repeat(2) { attempt ->
+            val offset = if (partFile.isFile && partFile.length() in 1L until expectedBytes) partFile.length() else 0L
+            val headers = buildMap {
+                put("Accept-Encoding", "identity")
+                if (offset > 0L) put("Range", "bytes=$offset-")
+            }
+            var retryWithoutRange = false
+            openAllowlistedGet(
+                initialUrl = url,
+                accept = "application/octet-stream",
+                timeoutMs = 120_000,
+                extraHeaders = headers,
+                allowedStatusCodes = setOf(200, 206, 416),
+            ) { conn ->
+                val code = conn.responseCode
+                if (code == 416 && attempt == 0) {
+                    partFile.delete()
+                    retryWithoutRange = true
+                    return@openAllowlistedGet
+                }
+                if (code != 200 && code != 206) {
+                    throw IOException("下载运行环境失败（HTTP $code）")
+                }
+                val isResumed = offset > 0L && code == 206
+                if (isResumed) {
+                    val contentRange = conn.getHeaderField("Content-Range")
+                    require(isValidContentRangeStart(contentRange, offset, expectedBytes)) {
+                        "断点续传响应范围异常（$contentRange）"
+                    }
+                } else {
+                    val contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: expectedBytes
+                    require(contentLength == expectedBytes) {
+                        "远端运行环境长度（$contentLength）与已签名 manifest（$expectedBytes）不匹配"
+                    }
+                }
+
+                val startingBytes = if (isResumed) offset else 0L
                 conn.inputStream.use { input ->
-                    FileOutputStream(tempFile).use { output ->
+                    FileOutputStream(partFile, isResumed).use { output ->
                         val buffer = ByteArray(128 * 1024)
-                        var total = 0L
+                        var total = startingBytes
+                        var windowBytes = 0L
+                        var windowStartNs = System.nanoTime()
+                        var lastEmitNs = windowStartNs
+                        var currentSpeedBps = 0L
+                        onTransfer(total, 0L, isResumed)
                         while (true) {
                             val count = input.read(buffer)
                             if (count < 0) break
                             total += count
+                            windowBytes += count
                             require(total <= expectedBytes) { "下载运行环境大小超出 manifest 声明" }
                             output.write(buffer, 0, count)
-                            onProgress("downloading", total, expectedBytes)
+                            val nowNs = System.nanoTime()
+                            val speedElapsedNs = nowNs - windowStartNs
+                            if (speedElapsedNs >= 500_000_000L) {
+                                currentSpeedBps = (windowBytes * 1_000_000_000L) / speedElapsedNs.coerceAtLeast(1L)
+                                windowBytes = 0L
+                                windowStartNs = nowNs
+                            }
+                            if (nowNs - lastEmitNs >= 120_000_000L || total == expectedBytes) {
+                                onTransfer(total, currentSpeedBps, isResumed)
+                                lastEmitNs = nowNs
+                            }
                         }
                         output.fd.sync()
                         require(total == expectedBytes) { "下载运行环境不完整（$total / $expectedBytes）" }
                     }
                 }
             }
-            onProgress("verifying", expectedBytes, expectedBytes)
-            return manager.install(candidate.manifestBytes, candidate.signatureBytes, tempFile, moveSource = true)
-        } finally {
-            tempFile.delete()
+            if (!retryWithoutRange) return
         }
+        throw IOException("断点续传失败（HTTP 416）")
+    }
+
+    internal fun isValidContentRangeStart(
+        header: String?,
+        expectedStart: Long,
+        expectedTotal: Long,
+    ): Boolean {
+        val trimmed = header?.trim() ?: return false
+        val match = Regex("^bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)$", RegexOption.IGNORE_CASE).matchEntire(trimmed)
+            ?: return false
+        val start = match.groupValues[1].toLongOrNull() ?: return false
+        val total = match.groupValues[3]
+        if (start != expectedStart) return false
+        return total == "*" || total.toLongOrNull() == expectedTotal
     }
 
     internal fun compareStudioVersion(left: String, right: String): Int {
@@ -248,6 +484,8 @@ object RuntimeOnlineUpdater {
         initialUrl: String,
         accept: String,
         timeoutMs: Int,
+        extraHeaders: Map<String, String> = emptyMap(),
+        allowedStatusCodes: Set<Int> = emptySet(),
         block: (HttpURLConnection) -> T,
     ): T {
         var current = initialUrl
@@ -260,6 +498,7 @@ object RuntimeOnlineUpdater {
                 requestMethod = "GET"
                 setRequestProperty("Accept", accept)
                 setRequestProperty("User-Agent", "one-person-lab-android")
+                extraHeaders.forEach { (key, value) -> setRequestProperty(key, value) }
             }
             val code = conn.responseCode
             if (code in setOf(301, 302, 303, 307, 308)) {
@@ -270,7 +509,9 @@ object RuntimeOnlineUpdater {
                 return@repeat
             }
             try {
-                if (code !in 200..299) throw IOException("下载运行环境失败（HTTP $code）")
+                if (code !in 200..299 && code !in allowedStatusCodes) {
+                    throw IOException("下载运行环境失败（HTTP $code）")
+                }
                 return block(conn)
             } finally {
                 conn.disconnect()

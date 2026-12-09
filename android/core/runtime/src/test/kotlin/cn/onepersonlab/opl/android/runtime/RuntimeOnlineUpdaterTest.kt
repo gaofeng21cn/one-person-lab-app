@@ -37,9 +37,43 @@ class RuntimeOnlineUpdaterTest {
     }
 
     @Test
+    fun prefersZstdArchiveAndValidatesContentRangeAndMirrorLabels() {
+        assertEquals(
+            "opl-studio-android-0.1.21-linux-arm64.tar.zst",
+            RuntimeOnlineUpdater.selectPreferredArchiveName(
+                listOf(
+                    "opl-studio-android-0.1.21-linux-arm64.tar.gz",
+                    "opl-studio-android-0.1.21-linux-arm64.tar.zst",
+                ),
+            ),
+        )
+        assertEquals(
+            "opl-studio-android-0.1.20-linux-arm64.tar.gz",
+            RuntimeOnlineUpdater.selectPreferredArchiveName(
+                listOf("opl-studio-android-0.1.20-linux-arm64.tar.gz"),
+            ),
+        )
+
+        assertTrue(RuntimeOnlineUpdater.isValidContentRangeStart("bytes 1024-2047/2048", 1024L, 2048L))
+        assertTrue(RuntimeOnlineUpdater.isValidContentRangeStart("bytes 1024-2047/*", 1024L, 2048L))
+        assertFalse(RuntimeOnlineUpdater.isValidContentRangeStart("bytes 512-2047/2048", 1024L, 2048L))
+        assertFalse(RuntimeOnlineUpdater.isValidContentRangeStart("bytes 1024-2047/4096", 1024L, 2048L))
+        assertFalse(RuntimeOnlineUpdater.isValidContentRangeStart(null, 1024L, 2048L))
+
+        assertTrue(
+            RuntimeOnlineUpdater.sourceLabelForUrl("https://dl.medopl.com/app-releases/android-v1.0.1-beta.3/opl-studio-android-0.1.21-linux-arm64.tar.zst")
+                .contains("dl.medopl.com"),
+        )
+        assertEquals(
+            "GitHub Releases",
+            RuntimeOnlineUpdater.sourceLabelForUrl("https://github.com/gaofeng21cn/one-person-lab-app/releases/download/android-v1.0.1-beta.3/opl-studio-android-0.1.21-linux-arm64.tar.zst"),
+        )
+    }
+
+    @Test
     fun allowsOfficialGithubAndMirrorHttpsOriginsOnly() {
-        assertTrue(RuntimeOnlineUpdater.isAllowlistedUrl("https://github.com/gaofeng21cn/one-person-lab-app/releases/download/android-v1.0.1-beta.2/opl-studio-android-0.1.20-linux-arm64.tar.gz"))
-        assertTrue(RuntimeOnlineUpdater.isAllowlistedUrl("https://dl.medopl.com/android/opl-studio-android-0.1.20-linux-arm64.tar.gz"))
+        assertTrue(RuntimeOnlineUpdater.isAllowlistedUrl("https://github.com/gaofeng21cn/one-person-lab-app/releases/download/android-v1.0.1-beta.3/opl-studio-android-0.1.21-linux-arm64.tar.zst"))
+        assertTrue(RuntimeOnlineUpdater.isAllowlistedUrl("https://dl.medopl.com/app-releases/android-v1.0.1-beta.3/opl-studio-android-0.1.21-linux-arm64.tar.zst"))
         assertFalse(RuntimeOnlineUpdater.isAllowlistedUrl("http://dl.medopl.com/android/opl-studio-android-0.1.20-linux-arm64.tar.gz"))
         assertFalse(RuntimeOnlineUpdater.isAllowlistedUrl("https://evil.example.com/runtime.tar.gz"))
     }

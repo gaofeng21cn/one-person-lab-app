@@ -1,5 +1,6 @@
 package cn.onepersonlab.opl.android.runtime
 
+import com.github.luben.zstd.ZstdOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -259,6 +260,55 @@ class AndroidRuntimeArtifactVerifierTest {
         }
     }
 
+    @Test
+    fun singlePassVerifyAndExtractSupportsZstdTarArchives() {
+        val archive = zstdTar(
+            entry("usr/", DIRECTORY),
+            entry("usr/local/", DIRECTORY),
+            entry("usr/local/bin/", DIRECTORY),
+            entry("usr/local/bin/opl-android-studio", REGULAR_FILE, "studio-zst".toByteArray()),
+            entry("usr/local/bin/node", REGULAR_FILE, "node-zst".toByteArray()),
+            entry("opt/", DIRECTORY),
+            entry("opt/codex/", DIRECTORY),
+            entry("opt/codex/bin/", DIRECTORY),
+            entry("opt/codex/bin/codex", REGULAR_FILE, "codex-zst".toByteArray()),
+            entry("usr/local/bin/studio-link", SYMBOLIC_LINK, linkTarget = "opl-android-studio"),
+        )
+        val sha256 = MessageDigest.getInstance("SHA-256").digest(archive.bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val validManifest = testManifest(archive.expandedBytes).copy(
+            artifactName = "opl-studio-android-0.1.21-linux-arm64.tar.zst",
+            artifactBytes = archive.bytes.size.toLong(),
+            artifactSha256 = sha256,
+        )
+        val archiveFile = File.createTempFile("runtime-singlepass-", ".tar.zst")
+        val destination = File.createTempFile("runtime-zstd-out-", "").apply { delete() }
+        val extractDest = File.createTempFile("runtime-zstd-extract-", "").apply { delete() }
+        try {
+            archiveFile.writeBytes(archive.bytes)
+            val result = AndroidRuntimeArtifactVerifier.verifyAndExtractManifest(
+                validManifest,
+                archiveFile,
+                destination,
+            )
+            assertEquals(validManifest, result)
+            assertEquals("studio-zst", File(destination, "usr/local/bin/opl-android-studio").readText())
+            assertEquals("codex-zst", File(destination, "opt/codex/bin/codex").readText())
+            assertEquals(
+                "opl-android-studio",
+                java.nio.file.Files.readSymbolicLink(File(destination, "usr/local/bin/studio-link").toPath()).toString(),
+            )
+
+            val verified = AndroidRuntimeArtifactVerifier.VerifiedRuntime(validManifest, archiveFile)
+            AndroidRuntimeArtifactVerifier.extract(verified, extractDest)
+            assertEquals("node-zst", File(extractDest, "usr/local/bin/node").readText())
+        } finally {
+            archiveFile.delete()
+            destination.deleteRecursively()
+            extractDest.deleteRecursively()
+        }
+    }
+
     private fun fixture(name: String): ByteArray =
         javaClass.getResourceAsStream("/runtime-v0.1.19/$name")!!.use { it.readBytes() }
 
@@ -303,6 +353,20 @@ class AndroidRuntimeArtifactVerifierTest {
     }
 
     private fun gzipTar(vararg entries: TarEntry): GzipTar {
+        val uncompressed = buildTarBytes(*entries)
+        val compressed = ByteArrayOutputStream()
+        GZIPOutputStream(compressed).use { it.write(uncompressed) }
+        return GzipTar(compressed.toByteArray(), uncompressed.size.toLong())
+    }
+
+    private fun zstdTar(vararg entries: TarEntry): GzipTar {
+        val uncompressed = buildTarBytes(*entries)
+        val compressed = ByteArrayOutputStream()
+        ZstdOutputStream(compressed).use { it.write(uncompressed) }
+        return GzipTar(compressed.toByteArray(), uncompressed.size.toLong())
+    }
+
+    private fun buildTarBytes(vararg entries: TarEntry): ByteArray {
         val tar = ByteArrayOutputStream()
         entries.forEach { entry ->
             val header = ByteArray(512)
@@ -326,10 +390,7 @@ class AndroidRuntimeArtifactVerifierTest {
             repeat(padding) { tar.write(0) }
         }
         repeat(1024) { tar.write(0) }
-        val uncompressed = tar.toByteArray()
-        val compressed = ByteArrayOutputStream()
-        GZIPOutputStream(compressed).use { it.write(uncompressed) }
-        return GzipTar(compressed.toByteArray(), uncompressed.size.toLong())
+        return tar.toByteArray()
     }
 
     private fun putText(buffer: ByteArray, offset: Int, length: Int, value: String) {
