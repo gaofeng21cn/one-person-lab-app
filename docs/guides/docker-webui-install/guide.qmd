@@ -321,7 +321,7 @@ http://localhost:3000/
 | 临床患者宣教、医学科普短视频脚本分镜与配音审看 | **医学科普视频 · Med Auto Cast** |
 | 文献、研究设计、数据分析与论文 | 医学科研 · Med Auto Science（MAS） |
 | 基金申请与标书修改 | 医学基金 · Med Auto Grant（MAG） |
-| 汇报、幻灯片与视觉内容 | 汇报展示 · RedCube AI（RCA） |
+| 汇报、幻灯片与视觉内容 | 汇报展示 · OPL SlideForge（RCA） |
 | 长篇书稿与专著编撰 | 书籍写作 · OPL Book Forge（OBF） |
 | 智能体设计与改进 | 智能演进 · OPL Meta Agent（OMA） |
 

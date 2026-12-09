@@ -16,6 +16,18 @@ export const CASK_CONFLICT_MAP = Object.freeze({
   'one-person-lab-full': ['one-person-lab', 'one-person-lab-nightly'],
 });
 
+export const APP_ZAP_TRASH_PATHS = Object.freeze([
+  '~/Library/Application Support/One Person Lab',
+  '~/Library/Application Support/OPL',
+  '~/Library/Caches/cn.onepersonlab.opl',
+  '~/Library/Caches/cn.onepersonlab.opl.ShipIt',
+  '~/Library/Caches/com.onepersonlab.opl',
+  '~/Library/Logs/One Person Lab',
+  '~/Library/Logs/OPL',
+  '~/Library/Preferences/cn.onepersonlab.opl.plist',
+  '~/Library/Saved Application State/cn.onepersonlab.opl.savedState',
+]);
+
 export function renderHomebrewVersion({ version, updaterVersion = version }) {
   const resolvedUpdater = updaterVersion || version;
   return resolvedUpdater === version ? resolvedUpdater : `${resolvedUpdater},${version}`;
@@ -32,11 +44,14 @@ export function renderHomebrewDownloadUrl({
   const resolvedUpdater = updaterVersion || version;
   const usesCsvVersion = resolvedUpdater !== version;
   if (downloadUrl) {
-    if (!usesCsvVersion) return downloadUrl;
+    const versionToken = usesCsvVersion ? '#{version.csv.second}' : '#{version}';
     if (!downloadUrl.includes(version)) {
-      throw new Error('Homebrew download URL must include display_version when updater_version differs.');
+      if (usesCsvVersion) {
+        throw new Error('Homebrew download URL must include display_version when updater_version differs.');
+      }
+      return downloadUrl;
     }
-    return downloadUrl.replaceAll(version, '#{version.csv.second}');
+    return downloadUrl.replaceAll(version, versionToken);
   }
   const isFull = packageKind === 'app_full_first_install';
   const versionToken = usesCsvVersion ? '#{version.csv.second}' : '#{version}';
@@ -167,6 +182,10 @@ export function renderAppHomebrewCask({
     `  ${boundary.split('\n').join('\n  ')}`,
     '',
     '  app "One Person Lab.app"',
+    '',
+    '  zap trash: [',
+    ...APP_ZAP_TRASH_PATHS.map((entry) => `    "${entry}",`),
+    '  ]',
     ...(fullFirstInstall
       ? [
           '',

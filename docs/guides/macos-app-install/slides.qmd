@@ -57,7 +57,7 @@ lang: zh-CN
 
 - 医学科普视频（Med Auto Cast）：循证科普脚本、手绘动画分镜、配音审看与发布文案。
 - 医学科研（Med Auto Science）：文献、研究设计、统计图表与论文写作返修。
-- 医学基金（Med Auto Grant）：标书立项规划、撰写与模拟评审；汇报展示（RedCube AI）：课件与视觉交付。
+- 医学基金（Med Auto Grant）：标书立项规划、撰写与模拟评审；汇报展示（OPL SlideForge）：课件与视觉交付。
 - 书籍写作（OPL Book Forge）与智能演进（OPL Meta Agent）；缺少入口时从“软件中心”一键安装。
 
 ## 5. 写清第一项任务

@@ -174,7 +174,7 @@ wsl.exe --list --verbose
 | 临床患者宣教、医学科普短视频脚本分镜与配音审看 | **医学科普视频 · Med Auto Cast** |
 | 文献、研究设计、分析与论文 | 医学科研 · Med Auto Science（MAS） |
 | 基金申请与标书修改 | 医学基金 · Med Auto Grant（MAG） |
-| 汇报、幻灯片与视觉内容 | 汇报展示 · RedCube AI（RCA） |
+| 汇报、幻灯片与视觉内容 | 汇报展示 · OPL SlideForge（RCA） |
 | 长篇书稿与专著编撰 | 书籍写作 · OPL Book Forge（OBF） |
 | 智能体设计与改进 | 智能演进 · OPL Meta Agent（OMA） |
 
@@ -184,7 +184,7 @@ wsl.exe --list --verbose
 
 > 我想面向门诊患者做一条 90 秒科普短视频，讲清楚肠镜检查前一天怎么吃、怎么喝泻药，请先给出循证要点、通俗脚本与分镜方案，并生成视频号与小红书文案。
 
-或选 **“汇报展示”**（RedCube AI）后输入：
+或选 **“汇报展示”**（OPL SlideForge）后输入：
 
 > 请根据附件中的论文与图表，设计一份 10 分钟学术汇报。先给出主线与页纲，确认后制作幻灯片。
 
