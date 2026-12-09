@@ -63,6 +63,36 @@ class LocalStudioLoopbackClientTest {
         assertEquals("dev-ios-1", parsed.devices[0].id)
         assertEquals("iPhone 16 Pro", parsed.devices[0].name)
         assertTrue(parsed.devices[0].lastSeenAtMillis > 0L)
+        assertNull(parsed.devices[0].connected)
+        assertEquals("auto", parsed.approvalMode)
+    }
+
+    @Test
+    fun parsesApprovalModeAndDeviceConnectedStatus() {
+        val raw = """
+            {
+              "hostMode": "embedded",
+              "approvalMode": "manual",
+              "internet": {
+                "status": "ready",
+                "enabled": true
+              },
+              "devices": [
+                {
+                  "id": "dev-web-1",
+                  "name": "Chrome on macOS",
+                  "connected": true,
+                  "lastSeenAt": "2026-12-09T01:00:00Z"
+                }
+              ]
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val parsed = LocalStudioLoopbackClient.parseRemoteDevices(JsonCodec.decode(raw))
+
+        assertEquals("manual", parsed.approvalMode)
+        assertEquals(1, parsed.devices.size)
+        assertEquals(true, parsed.devices[0].connected)
     }
 
     @Test

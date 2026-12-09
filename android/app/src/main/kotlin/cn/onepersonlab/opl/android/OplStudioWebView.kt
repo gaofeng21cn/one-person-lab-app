@@ -128,6 +128,10 @@ internal class OplStudioBrowser(
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.offscreenPreRaster = true
+        val baseUa = settings.userAgentString.orEmpty()
+        if (!baseUa.contains("OPLAndroidHost/")) {
+            settings.userAgentString = if (baseUa.isBlank()) "OPLAndroidHost/1" else "$baseUa OPLAndroidHost/1"
+        }
         setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         cookies.setAcceptThirdPartyCookies(this, false)
 
@@ -136,6 +140,13 @@ internal class OplStudioBrowser(
                 !StudioWebNavigationPolicy.allowsMainFrame(
                     request.url, origin, request.method, request.isForMainFrame, active(),
                 )
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (active()) {
+                    view?.evaluateJavascript("window.__OPL_ANDROID_HOST__ = true;", null)
+                }
+            }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 if (!active() || !StudioWebNavigationPolicy.isLocal(request.url, origin)) return denied()

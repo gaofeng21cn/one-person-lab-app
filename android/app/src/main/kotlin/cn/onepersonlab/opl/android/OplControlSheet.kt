@@ -78,6 +78,7 @@ internal fun OplControlSheet(
     onRefreshRemote: () -> Unit,
     onToggleRemote: (Boolean) -> Unit,
     onToggleRemoteHarness: (harnessIds: List<String>, enabled: Boolean) -> Unit = { _, _ -> },
+    onSetRemoteApprovalMode: (String) -> Unit = {},
     onRevokeRemoteDevice: (deviceId: String) -> Unit = {},
     pairingResult: LocalRemotePairing?,
     pairingBusy: Boolean,
@@ -113,11 +114,7 @@ internal fun OplControlSheet(
                 Column(Modifier.weight(1f)) {
                     Text("One Person Lab · 设备控制", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        buildString {
-                            append("内核 v${snapshot.version ?: "--"}")
-                            if (snapshot.seccompAccelerated == true) append(" · seccomp 加速")
-                            append(" · link2symlink")
-                        },
+                        "本地工作台 · v${snapshot.version ?: "--"}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -165,10 +162,11 @@ internal fun OplControlSheet(
                     if (snapshot.status == LocalRuntimeStatus.RUNNING) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val enabled = remoteStatus?.enabled == true
+                            val ready = enabled && remoteStatus?.status in setOf("connected", "online", "ready")
                             OutlinedButton(onClick = { onToggleRemote(!enabled) }) {
                                 Text(if (enabled) "关闭远控接入" else "开启远控接入")
                             }
-                            OutlinedButton(enabled = !pairingBusy, onClick = onCreatePairing) {
+                            OutlinedButton(enabled = !pairingBusy && ready, onClick = onCreatePairing) {
                                 Text(if (pairingBusy) "生成中…" else "生成配对码")
                             }
                             TextButton(onClick = { showSyncForm = !showSyncForm }) { Text("OPL Cloud 登录") }
@@ -201,6 +199,32 @@ internal fun OplControlSheet(
                                 ) { Text("登录并激活双模型") }
                                 TextButton(onClick = { syncPassword = ""; showSyncForm = false }) { Text("取消") }
                             }
+                        }
+                        val approvalMode = remoteStatus?.approvalMode ?: "auto"
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("远程执行审批策略", style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (approvalMode == "auto") {
+                                    Button(enabled = remoteStatus != null, onClick = {}) { Text("自动执行") }
+                                    OutlinedButton(enabled = remoteStatus != null, onClick = { onSetRemoteApprovalMode("manual") }) {
+                                        Text("OPL Link 确认")
+                                    }
+                                } else {
+                                    OutlinedButton(enabled = remoteStatus != null, onClick = { onSetRemoteApprovalMode("auto") }) {
+                                        Text("自动执行")
+                                    }
+                                    Button(enabled = remoteStatus != null, onClick = {}) { Text("OPL Link 确认") }
+                                }
+                            }
+                            Text(
+                                if (approvalMode == "manual") {
+                                    "从 OPL Link 手机端或网页端发起的工具调用将等待远端手动确认。"
+                                } else {
+                                    "从 OPL Link 发起的任务默认按安全规则自动执行工具；已恢复的历史会话保持原有策略。"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         val harnessGroups = groupRemoteHarnesses(remoteStatus?.harnesses.orEmpty())
                         if (harnessGroups.isNotEmpty()) {
@@ -353,6 +377,7 @@ internal fun OplControlSheet(
         }
         val remainingSec = ((deadline - nowMillis) / 1_000L).coerceAtLeast(0L)
         val qrBitmap = remember(pairing.link) { renderQrBitmap(pairing.link, 512) }
+        var copied by remember(pairing.link) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = onDismissPairing,
             title = {
@@ -380,7 +405,7 @@ internal fun OplControlSheet(
                         }
                     }
                     Text(
-                        "用手机、平板或网页版 OPL Link 扫码，或在客户端粘贴下方单次配对链接：",
+                        "用手机、平板或网页版 OPL Link 扫码，或点击下方按钮复制一次性配对链接前往客户端绑定：",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -391,22 +416,29 @@ internal fun OplControlSheet(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    Text(
-                        pairing.link,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        maxLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (copied) {
+                        Text(
+                            "已复制配对链接到剪贴板，请前往 OPL Link 客户端粘贴绑定。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     clipboard.setText(AnnotatedString(pairing.link))
-                    onDismissPairing()
-                }) { Text("复制配对链接") }
+                    copied = true
+                }) { Text(if (copied) "已复制链接" else "复制配对链接") }
             },
             dismissButton = {
-                TextButton(onClick = onDismissPairing) { Text("关闭") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(enabled = !pairingBusy, onClick = onCreatePairing) {
+                        Text(if (pairingBusy) "刷新中…" else "刷新")
+                    }
+                    TextButton(onClick = onDismissPairing) { Text("关闭") }
+                }
             },
         )
     }
@@ -496,19 +528,51 @@ private fun RemoteDeviceRow(
     device: LocalRemoteDevice,
     onRevoke: () -> Unit,
 ) {
+    val statusText = when (device.connected) {
+        true -> "在线"
+        false -> "离线"
+        null -> null
+    }
+    val timeText = formatDeviceLastSeen(device.lastSeenAtMillis)
+    val subtitle = listOfNotNull(statusText, timeText).joinToString(" · ")
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (device.connected != null) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(
+                        color = if (device.connected == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        shape = RoundedCornerShape(50),
+                    ),
+            )
+        }
         Column(Modifier.weight(1f)) {
-            Text(device.name.ifBlank { device.id }, style = MaterialTheme.typography.bodyMedium)
-            if (device.id.isNotBlank() && device.id != device.name) {
-                Text(device.id, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(device.name.ifBlank { "已授权设备" }, style = MaterialTheme.typography.bodyMedium)
+            if (subtitle.isNotEmpty()) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (device.id.isNotBlank()) {
             TextButton(onClick = onRevoke) { Text("断开") }
         }
+    }
+}
+
+private fun formatDeviceLastSeen(lastSeenAtMillis: Long): String? {
+    if (lastSeenAtMillis <= 0L) return null
+    val elapsedMs = System.currentTimeMillis() - lastSeenAtMillis
+    return when {
+        elapsedMs < 60_000L -> "刚刚活跃"
+        elapsedMs < 3_600_000L -> "${elapsedMs / 60_000L} 分钟前"
+        elapsedMs < 86_400_000L -> "${elapsedMs / 3_600_000L} 小时前"
+        else -> runCatching {
+            java.time.Instant.ofEpochMilli(lastSeenAtMillis)
+                .atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("M月d日 HH:mm"))
+        }.getOrNull()
     }
 }
