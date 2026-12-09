@@ -28,8 +28,15 @@ object AndroidRuntimeArtifactVerifier {
     private const val MAX_PATH_BYTES = 4096
     private const val MAX_PAX_HEADER_BYTES = 16 * 1024
 
-    private val signerKey = Base64.getDecoder().decode(
-        "AAAAC3NzaC1lZDI1NTE5AAAAIJmVHoVORamPHEt9wkflSyh5aY9N3SAvbQ1vPdjrMU8/",
+    internal val trustedSignerKeys: List<ByteArray> = listOf(
+        // Legacy personal owner Ed25519 key (retained during transition to dedicated CI runtime signing key).
+        Base64.getDecoder().decode(
+            "AAAAC3NzaC1lZDI1NTE5AAAAIJmVHoVORamPHEt9wkflSyh5aY9N3SAvbQ1vPdjrMU8/",
+        ),
+        // Dedicated non-login CI runtime signing key (opl-android-runtime-ci@onepersonlab.cn).
+        Base64.getDecoder().decode(
+            "AAAAC3NzaC1lZDI1NTE5AAAAIHQ8+e4nqlc04kolY0j7/UDhd/Ebk/xibOHJl9NRD+Le",
+        ),
     )
 
     private val osChmodMethod: Method? by lazy {
@@ -376,8 +383,8 @@ object AndroidRuntimeArtifactVerifier {
         require(publicKey.readUtf8String() == "ssh-ed25519")
         val rawKey = publicKey.readString()
         publicKey.requireEnd()
-        require(publicKeyBlob.contentEquals(signerKey) && rawKey.size == Ed25519PublicKeyParameters.KEY_SIZE) {
-            "Runtime signer does not match the pinned Ed25519 key"
+        require(trustedSignerKeys.any { publicKeyBlob.contentEquals(it) } && rawKey.size == Ed25519PublicKeyParameters.KEY_SIZE) {
+            "Runtime signer does not match any pinned Ed25519 key"
         }
 
         val detached = SshReader(signatureBlob)

@@ -346,7 +346,16 @@ jobs:
           set -euo pipefail
           manifest="$GITHUB_WORKSPACE/android-runtime-out/opl-studio-android-${RUNTIME_VERSION}-linux-arm64.tar.zst.json"
           if [ -n "${OPL_ANDROID_RUNTIME_SIGNING_KEY:-}" ]; then
-            node scripts/oci/sign-android-runtime.mjs --manifest "$manifest"
+            key_file="$(mktemp "$RUNNER_TEMP/opl-runtime-sshsig.XXXXXX")"
+            trap 'rm -f "$key_file"' EXIT
+            printf '%s\n' "$OPL_ANDROID_RUNTIME_SIGNING_KEY" | tr -d '\r' > "$key_file"
+            public_key="$(ssh-keygen -y -f "$key_file" | awk '{print $1 " " $2}')"
+            case "$public_key" in
+              'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJmVHoVORamPHEt9wkflSyh5aY9N3SAvbQ1vPdjrMU8/'|\
+              'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHQ8+e4nqlc04kolY0j7/UDhd/Ebk/xibOHJl9NRD+Le') ;;
+              *) echo "::error::Android runtime signing key is not trusted by the app." >&2; exit 1 ;;
+            esac
+            node scripts/oci/sign-android-runtime.mjs --manifest "$manifest" --key-file "$key_file" --public-key "$public_key"
           elif [ "$PUBLISH_RELEASE" = "true" ]; then
             echo "::error::OPL_ANDROID_RUNTIME_SIGNING_KEY (or OPL_ANDROID_RUNTIME_SSHSIG_PRIVATE_KEY) secret is required when publish_release=true." >&2
             exit 1
@@ -487,11 +496,15 @@ jobs:
           TAG: ${{ inputs.tag || format('android-v{0}', inputs.version) }}
         run: |
           set +e
-          curl -fsSIL --max-time 15 "https://dl.medopl.com/feeds/one-person-lab-app/releases.atom" || true
-          curl -fsSIL --max-time 15 "https://dl.medopl.com/feeds/one-person-lab-app/expanded_assets/${TAG}" || true
+          curl -fsSL --max-time 15 -o /dev/null "https://dl.medopl.com/feeds/one-person-lab-app/releases.atom" || true
+          curl -fsSL --max-time 15 -o /dev/null "https://dl.medopl.com/feeds/one-person-lab-app/expanded_assets/${TAG}" || true
           for file in "$RUNNER_TEMP/android-upload"/*; do
             [ -f "$file" ] || continue
             name="$(basename "$file")"
-            curl -fsSL --max-time 20 -r 0-0 -o /dev/null "https://dl.medopl.com/app-releases/${TAG}/${name}" || true
+            case "$name" in
+              *.tar.zst) max_time=90 ;;
+              *) max_time=60 ;;
+            esac
+            curl -fsSL --max-time "$max_time" -o /dev/null "https://dl.medopl.com/app-releases/${TAG}/${name}" || true
           done
           exit 0

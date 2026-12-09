@@ -205,10 +205,7 @@ object RuntimeOnlineUpdater {
         ).toString(Charsets.UTF_8)
         val allTags = parseAtomReleaseTags(atomXml, repo)
             .filter { includePrereleases || !isPrereleaseVersionOrTag(it) }
-        val prioritized = (
-            allTags.filter { it.contains("runtime", ignoreCase = true) || it.contains("android", ignoreCase = true) } +
-                allTags
-            ).distinct().take(8)
+        val prioritized = prioritizeFeedTags(allTags)
         var best: RuntimeOnlineCandidate? = null
         for (tag in prioritized) {
             val html = runCatching {
@@ -275,6 +272,12 @@ object RuntimeOnlineUpdater {
             )
         }.getOrNull()
     }
+
+    internal fun prioritizeFeedTags(allTags: List<String>, maxTags: Int = 10): List<String> = (
+        allTags.take(5) +
+            allTags.filter { it.contains("runtime", ignoreCase = true) || it.contains("android", ignoreCase = true) } +
+            allTags
+        ).distinct().take(maxTags)
 
     internal fun isRuntimeArchiveAsset(name: String): Boolean =
         name.startsWith("opl-studio-android-") &&

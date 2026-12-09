@@ -32,6 +32,7 @@ class OplRuntimeForegroundService : Service() {
     @Volatile private var healthCheckStarted = false
     @Volatile private var consecutiveHealthFailures = 0
     @Volatile private var healthyTickCount = 0
+    @Volatile private var lastRemoteNotificationText: String? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -44,13 +45,20 @@ class OplRuntimeForegroundService : Service() {
         when (intent?.action) {
             ACTION_STOP -> stopFromNotification(startId)
             ACTION_RUNNING -> {
+                finishing = false
+                explicitStopRequested = false
                 consecutiveHealthFailures = 0
                 healthyTickCount = 0
                 acquireLocks()
-                updateNotification("本机内核正在运行（支持全屏工作台与跨设备远控）")
+                updateNotification(resolveRunningNotificationText(lastRemoteNotificationText))
             }
             ACTION_FINISH -> finishForegroundService(startId)
-            ACTION_START, null -> startForegroundNotification()
+            ACTION_START, null -> {
+                finishing = false
+                explicitStopRequested = false
+                lastRemoteNotificationText = null
+                startForegroundNotification()
+            }
         }
         return START_NOT_STICKY
     }
@@ -66,7 +74,8 @@ class OplRuntimeForegroundService : Service() {
     override fun onDestroy() {
         worker.shutdownNow()
         releaseLocks()
-        if (!finishing && LocalRuntimeOwner.manager(this).snapshot().status == LocalRuntimeStatus.RUNNING) {
+        val snapshot = LocalRuntimeOwner.manager(this).snapshot()
+        if (shouldStopRuntimeOnDestroy(finishing, explicitStopRequested, snapshot.status)) {
             Thread({ stopRuntimeSynchronously() }, "opl-app-runtime-cleanup").apply {
                 isDaemon = true
                 start()
@@ -148,7 +157,7 @@ class OplRuntimeForegroundService : Service() {
         if (snapshot?.status == LocalRuntimeStatus.RUNNING) {
             consecutiveHealthFailures = 0
             val tick = ++healthyTickCount
-            var notificationText = "本机内核正在运行（支持全屏工作台与跨设备远控）"
+            var notificationText = resolveRunningNotificationText(lastRemoteNotificationText)
             if (shouldRunRemoteHeartbeat(tick)) {
                 val remote = runCatching { manager.remoteAccessStatus() }.getOrNull()
                 val reconciled = if (
@@ -166,6 +175,7 @@ class OplRuntimeForegroundService : Service() {
                     reconciled.reasonCode == "account_required" -> "本机内核运行中 · 等待登录 OPL 账号"
                     else -> "本机内核运行中 · 正在保持远控连线…"
                 }
+                lastRemoteNotificationText = notificationText
             }
             updateNotification(notificationText)
             return
@@ -224,6 +234,7 @@ class OplRuntimeForegroundService : Service() {
 
     private fun finishForegroundService(startId: Int) {
         finishing = true
+        lastRemoteNotificationText = null
         releaseLocks()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         if (startId > 0) stopSelfResult(startId) else stopSelf()
@@ -254,6 +265,7 @@ class OplRuntimeForegroundService : Service() {
         private const val ACTION_RUNNING = "cn.onepersonlab.opl.android.action.RUNTIME_RUNNING"
         private const val ACTION_STOP = "cn.onepersonlab.opl.android.action.RUNTIME_STOP"
         private const val ACTION_FINISH = "cn.onepersonlab.opl.android.action.RUNTIME_FINISH"
+        @Volatile private var explicitStopRequested = false
 
         internal fun shouldTerminateAfterHealthFailures(consecutiveFailures: Int): Boolean =
             consecutiveFailures >= 3
@@ -261,17 +273,33 @@ class OplRuntimeForegroundService : Service() {
         internal fun shouldRunRemoteHeartbeat(healthyTickCount: Int): Boolean =
             healthyTickCount > 0 && healthyTickCount % 4 == 0
 
+        internal fun shouldStopRuntimeOnDestroy(
+            finishing: Boolean,
+            explicitStopRequested: Boolean,
+            status: LocalRuntimeStatus,
+        ): Boolean = !finishing && !explicitStopRequested && status == LocalRuntimeStatus.RUNNING
+
+        internal fun resolveRunningNotificationText(lastRemoteText: String?): String =
+            lastRemoteText ?: "本机内核正在运行（支持全屏工作台与跨设备远控）"
+
         fun start(context: Context) {
+            explicitStopRequested = false
             val intent = Intent(context, OplRuntimeForegroundService::class.java).setAction(ACTION_START)
             androidx.core.content.ContextCompat.startForegroundService(context, intent)
         }
 
-        fun runtimeStarted(context: Context) = context.startService(
-            Intent(context, OplRuntimeForegroundService::class.java).setAction(ACTION_RUNNING),
-        )
+        fun runtimeStarted(context: Context): android.content.ComponentName? {
+            explicitStopRequested = false
+            return context.startService(
+                Intent(context, OplRuntimeForegroundService::class.java).setAction(ACTION_RUNNING),
+            )
+        }
 
-        fun runtimeStopped(context: Context) = context.stopService(
-            Intent(context, OplRuntimeForegroundService::class.java),
-        )
+        fun runtimeStopped(context: Context): Boolean {
+            explicitStopRequested = true
+            return context.stopService(
+                Intent(context, OplRuntimeForegroundService::class.java),
+            )
+        }
     }
 }
