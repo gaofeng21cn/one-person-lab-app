@@ -9,6 +9,7 @@ import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class RuntimeDownloadProgress(
     val stage: String,
@@ -371,50 +372,15 @@ object RuntimeOnlineUpdater {
         if (partFile.isFile && partFile.length() > expectedBytes) {
             partFile.delete()
         }
-        var downloadComplete = partFile.isFile && partFile.length() == expectedBytes
-        var activeSourceLabel = candidate.sourceLabel
-
-        if (downloadComplete) {
-            onProgress(
-                RuntimeDownloadProgress(
-                    stage = "verifying",
-                    downloadedBytes = expectedBytes,
-                    totalBytes = expectedBytes,
-                    bytesPerSecond = 0L,
-                    resumed = true,
-                    sourceLabel = "本地已缓存完整包",
-                ),
-            )
-        } else {
-            val urls = listOfNotNull(candidate.archiveUrl, candidate.fallbackArchiveUrl).distinct()
-            var lastError: Throwable? = null
-            for (url in urls) {
-                val sourceLabel = if (url == candidate.archiveUrl) candidate.sourceLabel else sourceLabelForUrl(url)
-                val attempt = runCatching {
-                    downloadWithResume(url, partFile, expectedBytes) { downloaded, speedBps, resumed ->
-                        onProgress(
-                            RuntimeDownloadProgress(
-                                stage = "downloading",
-                                downloadedBytes = downloaded,
-                                totalBytes = expectedBytes,
-                                bytesPerSecond = speedBps,
-                                resumed = resumed,
-                                sourceLabel = sourceLabel,
-                            ),
-                        )
-                    }
-                }
-                if (attempt.isSuccess) {
-                    activeSourceLabel = sourceLabel
-                    downloadComplete = true
-                    break
-                }
-                lastError = attempt.exceptionOrNull()
-            }
-            if (!downloadComplete) {
-                throw (lastError ?: IOException("下载运行环境失败"))
-            }
-        }
+        val activeSourceLabel = downloadArchiveWithRouting(
+            rawUrls = listOfNotNull(candidate.archiveUrl, candidate.fallbackArchiveUrl).distinct(),
+            partFile = partFile,
+            expectedBytes = expectedBytes,
+            initialSourceLabel = candidate.sourceLabel,
+            policy = AdaptiveDownloadPolicy(),
+            urlValidator = ::isAllowlistedUrl,
+            onProgress = onProgress,
+        )
 
         onProgress(
             RuntimeDownloadProgress(
@@ -434,6 +400,117 @@ object RuntimeOnlineUpdater {
         }
     }
 
+    internal fun downloadArchiveWithRouting(
+        rawUrls: List<String>,
+        partFile: File,
+        expectedBytes: Long,
+        initialSourceLabel: String = rawUrls.firstOrNull()?.let(::sourceLabelForUrl).orEmpty(),
+        policy: AdaptiveDownloadPolicy = AdaptiveDownloadPolicy(),
+        urlValidator: (String) -> Boolean = ::isAllowlistedUrl,
+        onProgress: (RuntimeDownloadProgress) -> Unit = {},
+    ): String {
+        val uniqueUrls = rawUrls.distinct()
+        require(uniqueUrls.isNotEmpty()) { "缺少有效的运行环境下载地址" }
+        if (partFile.isFile && partFile.length() > expectedBytes) {
+            partFile.delete()
+        }
+        if (partFile.isFile && partFile.length() == expectedBytes) {
+            onProgress(
+                RuntimeDownloadProgress(
+                    stage = "verifying",
+                    downloadedBytes = expectedBytes,
+                    totalBytes = expectedBytes,
+                    bytesPerSecond = 0L,
+                    resumed = true,
+                    sourceLabel = "本地已缓存完整包",
+                ),
+            )
+            return initialSourceLabel
+        }
+
+        val orderedUrls = if (uniqueUrls.size > 1) {
+            onProgress(
+                RuntimeDownloadProgress(
+                    stage = "probing",
+                    downloadedBytes = if (partFile.isFile) partFile.length().coerceAtMost(expectedBytes) else 0L,
+                    totalBytes = expectedBytes,
+                    bytesPerSecond = 0L,
+                    resumed = partFile.isFile && partFile.length() > 0L,
+                    sourceLabel = "正在并行测速择优（边缘镜像 / GitHub）",
+                ),
+            )
+            AdaptiveDownloadRouter.rankSources(uniqueUrls, expectedBytes, policy) { probeUrl, headers, connectTimeout, readTimeout, onOpen, block ->
+                openAllowlistedGet(
+                    initialUrl = probeUrl,
+                    accept = "application/octet-stream",
+                    timeoutMs = readTimeout,
+                    connectTimeoutMs = connectTimeout,
+                    extraHeaders = headers,
+                    allowedStatusCodes = setOf(200, 206),
+                    urlValidator = urlValidator,
+                    onConnectionOpen = onOpen,
+                    block = block,
+                )
+            }.map { it.url }
+        } else {
+            uniqueUrls
+        }
+
+        val queue = ArrayDeque(orderedUrls)
+        val failedUrls = mutableSetOf<String>()
+        var switchesUsed = 0
+        var switchedOnce = false
+        var lastError: Throwable? = null
+
+        while (queue.isNotEmpty()) {
+            val currentUrl = queue.removeFirst()
+            val canSwitchMidTransfer = switchesUsed < policy.maxMidTransferSwitches
+            val alternates = if (canSwitchMidTransfer) {
+                uniqueUrls.filter { it != currentUrl && it !in failedUrls }
+            } else {
+                emptyList()
+            }
+            val baseLabel = if (uniqueUrls.size == 1 && currentUrl == uniqueUrls.first()) {
+                initialSourceLabel
+            } else {
+                sourceLabelForUrl(currentUrl)
+            }
+            val sourceLabel = if (switchedOnce) "$baseLabel · 自动切源" else baseLabel
+            try {
+                downloadWithResume(
+                    url = currentUrl,
+                    partFile = partFile,
+                    expectedBytes = expectedBytes,
+                    alternates = alternates,
+                    policy = policy,
+                    urlValidator = urlValidator,
+                ) { downloaded, speedBps, resumed ->
+                    onProgress(
+                        RuntimeDownloadProgress(
+                            stage = "downloading",
+                            downloadedBytes = downloaded,
+                            totalBytes = expectedBytes,
+                            bytesPerSecond = speedBps,
+                            resumed = resumed,
+                            sourceLabel = sourceLabel,
+                        ),
+                    )
+                }
+                return sourceLabel
+            } catch (switchErr: SwitchSourceException) {
+                switchesUsed++
+                switchedOnce = true
+                queue.removeAll { it == switchErr.targetUrl || it == currentUrl }
+                queue.addFirst(switchErr.targetUrl)
+                queue.addLast(currentUrl)
+            } catch (error: Throwable) {
+                failedUrls.add(currentUrl)
+                lastError = error
+            }
+        }
+        throw (lastError ?: IOException("下载运行环境失败"))
+    }
+
     private fun cleanupStalePartFiles(stagingDir: File, keepName: String) {
         stagingDir.listFiles().orEmpty().forEach { file ->
             if (file.isFile && file.name != keepName) {
@@ -442,10 +519,38 @@ object RuntimeOnlineUpdater {
         }
     }
 
+    private fun probeUrlsWithRouter(
+        urls: List<String>,
+        expectedBytes: Long,
+        policy: AdaptiveDownloadPolicy,
+        externalCancel: AtomicBoolean,
+        urlValidator: (String) -> Boolean,
+    ): List<SourceProbeSample> = AdaptiveDownloadRouter.probeSources(
+        urls = urls,
+        expectedTotalBytes = expectedBytes,
+        policy = policy,
+        externalCancel = externalCancel,
+    ) { probeUrl, headers, connectTimeout, readTimeout, onOpen, block ->
+        openAllowlistedGet(
+            initialUrl = probeUrl,
+            accept = "application/octet-stream",
+            timeoutMs = readTimeout,
+            connectTimeoutMs = connectTimeout,
+            extraHeaders = headers,
+            allowedStatusCodes = setOf(200, 206),
+            urlValidator = urlValidator,
+            onConnectionOpen = onOpen,
+            block = block,
+        )
+    }
+
     private fun downloadWithResume(
         url: String,
         partFile: File,
         expectedBytes: Long,
+        alternates: List<String>,
+        policy: AdaptiveDownloadPolicy,
+        urlValidator: (String) -> Boolean,
         onTransfer: (downloadedBytes: Long, bytesPerSecond: Long, resumed: Boolean) -> Unit,
     ) {
         repeat(2) { attempt ->
@@ -455,68 +560,98 @@ object RuntimeOnlineUpdater {
                 if (offset > 0L) put("Range", "bytes=$offset-")
             }
             var retryWithoutRange = false
-            openAllowlistedGet(
-                initialUrl = url,
-                accept = "application/octet-stream",
-                timeoutMs = 120_000,
-                extraHeaders = headers,
-                allowedStatusCodes = setOf(200, 206, 416),
-            ) { conn ->
-                val code = conn.responseCode
-                if (code == 416 && attempt == 0) {
-                    partFile.delete()
-                    retryWithoutRange = true
-                    return@openAllowlistedGet
+            val monitor = if (alternates.isNotEmpty()) {
+                AdaptiveDownloadRouter.MidTransferFailoverMonitor(
+                    alternateUrls = alternates,
+                    expectedTotalBytes = expectedBytes,
+                    policy = policy,
+                ) { cancelSignal ->
+                    probeUrlsWithRouter(alternates, expectedBytes, policy, cancelSignal, urlValidator)
                 }
-                if (code != 200 && code != 206) {
-                    throw IOException("下载运行环境失败（HTTP $code）")
-                }
-                val isResumed = offset > 0L && code == 206
-                if (isResumed) {
-                    val contentRange = conn.getHeaderField("Content-Range")
-                    require(isValidContentRangeStart(contentRange, offset, expectedBytes)) {
-                        "断点续传响应范围异常（$contentRange）"
+            } else {
+                null
+            }
+            try {
+                openAllowlistedGet(
+                    initialUrl = url,
+                    accept = "application/octet-stream",
+                    timeoutMs = 120_000,
+                    extraHeaders = headers,
+                    allowedStatusCodes = setOf(200, 206, 416),
+                    urlValidator = urlValidator,
+                ) { conn ->
+                    val code = conn.responseCode
+                    if (code == 416 && attempt == 0) {
+                        partFile.delete()
+                        retryWithoutRange = true
+                        return@openAllowlistedGet
                     }
-                } else {
-                    val contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: expectedBytes
-                    require(contentLength == expectedBytes) {
-                        "远端运行环境长度（$contentLength）与已签名 manifest（$expectedBytes）不匹配"
+                    if (code != 200 && code != 206) {
+                        throw IOException("下载运行环境失败（HTTP $code）")
                     }
-                }
-
-                val startingBytes = if (isResumed) offset else 0L
-                conn.inputStream.use { input ->
-                    FileOutputStream(partFile, isResumed).use { output ->
-                        val buffer = ByteArray(128 * 1024)
-                        var total = startingBytes
-                        var windowBytes = 0L
-                        var windowStartNs = System.nanoTime()
-                        var lastEmitNs = windowStartNs
-                        var currentSpeedBps = 0L
-                        onTransfer(total, 0L, isResumed)
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            windowBytes += count
-                            require(total <= expectedBytes) { "下载运行环境大小超出 manifest 声明" }
-                            output.write(buffer, 0, count)
-                            val nowNs = System.nanoTime()
-                            val speedElapsedNs = nowNs - windowStartNs
-                            if (speedElapsedNs >= 500_000_000L) {
-                                currentSpeedBps = (windowBytes * 1_000_000_000L) / speedElapsedNs.coerceAtLeast(1L)
-                                windowBytes = 0L
-                                windowStartNs = nowNs
-                            }
-                            if (nowNs - lastEmitNs >= 120_000_000L || total == expectedBytes) {
-                                onTransfer(total, currentSpeedBps, isResumed)
-                                lastEmitNs = nowNs
-                            }
+                    val isResumed = offset > 0L && code == 206
+                    if (isResumed) {
+                        val contentRange = conn.getHeaderField("Content-Range")
+                        require(isValidContentRangeStart(contentRange, offset, expectedBytes)) {
+                            "断点续传响应范围异常（$contentRange）"
                         }
-                        output.fd.sync()
-                        require(total == expectedBytes) { "下载运行环境不完整（$total / $expectedBytes）" }
+                    } else {
+                        val contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: expectedBytes
+                        require(contentLength == expectedBytes) {
+                            "远端运行环境长度（$contentLength）与已签名 manifest（$expectedBytes）不匹配"
+                        }
+                    }
+
+                    val startingBytes = if (isResumed) offset else 0L
+                    conn.inputStream.use { input ->
+                        FileOutputStream(partFile, isResumed).use { output ->
+                            val buffer = ByteArray(128 * 1024)
+                            var total = startingBytes
+                            var windowBytes = 0L
+                            var windowStartNs = System.nanoTime()
+                            var lastEmitNs = windowStartNs
+                            var currentSpeedBps = 0L
+                            val speedTracker = AdaptiveDownloadRouter.SlidingSpeedTracker(
+                                windowNs = policy.sustainedSlowWindowMs * 1_000_000L,
+                            ).apply {
+                                reset(windowStartNs, total)
+                            }
+                            onTransfer(total, 0L, isResumed)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                windowBytes += count
+                                require(total <= expectedBytes) { "下载运行环境大小超出 manifest 声明" }
+                                output.write(buffer, 0, count)
+                                val nowNs = System.nanoTime()
+                                speedTracker.record(nowNs, total)
+                                val speedElapsedNs = nowNs - windowStartNs
+                                if (speedElapsedNs >= 500_000_000L) {
+                                    currentSpeedBps = (windowBytes * 1_000_000_000L) / speedElapsedNs.coerceAtLeast(1L)
+                                    windowBytes = 0L
+                                    windowStartNs = nowNs
+                                }
+                                if (nowNs - lastEmitNs >= 120_000_000L || total == expectedBytes) {
+                                    onTransfer(total, currentSpeedBps, isResumed)
+                                    lastEmitNs = nowNs
+                                }
+                                monitor?.let { activeMonitor ->
+                                    activeMonitor.onSample(nowNs, total, speedTracker.sustainedBps(nowNs, total))
+                                    val pending = activeMonitor.consumePendingSwitch()
+                                    if (pending != null && total < expectedBytes) {
+                                        output.fd.sync()
+                                        throw pending
+                                    }
+                                }
+                            }
+                            output.fd.sync()
+                            require(total == expectedBytes) { "下载运行环境不完整（$total / $expectedBytes）" }
+                        }
                     }
                 }
+            } finally {
+                monitor?.cancel()
             }
             if (!retryWithoutRange) return
         }
@@ -629,22 +764,26 @@ object RuntimeOnlineUpdater {
         initialUrl: String,
         accept: String,
         timeoutMs: Int,
+        connectTimeoutMs: Int = 15_000,
         extraHeaders: Map<String, String> = emptyMap(),
         allowedStatusCodes: Set<Int> = emptySet(),
+        urlValidator: (String) -> Boolean = ::isAllowlistedUrl,
+        onConnectionOpen: (HttpURLConnection) -> Unit = {},
         block: (HttpURLConnection) -> T,
     ): T {
         var current = initialUrl
         repeat(6) {
-            require(isAllowlistedUrl(current)) { "拒绝访问未授权域名：$current" }
+            require(urlValidator(current)) { "拒绝访问未授权域名：$current" }
             val conn = (URL(current).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
-                connectTimeout = 15_000
+                connectTimeout = connectTimeoutMs
                 readTimeout = timeoutMs
                 requestMethod = "GET"
                 setRequestProperty("Accept", accept)
                 setRequestProperty("User-Agent", "one-person-lab-android")
                 extraHeaders.forEach { (key, value) -> setRequestProperty(key, value) }
             }
+            onConnectionOpen(conn)
             val code = conn.responseCode
             if (code in setOf(301, 302, 303, 307, 308)) {
                 val location = conn.getHeaderField("Location")

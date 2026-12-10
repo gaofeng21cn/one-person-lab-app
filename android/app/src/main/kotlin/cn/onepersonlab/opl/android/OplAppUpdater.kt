@@ -6,8 +6,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import cn.onepersonlab.opl.android.runtime.AdaptiveDownloadPolicy
+import cn.onepersonlab.opl.android.runtime.AdaptiveDownloadRouter
 import cn.onepersonlab.opl.android.runtime.OplUpdateChannel
 import cn.onepersonlab.opl.android.runtime.OplUpdateChannelStore
+import cn.onepersonlab.opl.android.runtime.SourceProbeSample
+import cn.onepersonlab.opl.android.runtime.SwitchSourceException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -21,6 +25,7 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class OplAppReleaseInfo(
     val tag: String,
@@ -393,6 +398,12 @@ class OplAppUpdater(
     fun downloadAndVerify(
         release: OplAppReleaseInfo,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): File = downloadAndVerifyWithSource(release = release, onProgress = onProgress)
+
+    fun downloadAndVerifyWithSource(
+        release: OplAppReleaseInfo,
+        onSourceChanged: (String) -> Unit = {},
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): File {
         requireAllowlistedHttpsUrl(release.downloadUrl)
         require(release.assetName == EXPECTED_ASSET) { "安装包文件名不匹配。" }
@@ -410,19 +421,16 @@ class OplAppUpdater(
             part.delete()
         }
         val urls = listOfNotNull(release.downloadUrl, release.fallbackDownloadUrl).distinct()
-        var actualSha: String? = null
-        var lastError: Throwable? = null
-        for (url in urls) {
-            val attempt = runCatching {
-                downloadApkWithResume(url, part, release, expectedSha != null, onProgress)
-            }
-            if (attempt.isSuccess) {
-                actualSha = attempt.getOrThrow()
-                break
-            }
-            lastError = attempt.exceptionOrNull()
-        }
-        val resolvedSha = actualSha ?: throw (lastError ?: IOException("下载应用更新失败。"))
+        val resolvedSha = downloadApkAcrossSources(
+            urls = urls,
+            part = part,
+            sizeBytes = release.sizeBytes,
+            allowResume = expectedSha != null,
+            policy = AdaptiveDownloadPolicy(),
+            urlValidator = ::requireAllowlistedHttpsUrl,
+            onSourceChanged = onSourceChanged,
+            onProgress = onProgress,
+        )
         try {
             expectedSha?.let { expected ->
                 require(resolvedSha.equals(expected, ignoreCase = true)) { "更新包 SHA-256 校验失败。" }
@@ -437,18 +445,93 @@ class OplAppUpdater(
         }
     }
 
+    internal fun downloadApkAcrossSources(
+        urls: List<String>,
+        part: File,
+        sizeBytes: Long,
+        allowResume: Boolean,
+        policy: AdaptiveDownloadPolicy = AdaptiveDownloadPolicy(),
+        urlValidator: (String) -> Unit = ::requireAllowlistedHttpsUrl,
+        onSourceChanged: (String) -> Unit = {},
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): String {
+        val uniqueUrls = urls.distinct()
+        require(uniqueUrls.isNotEmpty()) { "缺少有效的应用更新下载地址。" }
+        val orderedUrls = if (uniqueUrls.size > 1) {
+            onSourceChanged("正在测速择优（边缘镜像 / GitHub）")
+            AdaptiveDownloadRouter.rankSources(uniqueUrls, sizeBytes, policy) { probeUrl, headers, connectTimeout, readTimeout, onOpen, block ->
+                openAllowlistedGet(
+                    initialUrl = probeUrl,
+                    accept = "application/octet-stream",
+                    apiHeaders = false,
+                    timeoutMs = readTimeout,
+                    connectTimeoutMs = connectTimeout,
+                    extraHeaders = headers,
+                    allowedStatusCodes = setOf(200, 206),
+                    urlValidator = urlValidator,
+                    onConnectionOpen = onOpen,
+                    block = block,
+                )
+            }.map { it.url }
+        } else {
+            uniqueUrls
+        }
+
+        val queue = ArrayDeque(orderedUrls)
+        val failedUrls = mutableSetOf<String>()
+        var switchesUsed = 0
+        var switchedOnce = false
+        var lastError: Throwable? = null
+
+        while (queue.isNotEmpty()) {
+            val currentUrl = queue.removeFirst()
+            val alternates = if (switchesUsed < policy.maxMidTransferSwitches) {
+                uniqueUrls.filter { it != currentUrl && it !in failedUrls }
+            } else {
+                emptyList()
+            }
+            val label = sourceLabelForUrl(currentUrl) + (if (switchedOnce) " · 自动切源" else "")
+            onSourceChanged(label)
+            try {
+                return downloadApkWithResume(
+                    url = currentUrl,
+                    part = part,
+                    sizeBytes = sizeBytes,
+                    allowResume = allowResume,
+                    alternates = alternates,
+                    policy = policy,
+                    urlValidator = urlValidator,
+                    onProgress = onProgress,
+                )
+            } catch (switchErr: SwitchSourceException) {
+                switchesUsed++
+                switchedOnce = true
+                queue.removeAll { it == switchErr.targetUrl || it == currentUrl }
+                queue.addFirst(switchErr.targetUrl)
+                queue.addLast(currentUrl)
+            } catch (error: Throwable) {
+                failedUrls.add(currentUrl)
+                lastError = error
+            }
+        }
+        throw (lastError ?: IOException("下载应用更新失败。"))
+    }
+
     private fun downloadApkWithResume(
         url: String,
         part: File,
-        release: OplAppReleaseInfo,
+        sizeBytes: Long,
         allowResume: Boolean,
+        alternates: List<String>,
+        policy: AdaptiveDownloadPolicy,
+        urlValidator: (String) -> Unit,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
     ): String {
         val digest = MessageDigest.getInstance("SHA-256")
         repeat(2) { attempt ->
             digest.reset()
             val offset = if (allowResume && part.isFile && part.length() in 1L until MAX_APK_BYTES) {
-                if (release.sizeBytes > 0L && part.length() >= release.sizeBytes) 0L else part.length()
+                if (sizeBytes > 0L && part.length() >= sizeBytes) 0L else part.length()
             } else 0L
             val headers = buildMap {
                 put("Accept-Encoding", "identity")
@@ -456,59 +539,107 @@ class OplAppUpdater(
             }
             var retryWithoutRange = false
             var resultSha: String? = null
-            openAllowlistedGet(
-                initialUrl = url,
-                accept = "application/octet-stream",
-                apiHeaders = false,
-                timeoutMs = 120_000,
-                extraHeaders = headers,
-                allowedStatusCodes = setOf(200, 206, 416),
-            ) { conn ->
-                val code = conn.responseCode
-                if (code == 416 && attempt == 0) {
-                    part.delete()
-                    retryWithoutRange = true
-                    return@openAllowlistedGet
-                }
-                if (code != 200 && code != 206) throw IOException("下载更新失败（HTTP $code）。")
-                val isResumed = offset > 0L && code == 206
-                val contentLength: Long
-                if (isResumed) {
-                    val rangeTotal = parseContentRangeTotal(conn.getHeaderField("Content-Range"), offset)
-                        ?: throw IOException("断点续传响应范围异常。")
-                    contentLength = rangeTotal
-                    hashFileIntoDigest(part, digest)
-                } else {
-                    contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: release.sizeBytes
-                    require(contentLength in 1L..MAX_APK_BYTES) { "更新包体积异常。" }
-                }
-
-                conn.inputStream.use { input ->
-                    FileOutputStream(part, isResumed).use { output ->
-                        val buffer = ByteArray(128 * 1024)
-                        var total = if (isResumed) offset else 0L
-                        var lastEmitNs = System.nanoTime()
-                        onProgress(total, contentLength)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            total += read
-                            require(total <= MAX_APK_BYTES) { "更新包超过允许大小。" }
-                            digest.update(buffer, 0, read)
-                            output.write(buffer, 0, read)
-                            val nowNs = System.nanoTime()
-                            if (nowNs - lastEmitNs >= 100_000_000L || total == contentLength) {
-                                onProgress(total, contentLength)
-                                lastEmitNs = nowNs
-                            }
-                        }
-                        output.fd.sync()
-                        require(release.sizeBytes <= 0L || total == release.sizeBytes) {
-                            "下载大小不匹配（已下载 $total，预期 ${release.sizeBytes}）。"
-                        }
+            val monitor = if (allowResume && alternates.isNotEmpty()) {
+                AdaptiveDownloadRouter.MidTransferFailoverMonitor(
+                    alternateUrls = alternates,
+                    expectedTotalBytes = sizeBytes,
+                    policy = policy,
+                ) { cancelSignal ->
+                    AdaptiveDownloadRouter.probeSources(
+                        urls = alternates,
+                        expectedTotalBytes = sizeBytes,
+                        policy = policy,
+                        externalCancel = cancelSignal,
+                    ) { probeUrl, probeHeaders, connectTimeout, readTimeout, onOpen, block ->
+                        openAllowlistedGet(
+                            initialUrl = probeUrl,
+                            accept = "application/octet-stream",
+                            apiHeaders = false,
+                            timeoutMs = readTimeout,
+                            connectTimeoutMs = connectTimeout,
+                            extraHeaders = probeHeaders,
+                            allowedStatusCodes = setOf(200, 206),
+                            urlValidator = urlValidator,
+                            onConnectionOpen = onOpen,
+                            block = block,
+                        )
                     }
                 }
-                resultSha = digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
+            } else {
+                null
+            }
+            try {
+                openAllowlistedGet(
+                    initialUrl = url,
+                    accept = "application/octet-stream",
+                    apiHeaders = false,
+                    timeoutMs = 120_000,
+                    extraHeaders = headers,
+                    allowedStatusCodes = setOf(200, 206, 416),
+                    urlValidator = urlValidator,
+                ) { conn ->
+                    val code = conn.responseCode
+                    if (code == 416 && attempt == 0) {
+                        part.delete()
+                        retryWithoutRange = true
+                        return@openAllowlistedGet
+                    }
+                    if (code != 200 && code != 206) throw IOException("下载更新失败（HTTP $code）。")
+                    val isResumed = offset > 0L && code == 206
+                    val contentLength: Long
+                    if (isResumed) {
+                        val rangeTotal = parseContentRangeTotal(conn.getHeaderField("Content-Range"), offset)
+                            ?: throw IOException("断点续传响应范围异常。")
+                        contentLength = rangeTotal
+                        hashFileIntoDigest(part, digest)
+                    } else {
+                        contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: sizeBytes
+                        require(contentLength in 1L..MAX_APK_BYTES) { "更新包体积异常。" }
+                    }
+
+                    conn.inputStream.use { input ->
+                        FileOutputStream(part, isResumed).use { output ->
+                            val buffer = ByteArray(128 * 1024)
+                            var total = if (isResumed) offset else 0L
+                            var lastEmitNs = System.nanoTime()
+                            val speedTracker = AdaptiveDownloadRouter.SlidingSpeedTracker(
+                                windowNs = policy.sustainedSlowWindowMs * 1_000_000L,
+                            ).apply {
+                                reset(lastEmitNs, total)
+                            }
+                            onProgress(total, contentLength)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                total += read
+                                require(total <= MAX_APK_BYTES) { "更新包超过允许大小。" }
+                                digest.update(buffer, 0, read)
+                                output.write(buffer, 0, read)
+                                val nowNs = System.nanoTime()
+                                speedTracker.record(nowNs, total)
+                                if (nowNs - lastEmitNs >= 100_000_000L || total == contentLength) {
+                                    onProgress(total, contentLength)
+                                    lastEmitNs = nowNs
+                                }
+                                monitor?.let { activeMonitor ->
+                                    activeMonitor.onSample(nowNs, total, speedTracker.sustainedBps(nowNs, total))
+                                    val pending = activeMonitor.consumePendingSwitch()
+                                    if (pending != null && total < contentLength) {
+                                        output.fd.sync()
+                                        throw pending
+                                    }
+                                }
+                            }
+                            output.fd.sync()
+                            require(sizeBytes <= 0L || total == sizeBytes) {
+                                "下载大小不匹配（已下载 $total，预期 $sizeBytes）。"
+                            }
+                        }
+                    }
+                    resultSha = digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
+                }
+            } finally {
+                monitor?.cancel()
             }
             if (!retryWithoutRange) return requireNotNull(resultSha)
         }
@@ -653,16 +784,19 @@ class OplAppUpdater(
         accept: String,
         apiHeaders: Boolean,
         timeoutMs: Int,
+        connectTimeoutMs: Int = 15_000,
         extraHeaders: Map<String, String> = emptyMap(),
         allowedStatusCodes: Set<Int> = emptySet(),
+        urlValidator: (String) -> Unit = ::requireAllowlistedHttpsUrl,
+        onConnectionOpen: (HttpURLConnection) -> Unit = {},
         block: (HttpURLConnection) -> T,
     ): T {
         var current = initialUrl
         repeat(6) {
-            requireAllowlistedHttpsUrl(current)
+            urlValidator(current)
             val conn = (URL(current).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
-                connectTimeout = 15_000
+                connectTimeout = connectTimeoutMs
                 readTimeout = timeoutMs
                 requestMethod = "GET"
                 setRequestProperty("Accept", accept)
@@ -670,6 +804,7 @@ class OplAppUpdater(
                 if (apiHeaders) setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
                 extraHeaders.forEach { (key, value) -> setRequestProperty(key, value) }
             }
+            onConnectionOpen(conn)
             val code = conn.responseCode
             if (code in setOf(301, 302, 303, 307, 308)) {
                 val location = conn.getHeaderField("Location")
