@@ -1,7 +1,7 @@
 {
   "status": "macos_app_install_slides_ready",
   "generator": "typst_pdf_plus_ooxml_static_slides",
-  "generator_version": "typst 0.15.1 (unknown commit); Python 3.15.2",
+  "generator_version": "typst 0.15.1 (unknown commit); Python 3.12.13",
   "source_model": "qmd_body_manifest_metadata_to_pdf_rendered_pages_and_pptx",
   "download_url": "https://github.com/gaofeng21cn/one-person-lab-app/releases/latest",
   "recommended_first_install_asset": "One-Person-Lab-Full-<version>-mac-arm64.dmg",
@@ -16,8 +16,8 @@
   "output_pptx": "docs/site/latest/macos-app-install/macos-app-install-slides.pptx",
   "output_pdf": "docs/site/latest/macos-app-install/macos-app-install-slides.pdf",
   "slide_layout": "16:9",
-  "slides": 8,
-  "pdf_pages": 8,
+  "slides": 9,
+  "pdf_pages": 9,
   "pdf_page_size_pts": {
     "width": 960,
     "height": 540
@@ -40,9 +40,9 @@
       "role": "configure_access",
       "description": "Account and model access",
       "file": "docs/guides/macos-app-install/screenshots/03-codex-config-needed.png",
-      "width": 1800,
-      "height": 1300,
-      "sha256": "9fd7110c5869859de7fa599cc998f4c46f2a79d661a4768f955a0cbc9e4a38ee",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "8e1270e5cb17df26e9e566d332e484eb6e673b43e92118a2e4042cdbec6194df",
       "referenced": true,
       "expected_ui_text": [
         "账户与访问",
@@ -56,42 +56,45 @@
       "role": "first_run_check",
       "description": "Centered local preparation",
       "file": "docs/guides/macos-app-install/screenshots/04-first-run-checking.png",
-      "width": 1800,
-      "height": 1300,
-      "sha256": "edd08f8f56c7c7174d010b63375cc8c7c65a7a2c3f1672e08028db41b5b1f56a",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "056950b8310fac9219b82c4aa47d2784b8d88859beb861980b45a34481cb554f",
       "referenced": true,
       "expected_ui_text": [
         "完成本机准备",
         "工作目录",
         "本机助手",
         "模型访问",
-        "稍后处理"
+        "进入 OPL",
+        "设置模型访问"
       ]
     },
     {
       "role": "workbench_entry",
       "description": "New task workbench",
       "file": "docs/guides/macos-app-install/screenshots/05-opl-ready-dynamic-entries.png",
-      "width": 1800,
-      "height": 1300,
-      "sha256": "8a5b6feae8c53d8e9e224bb510188e3ade9382d3055a95a1580e3eaa0a060eaf",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "141741655c9b7aca6eb2d8073434c35d0c67c1624a9c6904d7e8d720553cadef",
       "referenced": true,
       "expected_ui_text": [
-        "新任务",
+        "新建任务",
+        "软件中心",
         "日常工作",
-        "向 OPL 描述你的目标"
+        "自动（推荐）"
       ]
     },
     {
       "role": "agent_selector",
       "description": "Select a specialist agent",
       "file": "docs/guides/macos-app-install/screenshots/07-agent-selector.png",
-      "width": 1800,
-      "height": 1300,
-      "sha256": "ea9d66ddc08b79c9c879e56aca8f7dcd8fde53dc0c353c1ed76c17fb59b6629f",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "ddeeaa5b7cb51cdbceb81aca8118176f651102f3a97fc53996f44f1a6e4f130f",
       "referenced": true,
       "expected_ui_text": [
         "医学科研",
+        "临床诊疗",
         "医学基金",
         "汇报展示",
         "书籍写作",
@@ -103,50 +106,68 @@
       "role": "runtime_overview",
       "description": "Current work environment overview",
       "file": "docs/guides/macos-app-install/screenshots/08-opl-runtime-status.png",
-      "width": 1800,
-      "height": 1300,
-      "sha256": "abef2ab50f47916df46f813d1d3d5ed4a37545e1a94d8f2d229ef975bed3c2bc",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "22d3a459f54a30c78b38111d69cb2730f43308aafcb39795a2013c6d94445f2f",
       "referenced": true,
       "expected_ui_text": [
         "概览",
         "需要关注",
         "当前工作环境",
-        "常用功能"
+        "常用功能",
+        "软件中心"
       ]
     },
     {
       "role": "research_task_example",
       "description": "Describe the first research task",
       "file": "docs/guides/macos-app-install/screenshots/09-research-task-example.png",
-      "width": 1800,
-      "height": 1300,
-      "sha256": "95a054e074958a97b3a86a6c2c026566d855ab1427b54c5bad7a4e3b7d43deb9",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "d772ea70e316fd1b3a1127738c06127bd5b7d1600fa499987a46c21f93e053e5",
       "referenced": true,
       "expected_ui_text": [
         "医学科研",
-        "脱敏研究材料",
-        "研究建议"
+        "脱敏结直肠癌队列",
+        "立项建议书"
+      ]
+    },
+    {
+      "role": "software_center",
+      "description": "Software Center specialist agents gallery",
+      "file": "docs/guides/macos-app-install/screenshots/10-software-center-agents.png",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "2d035bc48d0e0d321c98ee2e699e55df14bc6c1966a0374172542eb9cb1a17b4",
+      "referenced": true,
+      "expected_ui_text": [
+        "软件中心",
+        "智能体",
+        "汇报展示",
+        "临床诊疗",
+        "医学科研",
+        "医学科普视频"
       ]
     }
   ],
   "pptx_schema_validation_status": "passed",
-  "pptx_schema_validation_output": "Verified OOXML schema, 8 widescreen slides, and PNG media.",
+  "pptx_schema_validation_output": "Verified OOXML schema, 9 widescreen slides, and PNG media.",
   "pptx_zip_validation_status": "passed",
   "pptx_zip_validation_output": "unzip -tq completed with exit status 0",
   "pptx_layout_issues": "Found 0 issue(s):",
   "text_status": "checked_generated_marp_source_and_pdf_text_no_placeholder_tokens",
   "pptx_roundtrip_pdf": null,
-  "pptx_roundtrip_pages": 8,
+  "pptx_roundtrip_pages": 9,
   "pptx_generation": {
     "generator": "python_zipfile_ooxml",
-    "generator_version": "Python 3.15.2",
+    "generator_version": "Python 3.12.13",
     "source": "typst_pdf_rendered_png_pages",
-    "slides": 8,
-    "pictures": 8,
+    "slides": 9,
+    "pictures": 9,
     "slide_size": "widescreen",
     "speaker_notes": "retained_in_generated_marp_source_not_embedded_in_pptx"
   },
-  "rendered_pages": 8,
+  "rendered_pages": 9,
   "rendered_dir": "tmp/pdfs/macos-app-install-slides/rendered",
   "unresolved_templates_status": "absent",
   "forbidden_secret_markers_status": "absent"

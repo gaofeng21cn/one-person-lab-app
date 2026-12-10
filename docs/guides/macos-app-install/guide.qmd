@@ -1,163 +1,163 @@
 ---
-title: "One Person Lab App 安装与使用图文教程"
-subtitle: "macOS 下载、首次设置与专项工作"
+title: "One Person Lab App 安装与实战图文教程"
+subtitle: "macOS 极速上手 · 七大专业智能体 · 科研 / 临床 / 标书 / 科普视频全流程"
 lang: zh-CN
 ---
 
-适用对象：医生、PI、课题负责人及合作团队成员；不要求计算机基础。
+适用对象：**临床医生、PI、课题组负责人、研究生与科研协作团队**（无需任何编程或命令行基础）。
 
-本文按“安装 App、完成首次检查、配置模型访问、选择智能体、开展第一项工作”的顺序说明首次使用。
+One Person Lab（OPL）不是“聊完即散”的普通对话框，而是一座把**文献循证、队列统计、病程核对、标书打磨、学术汇报、专著编撰与医学科普动画**推进到可交付成果的本地优先 AI 工作台。
 
-下载最新版本：<{{download.latest_release_url}}>
+```{=html}
+<div class="opl-hero-cards">
+  <div class="opl-hero-card">
+    <strong>① 装好即用（约 2 分钟）</strong>
+    <span>Apple Silicon Mac 拖入应用程序即可启动；首次安装推荐预置离线种子的 Full 安装包。</span>
+  </div>
+  <div class="opl-hero-card">
+    <strong>② 一号连通（零繁琐配置）</strong>
+    <span>直接登录 OPL Gateway 账户，或自动无感复用本机已有的 Codex 配置与会话。</span>
+  </div>
+  <div class="opl-hero-card">
+    <strong>③ 选对专家，持续交付</strong>
+    <span>在软件中心与智能体菜单一键切换 7 大专业智能体，按阶段产出可审阅的真实文件。</span>
+  </div>
+</div>
+<div class="opl-action-bar">
+  <a class="btn btn-primary" href="{{download.medopl_portal_url}}">MedOPL 镜像极速下载</a>
+  <a class="btn btn-outline-secondary" href="{{download.latest_release_url}}">GitHub Latest 官方发布页</a>
+  <a class="btn btn-outline-secondary" href="{{download.pdf_href}}" download>下载 PDF 图文手册</a>
+  <a class="btn btn-outline-secondary" href="{{download.slides_pptx_href}}" download>下载 16:9 科室培训 PPTX</a>
+</div>
+```
 
-> macOS 首次安装推荐下载 Full DMG，它预置 Base 和 Package seeds，可显著减少首启时的在线下载。
-> Standard 适合稳定版升级，或网络环境非常好的首次安装。不要把可变分支中的安装脚本直接通过管道交给 shell 执行。
+PDF 离线版与培训课件：[下载 PDF 详细手册]({{download.pdf_href}}) · [下载 16:9 培训幻灯片 PDF]({{download.slides_pdf_href}}) · [下载可演示 PPTX]({{download.slides_pptx_href}})
 
-## 准备清单
+::: {.callout-tip title="首次安装怎么选：Full 还是 Standard？"}
 
-- 一台 Apple Silicon（arm64）Mac；当前 macOS App 不支持 Intel Mac。
-- 稳定网络，用于下载安装包、账户登录、更新和模型访问。Full 也需要联网完成登录和使用在线模型。
-- 如果选择 Standard，需要很好的网络环境来下载 Base、Packages 和其他模块，并能访问所选模型服务；
-  例如使用 OpenAI 时，需要能够直连 OpenAI。安装或首次检查异常时，先排查网络、代理、DNS 和目标服务连通性。
-- 一个本机工作目录，用于保存项目材料和生成结果。
-- 可选：可用的 OPL Gateway 账户，或兼容方式所需的 API Key。本机已有可用 Codex 配置时可以直接重新检测。
+- **首次安装强烈推荐 `Full`（`One-Person-Lab-Full-<版本>-mac-arm64.dmg`）**：安装包内已预置 OPL 运行底座与核心智能体离线种子，首次打开无需漫长拉取即可快速就绪。
+- **日常升级或高速网络可选 `Standard`（`One-Person-Lab-<版本>-mac-arm64.dmg` 或 Homebrew）**：体积更轻，首启时在线补齐模块；无论首装选哪一种，后续均共享同一条「软件中心 → 更新」无缝升级通道。
 
-## 1. 安装 One Person Lab
+:::
 
-**首次安装推荐 Full。** 打开上面的 Latest Release 页面，在 **Assets** 区域下载
-`One-Person-Lab-Full-<版本>-mac-arm64.dmg`。不要下载 ZIP、Source code 或其他元数据文件。
+## 开始前的 30 秒准备清单
 
-已经完成首次安装、准备升级，或确认网络环境足以在线下载全部模块时，可以打开 macOS“终端”，
-粘贴并运行下面的 Homebrew Standard 安装命令：
+- **电脑要求**：搭载 Apple Silicon（M1 / M2 / M3 / M4 / M5 系列 `arm64`）的 Mac（当前 macOS 桌面端不支持旧款 Intel Mac）。
+- **网络与账户**：准备稳定的网络连接，以及 **OPL Gateway 账户邮箱与密码**（或团队分配的 API Key；若本机已配置好 Codex，OPL 会自动识别并直接复用）。
+- **项目文件夹**：建议为每个课题、标书或科普系列准备一个独立本机文件夹（涉及临床患者信息或未公开队列数据时，请先在院内/本地完成脱敏）。
+
+## 1. 下载并安装 One Person Lab App
+
+### 方式 A：图形安装包下载（最适合医生与课题组新成员）
+
+你可以从以下任一官方入口获取当前最新稳定版：
+
+- **高速边缘镜像入口**：[MedOPL 客户端下载中心（`medopl.com/#clients`）]({{download.medopl_portal_url}})（经 `dl.medopl.com` 边缘节点加速直连，与 GitHub 官方发布字节级 SHA-256 一致）。
+- **GitHub 官方 Latest 发布页**：<{{download.latest_release_url}}> —— 在页面下方 **Assets** 列表中选择 `One-Person-Lab-Full-<版本>-mac-arm64.dmg`（不要下载 `.zip`、`.blockmap`、`.yml`、`.json` 或 `Source code`）。
+
+下载完成后双击打开 `.dmg`，将 **One Person Lab** 图标向右拖入 **Applications（应用程序）** 文件夹，随后关闭挂载窗口，从「启动台」或「应用程序」打开 **One Person Lab**。
+
+![双击打开 DMG，将 One Person Lab 拖入 Applications 即可完成安装](screenshots/02-install-dmg.png){width=78% fig-align="center"}
+
+### 方式 B：Homebrew 终端一行安装（适合熟悉命令行的开发者）
+
+如果本机已安装 Homebrew 且连接 GitHub 网络通畅，打开「终端」执行：
 
 ```bash
 {{download.stable_install_command}}
-```
-
-这条命令适用于 Standard 联网安装和稳定版升级。Homebrew Cask 会把 App 安装到
-“应用程序”，但不会自动打开 App，也不应被当作清理 quarantine 的入口。安装完成后运行：
-
-```bash
 open -a "One Person Lab"
 ```
 
-App 启动后可直接跳到第 3 步。教程只保留 Latest 入口，不展示会随发版过期的版本截图或精确 tag URL。
+需要脚本校验安装或系统弹窗持续拦截首次启动时，也可按[安装指南的公开安装器步骤](https://github.com/gaofeng21cn/one-person-lab-app/blob/main/docs/delivery/install/README.zh-CN.md#latest-公共安装器)校验下载 `opl-install.sh` 后执行 `./opl-install.sh --stable-macos-install --full --yes`（严禁将可变分支脚本直接通过管道交给 `sh` 执行）。
 
-- 当前只提供 Apple Silicon（arm64）安装包。
-- 不要下载 ZIP、blockmap、YML、JSON 或 Source code。
-- Release 页面版本号会持续变化，以标记为 Latest 的稳定版为准。
-- 首次安装选择 `One-Person-Lab-Full-<版本>-mac-arm64.dmg`；它包含 Base 和 Package seeds。
-- Standard 选择 `One-Person-Lab-<版本>-mac-arm64.dmg`，安装过程中需要联网下载模块，网络要求更高。
-- Full 不是独立更新频道，安装后的 App 更新仍走 Standard 更新路径。
+## 2. 首次启动：三项本机自检一目了然
 
-需要终端安装入口时，按照[安装指南的公开安装器步骤](https://github.com/gaofeng21cn/one-person-lab-app/blob/main/docs/delivery/install/README.zh-CN.md#latest-公共安装器)先下载并校验 `opl-install.sh`，再运行：
+第一次打开应用时，屏幕中央会弹出 **「完成本机准备」** 引导卡，以只读方式快速核对三项基础条件：**工作目录**、**本机助手**与**模型访问**，后台能力包也会同步自动准备。
 
-```bash
-./opl-install.sh --stable-macos-install --full --yes
-```
+![首次启动自动检查工作目录、本机助手与模型访问状态](screenshots/04-first-run-checking.png){width=96% fig-align="center"}
 
-该安装器会在挂载 DMG 或替换 App 前校验所选 Release 与 DMG 的身份和摘要。
+- **本机已有 Codex 配置**：三项全部亮起绿灯后，直接点击 **「进入 OPL」** 即可开始工作。
+- **尚未配置模型访问**：点击右下角醒目的 **「设置模型访问」**，一键直达账户登录页；如果想先浏览界面和软件中心，也可以随时先点 **「进入 OPL」**。
+- **状态刷新**：刚改完网络或本机环境后，点左下角刷新图标（**重新检查**）即可即时重测。
 
-## 2. 手工安装 DMG（可选）
+## 3. 登录账户与激活模型服务
 
-仅在第 1 步选择 Standard 或 Full DMG 时执行本步。打开 DMG，将
-**One Person Lab** 拖到 **Applications**。复制完成后关闭 DMG 窗口，再从“应用程序”启动 App。
+打开 **「设置 → 账户与模型 → 账户与访问」**（左侧导航清晰分为 8 个分区：**概览、账户与模型、资料与连接、工作区、能力与指令、运行与维护、偏好、关于**）。
 
-![将 One Person Lab 拖入 Applications](screenshots/02-install-dmg.png){width=82% fig-align="center"}
+![在「设置 → 账户与模型 → 账户与访问」中登录 OPL Gateway 或配置 API Key](screenshots/03-codex-config-needed.png){width=96% fig-align="center"}
 
-首次打开如出现 macOS 安全提示，按系统提示确认。不要长期在 DMG 挂载窗口中直接运行 App；如果系统持续阻止打开，可改用第 1 步的 Latest `opl-install.sh`，由它完成摘要校验、复制、quarantine 清理和启动。
+1. **OPL Gateway 账户一键登录（推荐）**：保持默认选中的 **「OPL Gateway 账户」**，输入邮箱与密码后点击 **「登录」**。App 会自动绑定可信服务主机 `gateway.medopl.com`，无需手动填写任何 URL，登录密码也不会被明文落盘。
+2. **确认默认模型来源**：登录成功后，页面即可查看账户连接状态、余额与今日 Token 用量；若本机同时存在其他配置，在下方「此设备」确认默认来源显示 **OPL Gateway**（或一键点击「切换为 OPL Gateway」）。
+3. **API Key 兼容模式**：若使用课题组独立签发的密钥，切换到旁边的 **「API Key」** 标签填入并点击「配置」即可。
 
-## 3. 完成本机准备
+::: {.callout-important title="凭据安全好习惯"}
 
-首次启动会显示“完成本机准备”，检查工作目录、本机助手和模型访问。已有可用 Codex 配置时，App 会读取并复用。
+模型选择建议保持右下角默认的 **「自动（推荐）」** —— OPL 会按当前任务阶段与网关可用性自动匹配最优推理模型。请勿将账户密码或完整 API Key 粘贴到对话正文、公开截图或研究数据目录中。
 
-![首次启动检查工作目录、本机助手与模型访问](screenshots/04-first-run-checking.png){width=96% fig-align="center"}
+:::
 
-点击刷新图标（**重新检查**）可刷新结果；当“模型访问”尚未配置时，点击右下角主按钮 **“设置模型访问”** 即可直接打开账户配置页。也可以点击 **“进入 OPL”** 先查看工作台（注：早期版本按钮显示为“稍后处理 / 打开设置”，当前版本统一为 **“进入 OPL / 设置模型访问”**；需要模型的任务仍须完成模型访问设置）。
+## 4. 认识新版工作台与软件中心
 
-## 4. 设置账户与模型
+完成登录后回到主界面：左侧边栏集成了 **新建任务、软件中心、运行状态、资料空间、应用工作台** 以及按课题归类的**工作区历史会话**；右侧则是清爽的任务画布与多功能输入框。
 
-打开左下角“设置 → 账户与模型 → 账户与访问”（当前版本设置左侧分组依次为：概览、账户与模型、资料与连接、工作区、能力与指令、运行与维护、偏好、关于）。
+![新版 One Person Lab 工作台：左侧统一导航与课题会话，底部一键选择项目、智能体与附件](screenshots/05-opl-ready-dynamic-entries.png){width=96% fig-align="center"}
 
-- **已有配置**：先查看连接状态。本机已有 Codex 或 OPL Gateway 配置时应直接复用；不要为了升级重新填写凭据。
-- **新用户登录**：保持选中默认的 **“OPL Gateway 账户”**，填写邮箱和密码，点击 **“登录”**。密码只用于登录。
-- **手工密钥**：需要使用团队提供的独立密钥时，选择 **“API Key”**，填写后点击 **“配置”**。
-- **确认模型来源**：登录后在下方“此设备”查看 **“本机默认模型来源”**。显示绿点 **OPL Gateway** 即表示已生效；若当前显示为其他服务且希望切换到 Gateway，点击右侧 **“切换为 OPL Gateway”**（或首次引导中的 **“设为模型访问方式”**）确认即可。
-- **刷新结果**：完成配置后可刷新查看余额与今日用量；模型选择在同组的“模型与执行”页面，也可从任务输入框右下角直接选择。
+### 在「软件中心」按需武装你的专业团队
 
-![在账户与模型中登录或配置模型访问](screenshots/03-codex-config-needed.png){width=96% fig-align="center"}
+点击左侧一级导航 **「软件中心」**，即可像应用商店一样浏览、一键安装或更新 OPL 官方认证的 **7 大领域智能体**与 **21+ 专业能力扩展包**（含 36 项临床专科与科研方法学技能、医学手绘素材库、文献与文稿工具等）。
 
-OPL Gateway 的服务主机是 `gateway.medopl.com`。新配置由 App 按服务合同处理，无需手工猜填地址。本机已有配置会保留其关联；请勿把密码或完整 API Key 放进聊天、截图或代码仓库。
+![软件中心直观展示已安装的领域智能体、当前版本与「开始使用」快捷入口](screenshots/10-software-center-agents.png){width=96% fig-align="center"}
 
-## 5. 选择智能体，开始专项工作
+## 5. 选对专项智能体，跑通你的第一项真实成果
 
-关闭设置，点击“新建任务”，从输入框左上方选择工作区（普通问答不选文件夹也可直接对话）。工作区是本次材料和结果的保存位置，建议每个项目使用自己的独立文件夹。已安装的官方智能体也会在首页显示快捷入口（如 **“开展医学科普视频工作”**、**“开展科研工作”**）。
+普通资料问答或日常事务可以直接在默认的 **「日常工作」** 下发起；一旦进入论文、查房、标书、课件、专著或科普视频等高要求项目，点击输入框上方的 **「日常工作」** 胶囊菜单，即可召唤对应的专业智能体。
 
-![在新版工作台选择工作区并描述目标](screenshots/05-opl-ready-dynamic-entries.png){width=96% fig-align="center"}
+![点击输入框上方的智能体菜单，按目标切换 7 大官方专业智能体](screenshots/07-agent-selector.png){width=96% fig-align="center"}
 
-### 根据工作目标选择智能体
+### 七大官方智能体实战对照表（可直接复制开场白）
 
-点击输入框上方的 **“日常工作”**，按当前目标选择智能体。选中后，入口会显示所选名称（例如 **“医学科普视频”** 或 **“医学科研”**）；它会为新任务带入对应的专业工作方法。普通材料整理、问答或临时事务可直接用“日常工作”。
-
-![从日常工作菜单选择专项智能体](screenshots/07-agent-selector.png){width=96% fig-align="center"}
-
-| 工作目标 | 可选择的智能体 | 可以这样开始 |
+| 你的实际场景 | 切换智能体 | 推荐第一句开场白（复制后按你的材料微调） |
 |---|---|---|
-| 临床患者宣教与医学科普短视频 | **医学科普视频 · Med Auto Cast** | “面向老年高血压患者做一条 90 秒科普动画，讲清楚为什么晨起血压高、早上起床要注意什么，先给脚本和分镜。” |
-| 文献、研究设计、数据分析或论文 | 医学科研 · Med Auto Science（MAS） | “根据附件提出三个研究问题，比较证据和数据需求。” |
-| 基金申请与标书修改 | 医学基金 · Med Auto Grant（MAG） | “按本次申请指南审阅标书，指出论证缺口并给出修改稿。” |
-| 学术汇报、幻灯片或视觉内容 | 汇报展示 · OPL SlideForge（RCA） | “把论文和图表整理成一份 10 分钟汇报，先确定主线。” |
-| 长篇书稿与专著编撰 | 书籍写作 · OPL Book Forge（OBF） | “根据这些材料设计一本面向临床医生的书，先给目录与样章方案。” |
-| 设计或改进 OPL 智能体 | 智能演进 · OPL Meta Agent（OMA） | “评估这个智能体的工作流程，提出并实施可验证的改进。” |
+| **临床研究选题、队列分析与论文返修** | **医学科研 · Med Auto Science** | “请整理当前工作区中的脱敏结直肠癌队列材料，提出三个可发表的临床研究问题，对比各自的证据缺口与统计方案，并输出一页立项建议书。” |
+| **病房病程记录、医嘱核对与循证诊疗辅助** | **临床诊疗 · Med Auto Practice** | “请根据这份脱敏入院记录梳理今日查房病程要点，对照最新指南核对拟开具医嘱草案的禁忌与相互作用风险，列出待主治医师审签项。” |
+| **国自然 / 省部级基金立项与模拟评审** | **医学基金 · Med Auto Grant** | “请结合附件中的申报指南与标书初稿，从科学假说闭环、创新点与可行性三个评审视角做一次模拟函评，指出薄弱处并给出立项依据修订稿。” |
+| **门诊患者宣教与 90 秒医学科普动画** | **医学科普视频 · Med Auto Cast** | “面向门诊患者做一条 90 秒肠镜术前准备科普动画，用通俗语言讲清检查前一天怎么吃、怎么喝泻药，先给循证要点、故事脚本与六幕手绘分镜。” |
+| **组会汇报、学术答辩幻灯片与图文交付** | **汇报展示 · OPL SlideForge** | “把当前目录下的论文初稿和核心图表整理成一份 10 分钟学术答辩汇报，先确定叙事主线与 12 页页纲，确认后生成可编辑幻灯片。” |
+| **临床专著、教材与长篇书稿编撰** | **书籍写作 · OPL Book Forge** | “根据这批科室诊疗规范与典型病例，设计一本面向青年医生的临床实战专著，先给出全书章节架构、体例规范与第一章样章草案。” |
+| **定制或升级团队专属智能体工作流** | **智能演进 · OPL Meta Agent** | “请评估我们课题组现有的文献筛选与周报流程，设计一份可验证的专属智能体蓝图与评测集。” |
 
-菜单展示当前已安装且可用的入口。找不到所需项时，从菜单底部 **“管理智能体…”** 或侧栏一级 **“软件中心”** 一键安装与查看可用状态。
+### 高效协作的三个小窍门
 
-### 把目标、材料和交付结果说清楚
+1. **材料直接拖进来**：点击输入框左下角 **「＋」**（或直接粘贴/拖入脱敏 Excel、PDF 指南、Word 初稿），智能体会在读取真实材料后按阶段推进，而不是凭空编造。
+2. **先定方案，再出成稿**：复杂课题第一轮先让智能体给“研究方案 / 页纲 / 分镜脚本”，你拍板确认方向后，在同一会话里继续推进统计、成稿或成片。
+3. **同一项目续聊，不同课题分家**：围绕同一篇论文或同一期科普视频的多轮打磨请留在原任务中以完整保留上下文与证据回执；开启新课题时再点左上角 **「新建任务」**。
 
-选好智能体后，点击输入框左下角的“＋”添加文件，或在任务中说明材料所在目录。第一次任务可以先要求整理、评估或提出方案，再根据回复补充信息。
+![选中「医学科研」并挂载脱敏队列基线表，一句话启动结构化临床研究立项](screenshots/09-research-task-example.png){width=96% fig-align="center"}
 
-例如做门诊科普短视频时，选 **“医学科普视频”**（Med Auto Cast）后输入：
+## 6. 状态体检、无缝更新与多端接力
 
-> 我想给门诊患者做一期 90 秒科普短视频，用通俗语言讲清楚肠镜检查前一天怎么吃、怎么喝泻药，请先给出循证要点、故事脚本与分镜方案，并附视频号与小红书发布文案。
+日常使用中，随时点击左下角 **「设置 → 概览」**，就能一眼看清当前工作环境是否健康、网关账户与默认模型状态，以及常用功能直达入口。
 
-开展科研课题梳理时，选 **“医学科研”**（Med Auto Science）后输入：
+![「设置 → 概览」集中汇总环境健康度、账户模型、工作目录与一键自检](screenshots/08-opl-runtime-status.png){width=96% fig-align="center"}
 
-> 请整理附件中的脱敏研究材料，提出三个可行的研究问题，比较各自的证据与数据需求，并生成一页研究建议。
-
-![选中医学科研后描述第一项任务](screenshots/09-research-task-example.png){width=96% fig-align="center"}
-
-点击发送后，在同一任务中补充要求、回答问题并查看生成文件（右上角可展开 **“任务详情”** 查看进度与产物）。需要另一项独立工作时再新建任务；同一项目的修改和补充可继续原任务。模型通常保留“自动（推荐）”，选智能体主要决定工作方法，模型选择决定执行所用的模型。
-
-涉及患者或敏感研究数据时，应先完成脱敏，并遵守所在机构的数据管理和伦理要求。
-
-## 6. 查看状态与后续更新
-
-“设置 → 概览”汇总当前工作环境、需要关注的问题和常用功能。排查问题时再进入“运行与维护”中的诊断页面。
-
-![概览汇总工作环境与常用功能](screenshots/08-opl-runtime-status.png){width=96% fig-align="center"}
-
-- **账户与模型**：打开“设置 → 账户与模型”，查看 Gateway 余额、今日用量与默认模型策略。
-- **资料与远程连接**：打开“设置 → 资料与连接”，管理本地资料库、邮箱连接及微信扫码远程协作（OPL Link）。
-- **软件中心与能力配置**：从左侧“软件中心”查看、安装与管理智能体；常用工具与能力开关进入“设置 → 能力与指令 → 能力配置”。
-- **工作目录**：打开“设置 → 工作区”。
-- **本机能力与维护**：打开“设置 → 运行与维护”。
-- **更新和安装教程**：打开“设置 → 关于”或“软件中心 → 更新”。
-
-打开 One Person Lab App 的「软件中心 → 更新」，检查并安装 App 更新。Full 预置运行资源，后续升级沿用同一个 App 更新入口。升级保留已有 OPL Gateway 登录状态和本机 Codex 数据。
-
-OPL App 与本机 Codex App 使用同一 Codex 数据目录时，直接读取同一批原生会话。旧 OPL 的置顶、排序等界面信息只关联已确认的原生线程。
+- **一键保持最新**：打开左侧 **「软件中心 → 更新」**（或「设置 → 关于」），即可一键升级桌面端与已安装能力包；升级后原有 Gateway 登录态、项目工作区与本机 Codex 原生历史会话全部原位保留。
+- **离开办公桌也能随时接力**：
+  - 在 **「设置 → 资料与连接」** 开启 **OPL Link** 配对后，无论在诊室、查房途中还是出差路上，都能通过网页端 `link.medopl.com`、iOS / Android **OPL Link** 客户端端到端加密查看进度、审批卡点或下达下一步指令；
+  - 也可随时访问 **OPL Cloud**（`cloud.medopl.com`）进入云端在线工作空间开展团队协同。
 
 ```{=latex}
 \clearpage
 ```
 
-## 常见问题
+## 常见问题速查
 
-- **Intel Mac 可以安装吗？** 当前不支持。请使用 Apple Silicon（arm64）Mac。
-- **已经在用 Codex，还需要登录 OPL Gateway 吗？** 不需要。App 会复用已有配置；打开后直接点击 **“进入 OPL”**，或在“账户与模型”中查看状态。
-- **暂时没有 Gateway 账户或 API Key 怎么办？** 可以先点击 **“进入 OPL”** 查看工作台，后续从左下角“设置 → 账户与模型”完成配置。
-- **下载页面里文件很多，应该选哪个？** 首次安装选择 `One-Person-Lab-Full-<版本>-mac-arm64.dmg`。不要下载 ZIP、blockmap、YML、JSON 或 Source code。
-- **Standard 安装或首次检查卡住怎么办？** Standard 需要在线下载 Base、Packages 和其他模块。先确认网络、代理和 DNS 正常，并检查所选模型服务是否可达；例如使用 OpenAI 时，需要能够直连 OpenAI。网络条件不稳定时改用 Full 首次安装。
-- **打不开 App 怎么办？** 确认 App 已复制到“应用程序”（`Applications`）并按 macOS 安全提示允许打开；仍无法启动时，使用同 tag `opl-install.sh` 安装。
-- **账户登录失败怎么办？** 先确认邮箱和密码正确，并检查 `gateway.medopl.com` 的网络连通性；反馈问题时提供操作系统、发生步骤和不含密码或 API Key 的报错截图。
-- **需要自己选择具体模型版本吗？** 通常不需要，保持默认的“自动（推荐）”即可；需要调整时打开“设置 → 账户与模型 → 模型与执行”。
+- **旧款 Intel 芯片的 Mac 能直接装桌面版吗？**
+  当前 macOS 原生桌面安装包仅支持 Apple Silicon（`arm64`）Mac；Intel Mac 用户可改用 [Docker WebUI 容器版教程](https://gaofeng21cn.github.io/one-person-lab-app/latest/docker-webui-install/docker-webui-install.html) 在浏览器中获得完全一致的工作台体验，或直接使用云端 `cloud.medopl.com`。
+- **本机已经在用 Codex App，还需要重新配置或迁移会话吗？**
+  完全不需要。当使用同一本机 Codex 数据目录时，One Person Lab App 会自动复用已有模型凭据，并直接共享同一批原生会话历史。
+- **Release 页面里有 20 多个文件，我到底下哪一个？**
+  Apple Silicon Mac 首次安装只需认准 `One-Person-Lab-Full-<版本>-mac-arm64.dmg`（或直接从 `medopl.com/#clients` 点击 **macOS 下载**）；切勿下载 `.zip`、`.blockmap`、`.yml` 或 `.json` 等自动更新元数据文件。
+- **选择 `Standard` 安装后首次检查进度较慢怎么办？**
+  `Standard` 首次启动需在线拉取运行底座与智能体模块，请检查网络、代理或 DNS 是否能顺畅访问 `dl.medopl.com` / GitHub 及所选模型服务；医院或校园网受限时，直接改用预置离线种子的 `Full` DMG 即可解决。
+- **macOS 提示“无法验证或被阻止打开”怎么处理？**
+  请先确认已将 App 从挂载的 DMG 拖入系统的 **Applications（应用程序）** 目录后再打开，并按系统安全提示点击允许；若受机构设备策略拦截，可按第 1 步使用经 SHA-256 校验的官方 `opl-install.sh` 完成安装与隔离属性清理。

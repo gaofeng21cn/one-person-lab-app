@@ -1,138 +1,52 @@
 ---
-title: "One Person Lab WebUI 安装与开始工作图文教程"
-subtitle: "Windows / macOS / Linux Docker"
+title: "One Person Lab WebUI 安装与实战图文教程"
+subtitle: "Windows / macOS / Linux 容器工作台 · 浏览器即开即用 · 每日稳态自动更新"
 lang: zh-CN
 ---
 
-适用对象：希望在 Windows、macOS 或 Linux 电脑上通过浏览器使用 One Person Lab 的用户；默认不要求 Docker 经验。
+适用对象：**希望在个人电脑（Windows / macOS / Linux）、实验室工作站或 NAS 服务器上通过浏览器使用 One Person Lab 的医生、科研人员与团队管理员**（无需事先掌握 Docker 命令）。
 
-本文以 **Windows x64 + Docker Desktop + WSL 2** 为主要安装示例。公开 Docker 镜像同时提供 `linux/amd64` 和 `linux/arm64`，Docker 会按宿主架构自动选择对应镜像；这条 Container WebUI 发行线独立于 macOS arm64 Desktop 主发行物。安装完成后，浏览器会建立本机 WebUI 会话。页面会在后台检查本机助手和模型访问；确认尚未配置时会尝试自动打开首次设置。如果没有自动跳转，不代表安装失败，直接点击工作台侧边栏的“完成首次设置”（或左下角“设置 → 账户与模型”）即可继续。普通启动不会被这项检查长时间阻塞。
+Container WebUI 提供与桌面版完全一致的 **OPL Studio 工作台与 7 大专业智能体**，所有配置与课题文件独立保存在本机持久目录中，支持跨平台每天 03:00 自动健康升级。
 
 ```{=html}
-<p><a class="btn btn-primary" href="{{download.pdf_href}}" download>下载 PDF 版（适合打印和离线阅读）</a></p>
+<div class="opl-hero-cards">
+  <div class="opl-hero-card">
+    <strong>① 准备容器引擎</strong>
+    <span>Windows 安装 Docker Desktop（WSL 2）；macOS 可用 OrbStack / Docker；Linux 使用 Docker Engine。</span>
+  </div>
+  <div class="opl-hero-card">
+    <strong>② 一键拉起稳定镜像</strong>
+    <span>官方校验安装器自动拉取 :stable 多架构镜像、挂载持久目录并注册每日稳态自动更新。</span>
+  </div>
+  <div class="opl-hero-card">
+    <strong>③ 浏览器免密直连</strong>
+    <span>本机打开 http://localhost:3000/ 自动建立安全会话，登录 OPL Gateway 即可开启科研临床工作。</span>
+  </div>
+</div>
+<div class="opl-action-bar">
+  <a class="btn btn-primary" href="{{download.pdf_href}}" download>下载 PDF 离线图文手册</a>
+  <a class="btn btn-outline-secondary" href="https://cloud.medopl.com">或直接体验 OPL Cloud 免安装云端版</a>
+</div>
 ```
 
-::: {.callout-note title="先了解两个边界"}
+::: {.callout-note title="开始前先分清两个常见概念"}
 
-- 本机安装只允许当前电脑访问 `http://localhost:3000/`，不需要注册 WebUI 账号或输入 WebUI 登录密码。
-- OPL Gateway 账户邮箱/密码和 API Key 都只在浏览器 WebUI 中填写。不要把凭据放进 PowerShell、环境变量、`compose.yaml`、聊天或截图。
-- **Windows Desktop App 不要求 Docker Desktop。**
-- Docker Desktop 只对本教程的 **Container WebUI 路径** 必需；只安装桌面版的用户不需要执行本文的 Docker 安装或恢复步骤。
+- **只装电脑桌面版不需要 Docker**：如果你只想在个人 Mac 或 Windows 11 上直接双击图标使用，安装原生桌面版（`medopl.com/#clients`）更省心；本教程专门面向 **Docker 浏览器容器版**。
+- **本机浏览器免 WebUI 密码，网关账户在网页内登录**：本机安装仅监听 `http://localhost:3000/` 并自动建立本机会话；OPL Gateway 邮箱/密码或 API Key 统一在网页「设置 → 账户与模型」中填写，**切勿**写入命令行参数、环境变量或 `compose.yaml`。
 
 :::
 
-## 安装路径总览
+## 1. 准备 Docker 运行环境
 
-1. 安装并启动 Docker Desktop，确认使用 WSL 2 和 Linux containers。
-2. 在 PowerShell 运行 One Person Lab 一键安装器。
-3. 浏览器打开 `http://localhost:3000/`，建立本机 WebUI 会话。
-4. 未配置时页面会显示“完成本机准备”面板；没有自动弹出时可从侧边栏“完成首次设置”或左下角“设置 → 账户与模型”继续。
+- **Windows 10/11 x64**：打开 [Docker Desktop Windows 安装页]({{download.docker_desktop_windows_url}}) 下载安装，保持默认推荐的 **WSL 2** 与 **Linux containers** 模式（若托盘菜单显示 `Switch to Linux containers`，请先点击切换）。若电脑尚未启用 WSL 2 或缺少 Docker，拥有管理员权限时可在管理员 PowerShell 运行一次 `{{download.windows_admin_prerequisites_command}}`，按提示重启后再继续第 2 步。
+- **macOS（Apple Silicon 或 Intel）**：启动 OrbStack、Docker Desktop 或 Colima（安装器会自动按芯片架构匹配 `linux/arm64` 或 `linux/amd64` 镜像）。
+- **Linux 工作站或服务器（x64 / arm64）**：参考 [Docker Engine Ubuntu 安装页]({{download.docker_engine_ubuntu_url}}) 确认当前用户可执行 `docker version` 与 `docker compose version`（公网或局域网多人服务器请务必阅读文末「服务器安全部署」）。
 
-## 准备清单
+## 2. 运行官方校验一键安装器
 
-### Windows
+公开安装入口始终从 GitHub Latest Release 解析精确版本并严格校验安装脚本的字节大小与 SHA-256（支持本机已验证缓存离线重跑，绝不盲目管道执行可变分支代码）。
 
-- 64 位 x64 电脑。本教程的 Windows 安装步骤按 Windows X64 验证；Windows ARM 暂不作为本教程的验证路径。
-- Docker Desktop 当前支持的 Windows 版本。请以 [Docker Desktop Windows 安装页]({{download.docker_desktop_windows_url}}) 的最新系统要求为准。
-- WSL 2、硬件虚拟化和 Linux containers 模式。
-- 能够安装 Docker Desktop；单位管理的电脑可能需要管理员协助。
-- 稳定网络和足够的 Docker 磁盘空间。
-
-### Linux
-
-- 能够运行 Docker Engine 的 x64 或 arm64 Linux 电脑或服务器。
-- 当前用户可以运行 `docker` 和 `docker compose`。
-- 公网服务器不要使用本机免密码路径，参见本文末尾的“服务器部署”。
-
-### macOS
-
-- 已安装并启动 Docker Desktop、OrbStack 或 Colima。
-- 当前用户可以运行 `docker` 和 `docker compose`。
-- Intel 与 Apple Silicon 会分别选择 `linux/amd64` 与 `linux/arm64` 镜像。
-- Docker WebUI 与 macOS Desktop App 是两种独立使用形态；这里安装的是浏览器 WebUI。
-
-### 模型访问
-
-默认使用 OPL Gateway 账户登录，准备好 Gateway 账户邮箱和密码即可。API Key 只作为兼容或备用方式；暂时没有可用凭据也可以先打开工作台，但完成模型访问配置前不能正常发送模型请求。
-
-## 1. 准备 Docker
-
-### Windows：安装 Docker Desktop
-
-1. 打开 [Docker Desktop Windows 安装页]({{download.docker_desktop_windows_url}})。
-2. 下载并安装 Docker Desktop，保持 WSL 2 相关推荐设置。
-3. 按提示重启电脑或重新登录。
-4. 确认 Docker Desktop 使用 **Linux containers**。如果菜单显示“Switch to Linux containers”，请先执行切换。
-
-普通一键安装器会自动启动已经安装的 Docker Desktop 并等待 Engine 就绪，不需要每次先手工打开。如果 Docker Desktop 首次启动显示许可、WSL 2 或登录提示，请按提示完成一次，再重新运行一键安装命令。
-
-使用 `-InstallPrerequisites` 安装 Docker Desktop 后，安装器会刷新当前 PowerShell 进程的 Machine/User PATH，并解析受支持安装位置中的绝对 `docker.exe`；后续启动、拉取、Compose 和诊断都使用同一个绝对路径。这样即使命令来自 WSL interop、当前 `PATHEXT` 不含 `.EXE`，也不会把已成功安装的 Docker Desktop 误报为缺失或重复调用 `winget`。
-
-公开 One Person Lab 镜像不要求登录 GHCR。Windows 安装器从第一次拉取开始，就只针对公开的 One Person Lab GHCR 镜像使用一次性匿名 Docker 配置，避免管理员 PowerShell 会话被 Docker 凭据助手卡住；不会改写 Docker Desktop 登录状态，也不会把任何凭据写入安装目录。自定义或私有镜像仍使用当前 Docker 登录配置。
-
-需要排查依赖时，在普通 PowerShell 中确认：
-
-```powershell
-wsl --status
-docker version
-docker compose version
-```
-
-::: {.callout-warning title="Windows 上 Docker Desktop 启动很久后报 dockerInference 错误"}
-
-只有 Docker Desktop 明确显示 Unexpected error，且错误包含 `dockerInference`、`AF_UNIX` 或 “The file cannot be accessed by the system” 时，才使用本段。普通启动正常时不要运行恢复命令。
-
-1. 在 Docker Desktop 错误窗口选择 **Quit**，并从系统托盘退出 Docker Desktop。
-2. 打开任务管理器，确认 `Docker Desktop`、`com.docker.backend`、`com.docker.build` 和 `com.docker.proxy` 均已退出；脚本发现任何一个仍在运行时会拒绝操作。
-3. 在普通 PowerShell 中运行：
-
-```powershell
-{{download.windows_docker_start_repair_command}}
-```
-
-该模式只迁移 `%LOCALAPPDATA%\docker-secrets-engine` 和 `%LOCALAPPDATA%\Docker\run` 中的 AF_UNIX ReparsePoint 运行端点，并保留带时间戳的 `.stale-*` 备份。目录中只要出现普通文件就会 fail closed；它不会停止进程，不会执行 Docker **Factory Reset**，也不会删除 image、container、volume、`docker_data.vhdx`、`OnePersonLab/data` 或 `OnePersonLab/projects`。
-
-脚本报告 Docker Desktop ready 后，重新运行一键安装命令。若仍失败，保留错误和 `.stale-*` 备份用于诊断，不要反复运行恢复命令。
-
-:::
-
-```{=latex}
-\newpage
-```
-
-::: {.callout-warning title="Docker 或 WSL 2 尚未安装"}
-
-如果后续一键安装命令提示缺少 Docker Desktop 或 WSL 2，并且你有管理员权限，可以在“以管理员身份运行”的 PowerShell 中执行：
-
-```powershell
-{{download.windows_admin_prerequisites_command}}
-```
-
-Windows 要求重启时，先重启，再用普通 PowerShell 重新运行一键安装命令。只有安装 Docker Desktop 或启用 WSL 2 依赖时才使用管理员 PowerShell。
-
-:::
-
-### Linux：准备 Docker Engine
-
-Ubuntu 用户可参考 [Docker Engine Ubuntu 安装页]({{download.docker_engine_ubuntu_url}})。安装完成后确认：
-
-```bash
-docker version
-docker compose version
-```
-
-如果提示权限不足，请先由管理员完成 Docker Engine 和当前用户权限配置，不要使用删除数据目录的方式排障。
-
-## 2. 运行一键安装器
-
-普通用户的公开入口是 GitHub Release 中的 `opl-install.sh`，不是仓库分支中的
-`install.sh`。后者只用于已经审阅的 source checkout 中做开发或恢复。公开入口先把
-Latest 解析成一个精确 Release，再校验 installer 的名称、URL、大小和 SHA-256；不会
-回退到 `main`，也不会直接执行未经校验的 `releases/latest/download` 字节。
-
-### Windows PowerShell
-
-打开普通 PowerShell 窗口，复制并运行：
+### Windows（打开普通 PowerShell 复制粘贴运行）
 
 ```powershell
 $repo = 'gaofeng21cn/one-person-lab-app'
@@ -181,7 +95,7 @@ try {
 powershell -ExecutionPolicy Bypass -File $p -EnableAutoUpdate -Yes
 ```
 
-### Linux 个人电脑或 macOS 终端
+### macOS 或 Linux 个人电脑（打开终端运行）
 
 ```bash
 repo='gaofeng21cn/one-person-lab-app'
@@ -219,290 +133,82 @@ chmod 0755 "$installer"
 "$installer" --container-webui --yes --enable-auto-update
 ```
 
-这条个人电脑命令会在当前用户范围启用每天 03:00 的宿主自动更新。macOS 使用 LaunchAgent；Linux 使用 `systemd --user` timer。Linux 服务器默认不启用自动更新，请使用不带 `--enable-auto-update` 的安装命令，再由管理员根据维护窗口显式配置系统级调度。
+> **安装过程发生了什么？**
+> 安装器无需登录 GHCR 即可匿名拉取公开稳定镜像 `ghcr.io/gaofeng21cn/one-person-lab-webui:stable`（约 1 GB，终端实时显示分层进度与自动退避重试），自动建立持久化映射目录，并在 Windows 桌面生成 **One Person Lab** 一键启动图标（Linux 服务器部署请去掉 `--enable-auto-update`，由管理员按维护窗口调度）。
 
-安装器会把通过 exact Release 名称、URL、大小和 SHA-256 校验的 Docker/WebUI 子安装器
-保存为本机已验证缓存。GitHub API、元数据或网络暂时不可用时，仍可重新计算缓存大小和摘要后
-继续使用；如果新下载明确不匹配，则只拒绝这次新字节并保留原缓存和已安装 WebUI。
-可选 attestation 暂时不可用不会阻断已经通过上述必需校验的字节。
-
-安装器默认拉取 `ghcr.io/gaofeng21cn/one-person-lab-webui:stable`，创建 `compose.yaml` 和两个持久目录，然后启动 WebUI。`:latest` 仅供用户显式选择 Preview，不会被普通安装或自动更新静默选中。首次镜像下载约为 1 GB，安装器会持续显示 Docker layer 下载输出；不需要重新复制命令或重开 PowerShell。每次拉取开始时会显示 `attempt 1/3` 之类的当前尝试和总次数；20 秒没有新 layer 输出时会报告等待时间、3 分钟无进展边界和 Docker Desktop 代理入口。达到无进展边界后自动短退避重试，最多共 3 次；Docker 会复用已经完成的 layer，但不承诺当前未完成 layer 的字节级断点续传。首次启动还需要初始化数据库、内置能力和工作台资源；在较慢的 WSL 2 或虚拟机中可能接近 10 分钟，请保持 PowerShell 和 Docker Desktop 运行，等待安装器报告健康检查通过。后续启动和更新通常更快。安装成功后，Windows 桌面会出现 **One Person Lab** 快捷方式；以后不需要再次复制安装命令。Windows 推荐命令还会为当前用户注册 **One Person Lab WebUI Stable Update** 计划任务：用户已登录时每天 03:00 检查 `stable`，并在该用户每次登录时补一次检查。任务不保存 Windows 密码；电脑关机或用户未登录时不会后台强行运行。默认映射如下：
-
-| 宿主机目录 | 容器内路径 | 保存内容 |
+| 宿主机持久目录 | 容器内路径 | 保存内容（升级与重跑安装器均完整保留） |
 |---|---|---|
-| `OnePersonLab/data` | `/data` | WebUI 配置、状态和日志 |
-| `OnePersonLab/projects` | `/projects` | 项目材料与生成结果 |
+| `OnePersonLab/data` | `/data` | WebUI 配置、OPL Gateway 登录状态与运行日志 |
+| `OnePersonLab/projects` | `/projects` | 你的所有研究课题材料、文稿与交付产物 |
 
-安装成功后会自动打开浏览器，并在终端显示：
+## 3. 打开浏览器工作台并完成首次准备
 
-```text
-http://localhost:3000/
-```
+安装器健康检查通过后会自动打开浏览器访问 <http://localhost:3000/>（Windows 日常开机后只需双击桌面的 **One Person Lab** 快捷方式即可自动唤醒容器与浏览器）。
 
-## 3. 打开 WebUI
+![浏览器打开 localhost:3000 进入与桌面版一致的 One Person Lab 统一工作台](screenshots/01-browser-open-webui.png){width=96% fig-align="center"}
 
-使用 Edge、Chrome 或 Firefox 打开 <http://localhost:3000/>。
+首次进入尚未配置模型时，页面会弹出 **「完成本机准备」** 引导卡（若未自动弹出，点击左侧栏下方的「完成首次设置」或「设置」即可）：
 
-### Windows 日常一键启动
+![首次准备面板：确认容器内 `/projects` 工作目录、本机助手与模型访问状态](screenshots/02-first-run-overview.png){width=96% fig-align="center"}
 
-首次安装成功后，直接双击桌面的 **One Person Lab**：
+点击右下角 **「设置模型访问」** 进入 **「设置 → 账户与模型 → 账户与访问」**：
 
-1. 如果 Docker Desktop 尚未运行，启动器会自动打开并等待 Docker Engine 就绪。
-2. 启动或复用现有 WebUI 容器，不执行 `docker compose down`，也不会删除 `data` 或 `projects`。
-3. 持续检查真实 WebUI HTTP 状态；服务就绪后自动打开浏览器，不依赖固定等待 20 秒。
+1. **登录 OPL Gateway（推荐）**：保持默认 **「OPL Gateway 账户」**，输入邮箱与密码点击 **「登录」**，自动绑定 `gateway.medopl.com`；也可切换至「API Key」填入课题组独立密钥。
+2. **确认默认来源**：在下方「此设备 → 本机默认模型来源」确认亮起绿点 **OPL Gateway**（注：容器环境使用独立的 `OnePersonLab/data` 持久配置，不自动挂载宿主机原有的 `.codex` 目录）。
 
-`compose.yaml` 使用 `restart: unless-stopped`。Docker Desktop 随 Windows 启动后，WebUI 容器通常会自动恢复；桌面入口仍会确认容器和页面均已就绪再打开浏览器。启动失败时窗口会保留错误信息，按提示重新运行一次安装器即可刷新启动文件和快捷方式。
+![在浏览器「账户与访问」页登录 OPL Gateway 账户](screenshots/03-codex-config-needed.png){width=96% fig-align="center"}
 
-本机 Docker 安装会自动建立本机 WebUI 会话。打开后先读取当前设置，模型访问尚未完成时按“完成本机准备”提示处理；也可点击 **“进入 OPL”** 先进入工作台，再从左下角“设置 → 账户与模型”完成配置。状态读取失败时保留工作台和错误提示，先排查服务及网络。
+## 4. 软件中心与七大专项智能体实战
 
-![共享工作台界面示意](screenshots/01-browser-open-webui.png){width=96% fig-align="center"}
+在左侧一级导航打开 **「软件中心」**，即可像应用商店一样浏览、一键安装或升级 **7 大官方领域智能体**与 **21+ 专业能力包**：
 
-本教程的工作台与设置截图展示桌面版和 WebUI 共用的界面；浏览器边框、工作目录选择等入口可能随运行方式不同。
+![在浏览器「软件中心」一键管理与启动官方领域智能体](screenshots/10-software-center-agents.png){width=96% fig-align="center"}
 
-如果页面打不开：
+回到「新建任务」，将研究材料放入宿主机的 `OnePersonLab/projects/<课题名>`（对应容器内 `/projects/<课题名>`）或直接点击输入框左下角 **「＋」** 上传，再从输入框上方的 **「日常工作」** 菜单选择专业智能体：
 
-- 确认 Docker Desktop 或 Docker Engine 仍在运行。
-- 查看安装器最后一屏是否报告镜像、端口或健康检查错误。
-- 确认 Docker Desktop 没有切换到 Windows containers。
-- 重新运行安装命令不会删除已有的 `data` 和 `projects` 目录。
+![按当前任务目标切换科研、临床、基金、汇报、专著与科普视频智能体](screenshots/07-agent-selector.png){width=96% fig-align="center"}
 
-## 4. 完成首次设置
-
-首次准备面板集中显示工作目录、本机助手和模型访问检查。点击刷新图标（**重新检查**）可刷新状态，点击右下角 **“设置模型访问”** 处理未完成项；点击 **“进入 OPL”** 允许先进入工作台（注：早期版本按钮显示为“稍后处理 / 打开设置”，当前版本统一为 **“进入 OPL / 设置模型访问”**；需要模型的任务仍须完成访问配置）。无需为进入设置而重装或重置密码。
-
-![居中显示的首次准备面板](screenshots/02-first-run-overview.png){width=96% fig-align="center"}
-
-首次设置包含三个项目：
-
-1. **工作目录**：Docker WebUI 固定使用容器内 `/projects`，对应宿主机 `OnePersonLab/projects`。
-2. **本机助手**：确认容器中的 Codex CLI 可以运行。
-3. **模型访问**：WebUI 默认使用 Gateway 账户登录，也可以切换到 API Key，或复用本容器已有配置。
-
-### 配置模型访问
-
-打开“设置 → 账户与模型 → 账户与访问”（当前版本设置左侧分组依次为：概览、账户与模型、资料与连接、工作区、能力与指令、运行与维护、偏好、关于），保持选中默认的 **“OPL Gateway 账户”**，输入邮箱和密码并点击 **“登录”**。也可选择“API Key”配置模型访问。密码只用于登录。
-
-![在账户与访问页面配置模型访问](screenshots/03-gateway-account-login.png){width=96% fig-align="center"}
-
-登录成功后，在“此设备 → 本机默认模型来源”确认显示绿点 **OPL Gateway**；如果当前并非 OPL Gateway，点击右侧 **“切换为 OPL Gateway”**（或首次引导中的 **“设为模型访问方式”**）确认即可。
-
-当前版本只把 `gateway.medopl.com` 作为 OPL Gateway 的可信服务主机：账户登录、账户信息和用量查看使用 `https://gateway.medopl.com/api/v1`，模型访问使用 `https://gateway.medopl.com/v1`。新配置会由 App 自动写入 provider ID `oplgateway` 和上述模型地址，无需手工填写 Base URL。
-
-旧配置不会隐式迁移。`OnePersonLab/data` 中已有 OPL Gateway Codex 配置时，App 会按 Gateway 地址原位复用，不改写原 provider ID、名称或 Base URL，以保留既有会话和配置关联。
-
-已有配置的检查与复用只针对同一 `OnePersonLab/data` 持久目录中的 WebUI/Codex 配置。Windows 宿主机原有的 `%USERPROFILE%\.codex` 登录或配置不会自动挂载进容器。
-
-暂时没有 Gateway 账户或 API Key 时可以先点击“进入 OPL”查看工作台。准备好后，打开：
-
-```text
-设置 -> 账户与模型 -> 账户与访问
-```
-
-默认模型和推理强度位于“设置 → 账户与模型 → 模型与执行”，也可在任务输入框右下角选择。
-
-如果发送任务时提示本机助手或模型访问尚未完成，先保留草稿，按提示进入设置，处理后继续发送。
-
-::: {.callout-important title="不要混淆三种凭据"}
-
-- **OPL Gateway 账户邮箱和密码**：默认的模型服务登录方式，在“账户与访问”中填写。
-- **OPL Gateway API Key**：兼容或备用的模型访问方式，可在同一页面切换后填写。
-- **WebUI 登录密码**：只用于服务器或公网部署的浏览器登录；普通本机安装不会要求。
-
-:::
-
-## 5. 选择智能体，开始专项工作
-
-点击“新建任务”，选择工作区，再点击输入框上方的 **“日常工作”**。Docker 中的工作目录使用容器内路径，例如 `/projects/科普视频项目`，对应宿主机 `OnePersonLab/projects/科普视频项目`。
-
-![按工作目标选择智能体](screenshots/07-agent-selector.png){width=96% fig-align="center"}
-
-| 目标 | 选择 |
-|---|---|
-| 临床患者宣教、医学科普短视频脚本分镜与配音审看 | **医学科普视频 · Med Auto Cast** |
-| 文献、研究设计、数据分析与论文 | 医学科研 · Med Auto Science（MAS） |
-| 基金申请与标书修改 | 医学基金 · Med Auto Grant（MAG） |
-| 汇报、幻灯片与视觉内容 | 汇报展示 · OPL SlideForge（RCA） |
-| 长篇书稿与专著编撰 | 书籍写作 · OPL Book Forge（OBF） |
-| 智能体设计与改进 | 智能演进 · OPL Meta Agent（OMA） |
-
-入口随当前安装与可用情况变化。找不到所需项时，从菜单底部 **“管理智能体…”** 或左侧边栏 **“软件中心”** 一键安装或查看状态。普通整理与问答直接使用“日常工作”。
-
-选好智能体后，用“＋”添加材料，说明目标、材料位置和想得到的结果。例如做临床科普视频时选 **“医学科普视频”**（Med Auto Cast）后输入：
-
-> 我想面向门诊患者做一条 90 秒科普短视频，讲清楚肠镜检查前一天怎么吃、怎么喝泻药，请先给出循证要点、通俗脚本与分镜方案，并生成视频号与小红书文案。
-
-或开展标书打磨时选 **“医学基金”**（Med Auto Grant）后输入：
-
-> 请根据附件中的申请指南和现有标书，先评估科学问题与研究方案的对应关系，列出主要缺口，再给出修改建议。
-
-模型通常保留“自动（推荐）”。在同一任务中回答问题、补充要求并查看生成文件；新的独立工作再新建任务。患者及敏感研究资料先脱敏，并遵守机构要求。
-
-## 6. 日常使用与更新
-
-Windows 日常使用时双击桌面的 **One Person Lab**；只有需要修复启动文件、改变端口或手动更新时才重新运行安装器。Linux 先确认 Docker Engine 正常。浏览器继续访问 <http://localhost:3000/>。
-
-### 跨平台宿主自动更新
-
-Windows 推荐命令和 Linux/macOS 个人电脑命令都会启用当前用户范围的宿主自动更新。三平台共享“启用、禁用、状态、更新时间、手动更新”语义，但使用各自原生调度器：
-
-| 平台 | 当前用户调度器 | 默认触发 |
+| 典型场景 | 选择智能体 | 可直接复制的第一句指令 |
 |---|---|---|
-| Windows | Task Scheduler | 每天 03:00；当前用户登录时补跑 |
-| macOS | LaunchAgent | 每天 03:00；当前用户登录时运行 |
-| Linux 个人电脑 | `systemd --user` timer | 每天 03:00；用户管理器启动后补跑 |
+| **临床研究队列与论文撰写** | **医学科研 · Med Auto Science** | “请梳理 `/projects/结直肠癌队列` 中的脱敏基线数据，提出 3 个可发表临床研究问题，对比证据缺口并输出一页统计方案。” |
+| **病房病程梳理与医嘱核对** | **临床诊疗 · Med Auto Practice** | “请根据上传的脱敏入院记录生成今日查房病程草案，并对照现行指南核对拟开具医嘱的相互作用风险。” |
+| **基金申请书评审与改稿** | **医学基金 · Med Auto Grant** | “结合附件申报指南对标书初稿做三视角模拟评审，列出核心论证短板并给出立项依据修订稿。” |
+| **门诊患者宣教科普动画** | **医学科普视频 · Med Auto Cast** | “面向门诊患者做一条 90 秒肠镜术前准备科普短视频，先给出循证要点、通俗脚本与六幕手绘分镜。” |
+| **组会与答辩幻灯片** | **汇报展示 · OPL SlideForge** | “把论文初稿与图表整理成 10 分钟答辩汇报，先确定主线和 12 页页纲，确认后生成可编辑课件。” |
+| **临床专著与教材编撰** | **书籍写作 · OPL Book Forge** | “根据科室诊疗规范设计一本青年医师实战手册，先给全书章节架构与样章提纲。” |
 
-自动任务只跟随 `ghcr.io/gaofeng21cn/one-person-lab-webui:stable`。启用时，安装器会在 `OnePersonLab/updater` 保存一份本地、经过本次安装器生成或复制的固定 runner；以后调度器只运行这个本地副本，不会每天下载并执行 GitHub `main` 上的可变安装器代码。更新会先保留旧 image digest，拉取并启动新 digest，健康检查通过才算成功；拉取、重建或健康检查失败时会恢复旧 digest。整个过程不需要把 Docker Socket 暴露给 WebUI，也不会把密码或 API Key 写入任务。以下目录始终保留：
+## 5. 环境概览与每日 03:00 稳态自动更新
 
-```text
-%USERPROFILE%\OnePersonLab\data
-%USERPROFILE%\OnePersonLab\projects
-```
+打开左下角 **「设置 → 概览」**，可随时核查账户状态、有效模型、工作目录与启动自检结果：
 
-Windows 查看调度器和最近一次结果：
+![「设置 → 概览」清晰展示容器工作台就绪状态与常用功能直达入口](screenshots/04-settings-entry.png){width=96% fig-align="center"}
 
-```powershell
-{{download.windows_auto_update_status_command}}
-```
+### 自动与手动更新机制（零数据丢失保护）
 
-Linux/macOS 查看调度器和最近一次结果：
+推荐安装命令已为当前登录用户注册每天 **03:00** 的本地稳态自动更新任务（Windows Task Scheduler / macOS LaunchAgent / Linux `systemd --user` timer）：
 
-```bash
-{{download.linux_macos_auto_update_status_command}}
-```
-
-对应的本地安装器入口是 `--auto-update-status`。
-
-自动更新日志只保留当前和上一次，位于当前用户的 `OnePersonLab/updater/logs`。这项任务只更新 One Person Lab WebUI 镜像；Docker Desktop、Docker Engine、OrbStack 或 Colima 自身仍按各自更新设置处理。
-
-查看当前日志末尾：
-
-```powershell
-Get-Content "$env:USERPROFILE\OnePersonLab\updater\logs\current.log" -Tail 80
-```
-
-当前用户调度器不会获得服务器级后台权限。Windows 用户长期未登录时任务不会保存密码强行运行；Linux 服务器也不会由一键安装器自动创建系统级 timer。需要无人值守服务器更新时，应由管理员先把已审阅的安装器保存到固定本地路径，再让系统级调度调用该本地文件的 `--update`；不要把下载 GitHub `main` 的在线 `curl` 命令直接放进定时任务。
-
-关闭自动更新：
-
-```powershell
-{{download.windows_disable_auto_update_command}}
-```
-
-```bash
-{{download.linux_macos_disable_auto_update_command}}
-```
-
-对应的本地安装器入口是 `--disable-auto-update`。
-
-更改每天运行时间时，重新执行启用命令并传入本地时间，例如 Windows 的 `-AutoUpdateTime 04:15` 或 Linux/macOS 的 `--auto-update-time 04:15`。
-
-自定义 `-Image` / `--image`、非 `stable` 的 tag 或固定 digest 不允许启用自动更新，避免调度器静默覆盖高级用户的版本选择；这些版本只能手动更新。`stable` 是普通安装与自动更新跟随的发布指针。`-Tag latest` / `--tag latest` 只是显式 Preview 选择，不会注册自动更新，也不等价于容器内自更新能力。
-
-### 手动更新
-
-Windows：
-
-```powershell
-{{download.windows_update_command}}
-```
-
-Linux/macOS：
-
-```bash
-{{download.linux_macos_update_command}}
-```
+- **健康回滚保证**：更新器只跟随 `ghcr.io/gaofeng21cn/one-person-lab-webui:stable`，采用本地已校验的固定 runner（绝不后台拉取可变 `main` 脚本）；新镜像健康检查通过后才切换，异常自动回退原镜像摘要，`OnePersonLab/data` 与 `OnePersonLab/projects` 始终完好保留。
+- **查看自动更新状态**：Windows 运行 `{{download.windows_auto_update_status_command}}`；macOS / Linux 运行 `{{download.linux_macos_auto_update_status_command}}`。
+- **立即手动更新**：Windows 运行 `{{download.windows_update_command}}`；macOS / Linux 运行 `{{download.linux_macos_update_command}}`。
+- **关闭自动更新**：Windows 运行 `{{download.windows_disable_auto_update_command}}`；macOS / Linux 运行 `{{download.linux_macos_disable_auto_update_command}}`。
 
 ```{=latex}
 \newpage
 ```
 
-### 手工拉取 stable 后快速应用
+## 6. 常见排障与服务器安全部署
 
-如果你已经先运行过：
+### 常见问题速查
 
-```powershell
-docker pull ghcr.io/gaofeng21cn/one-person-lab-webui:stable
-```
+- **拉取镜像或首次初始化较慢？** 首次拉取约 1 GB，若终端连续 20 秒提示重试，请打开 **Docker Desktop → Settings → Resources → Proxies** 检查代理配置（Docker Engine 不一定自动继承系统浏览器代理）；无需执行 `docker login ghcr.io` 或 `docker system prune`。
+- **Windows 上 Docker Desktop 报 `dockerInference` / `AF_UNIX` 启动异常？** 完全退出系统托盘中的 Docker Desktop 后，在普通 PowerShell 运行 `{{download.windows_docker_start_repair_command}}`（仅安全迁移损坏的运行端点并保留 `.stale-*` 备份，绝不执行 Factory Reset 或删除数据卷）。
+- **本机端口 `3000` 已被其他程序占用？** Windows 可通过已缓存脚本改用新端口，例如：`powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\OnePersonLab\installer-cache\install-docker-webui.ps1" -Port 3001 -EnableAutoUpdate -Yes`，随后访问 `http://localhost:3001/`。
+- **首次打开短暂闪过 WebUI 登录框？** 本机自动会话初始化通常只需 2–3 秒，稍候刷新页面即可直接进入工作台，无需猜测密码。
 
-不要手工编辑 `compose.yaml`，也不要删除原容器或 `OnePersonLab/data`。直接运行下面的应用命令：
+### 服务器与多成员局域网部署红线
 
-```powershell
-{{download.windows_update_command}}
-```
+::: {.callout-warning title="严禁将免密 localhost:3000 直接暴露到公网或局域网"}
 
-安装器仍会校验 `stable` 当前对应的不可变 digest；因为镜像 layer 已在本机，通常会快速显示 `Image is up to date`，随后按新 digest 重建容器并等待 WebUI 健康。若 digest 没有变化，Docker Compose 不会替换正在运行的容器。此流程保留 `OnePersonLab/data` 与 `OnePersonLab/projects`。
-
-如果没有启用计划任务，建议至少每月手动执行一次，并在得知新 `stable` 已发布后及时执行。Linux 重新运行同一条一键安装命令即可。所有更新路径都会保留：
-
-```text
-Windows: %USERPROFILE%\OnePersonLab\data
-Windows: %USERPROFILE%\OnePersonLab\projects
-Linux:   $HOME/OnePersonLab/data
-Linux:   $HOME/OnePersonLab/projects
-```
-
-建议定期备份 `projects`。不要把 `data` 当作 Docker 缓存删除，否则会丢失 WebUI 配置和本机状态。
-
-## 常见问题
-
-### Windows 提示找不到 Docker 或 WSL
-
-重新运行普通一键安装命令；安装器会自动尝试启动已安装的 Docker Desktop。如果 Docker Desktop 首次启动仍有许可、WSL 2 或登录提示，请手工打开并完成提示。在 PowerShell 中重新执行 `wsl --status`、`docker version` 和 `docker compose version`；如果依赖确实缺失，再使用前文的管理员依赖安装命令。
-
-如果旧版日志停在 `Resolving WebUI image`，或出现 `error getting credentials`、`指定的登录会话不存在`，请重新运行最新安装命令。新版安装器会从第一次拉取开始隔离公开 One Person Lab 镜像的匿名配置，不再进入当前 Windows 会话的 Docker 凭据助手；若仍失败，再检查 GHCR 网络、代理/VPN 和 Docker Desktop 状态。无需为公开镜像执行 `docker login ghcr.io`。
-
-如果停在 `Pulling the public OPL GHCR image`，新版安装器会立即显示 `docker pull` 的 layer 输出。首次镜像约为 1 GB；只要 layer 文本仍在变化，下载正在继续，不需要中断或重新运行。
-
-如果连续 20 秒只看到安装器的等待提示，先看提示中的 `attempt x/3`，再重点检查 Docker Desktop 的网络，而不仅是浏览器是否能翻墙：打开 **Docker Desktop -> Settings -> Resources -> Proxies**，选择正确的系统或手动代理设置并应用；Docker Engine 不一定继承 Windows 浏览器、PowerShell 或 VPN 的代理。安装器会对明确识别出的连接重置、DNS、代理和 TLS 握手失败做最多两次短退避重试；连续 3 分钟没有任何 layer 输出时会停止本次拉取并进入重试，避免无反馈地等待半小时。重试会复用已经完成的 layer，但 Docker 不保证当前未完成 layer 一定从同一字节继续；如果仍无法完成，安装器会在 30 分钟总上限内保存诊断。然后重新打开 Docker Desktop，确认 `docker version` 能显示 Server 信息，再直接重跑同一条安装命令。公开 OPL 镜像不需要执行 `docker login ghcr.io`。
-
-如果所在网络必须使用镜像加速，可以在 Docker Desktop 的 **Settings -> Docker Engine** 中由用户自己配置可信的 `registry-mirrors`，应用后再运行安装器。安装器不会静默修改 Docker Desktop 全局配置，也不会自动选择未经项目校验的第三方镜像；只有项目 owner 发布、绑定同一 OCI digest 且经过可用性验证的候选源，未来才允许进入自动回退。镜像源本身失效时，Docker 可能直接中断拉取，不要一次填入大量未经验证的地址。
-
-如果镜像拉取超过 30 分钟，说明这次 GHCR 连接没有完成。安装器已经停止对应的卡住进程；请确认浏览器能够访问 `https://ghcr.io`，临时关闭或修正拦截 GHCR 的代理/VPN，然后重跑同一条安装命令。不要连续打开多个安装窗口，也不需要执行 Docker prune。
-
-如果镜像已经显示 `Image is up to date`，随后持续显示 `WebUI is still completing first-time setup`，说明 WebUI 正在首次准备内置运行时和 Official Profile；这一步同样从 Docker Engine 访问 GitHub/GHCR，Windows 浏览器或系统 VPN 设置不一定会自动传入容器。请在 Docker Desktop 的 **Settings -> Resources -> Proxies** 中配置可用代理，或确认 Docker Engine 能直接访问 GitHub 和 GHCR。安装器会每 20 秒报告一次进度，并在默认 10 分钟窗口结束时保存诊断信息。
-
-### 提示端口 3000 已被占用
-
-使用前面主安装步骤保存的已验证脚本缓存，并改用其它本机端口，例如：
-
-```powershell
-$p = Join-Path $env:LOCALAPPDATA 'OnePersonLab\installer-cache\install-docker-webui.ps1'
-powershell -ExecutionPolicy Bypass -File $p -Port 3001 -EnableAutoUpdate -Yes
-```
-
-随后访问 `http://localhost:3001/`。
-
-### 页面启动失败，怎样收集诊断信息
-
-健康检查超时时，安装器会输出自动生成的诊断目录。也可以主动指定诊断目录：
-
-```powershell
-$p = Join-Path $env:LOCALAPPDATA 'OnePersonLab\installer-cache\install-docker-webui.ps1'
-powershell -ExecutionPolicy Bypass -File $p `
-  -Yes -NoOpen `
-  -DiagnosticsDir "$env:USERPROFILE\OnePersonLab\diagnostics"
-```
-
-发送诊断材料前仍应检查并遮挡个人路径或凭据。不要发送 Gateway 密码或完整 API Key。
-
-### 本机安装为什么短暂出现登录页
-
-本机 WebUI 首次启动时需要几秒钟初始化自动会话。如果浏览器过早打开并短暂显示登录页，请等待几秒后刷新页面；正常本机安装会自动进入工作台，不需要猜测或重置 WebUI 密码。若刷新后仍显示登录页，请确认使用的是本机安装路径，而不是配置了登录密码的服务器部署。
-
-### 已经在 Windows 上使用 Codex，容器能自动复用吗
-
-不能自动复用宿主机 `.codex`。Docker WebUI 只保留挂载到 `/data` 的配置，但可以在浏览器内登录 OPL Gateway 账户，或切换到 API Key。重装或更新时保留 `OnePersonLab/data` 即可复用原 WebUI 配置。
-
-### 暂时没有 Gateway 账户或 API Key
-
-可以先点击 **“进入 OPL”** 查看工作台，之后从“设置 -> 账户与模型 -> 账户与访问”补充；完成前模型请求不可用。
-
-## 服务器部署
-
-::: {.callout-warning title="不要把本机 3000 端口直接暴露到公网"}
-
-云服务器、办公室服务器或任何可能被其他电脑访问的环境，必须配置 WebUI 登录密码、HTTPS 和访问控制。本机自动登录路径不适用于公网。
+云服务器、科室共享工作站或 NAS 对外提供访问时，**必须**启用强 WebUI 登录密码、HTTPS 反向代理与访问控制，切勿直接映射无鉴权端口。完整生产配置请交由技术人员参照 [Docker/WebUI 服务器高级部署指南]({{download.support_reference_url}}) 执行；或直接使用已内置多租户鉴权的官方云端平台 **OPL Cloud**（`https://cloud.medopl.com`）。
 
 :::
-
-服务器路径由技术人员参照 [Docker/WebUI 高级部署说明]({{download.support_reference_url}}) 处理。

@@ -642,6 +642,44 @@ th {
   background: var(--opl-bg-soft);
   font-weight: 600;
 }
+.opl-hero-cards {
+  max-width: 920px;
+  margin: 1.25rem auto 1.6rem;
+  padding: 0 1.25rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.opl-hero-card {
+  padding: 15px 17px;
+  border-radius: 12px;
+  border: 1px solid #cde2df;
+  background: linear-gradient(180deg, #ffffff 0%, #f3faf8 100%);
+  box-shadow: 0 6px 18px rgba(15, 118, 110, 0.06);
+}
+.opl-hero-card strong {
+  display: block;
+  color: var(--opl-primary-dark);
+  font-size: 1rem;
+  margin-bottom: 5px;
+}
+.opl-hero-card span {
+  display: block;
+  color: #334155;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+.opl-action-bar {
+  max-width: 920px;
+  margin: 1rem auto 1.5rem;
+  padding: 0 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .opl-hero-cards { grid-template-columns: 1fr; }
+}
 `;
 
 function renderPandocTypst(manifest: GuideManifest) {

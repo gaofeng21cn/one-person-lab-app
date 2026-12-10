@@ -1,14 +1,14 @@
 {
   "schema": "opl_quarto_user_guide_manifest.v1",
   "id": "windows-app-install",
-  "title": "One Person Lab Windows x64 安装与开始工作教程",
+  "title": "One Person Lab Windows 11 x64 安装与实战教程",
   "short_title": "Windows x64 Desktop",
   "owner": "one-person-lab-app",
   "purpose": "windows_app_install_quarto_manifest",
   "state": "active_latest_release_entry",
   "machine_boundary": "Machine-readable Windows x64 guide manifest. Human-readable prose is maintained in docs/guides/windows-app-install/guide.qmd. The public GitHub Latest Release, platform manifest, updater receipt, App release contracts, and separate installed/runtime acceptance evidence remain machine truth. The guide must not copy a version-specific tag, asset name, size, digest, or direct tag URL. Asset publication does not prove WSL2 runtime acceptance, installed behavior, signing, or supported-platform completion.",
-  "audience": "希望在 Windows 11 x64 电脑上安装当前公开 One Person Lab Desktop 资产的用户。",
-  "intro": "本文说明如何下载、校验和安装当前公开的 Windows x64 Desktop 资产，并区分 release publication 与 runtime/installed acceptance 边界。",
+  "audience": "希望在 Windows 11 x64 电脑上安装并使用 One Person Lab 桌面工作台的医生、科研人员与协作团队。",
+  "intro": "按下载校验、双击安装、登录 OPL Gateway 与选择七大专业智能体的顺序快速上手，并明确本机运行验收边界。",
   "source_qmd": "docs/guides/windows-app-install/guide.qmd",
   "output": {
     "public_dir": "docs/site/latest/windows-app-install",
@@ -19,6 +19,7 @@
   },
   "download": {
     "pdf_href": "windows-app-install-detailed-guide.pdf",
+    "medopl_portal_url": "https://medopl.com/#clients",
     "release_url": "https://github.com/gaofeng21cn/one-person-lab-app/releases/latest",
     "platform_manifest_url": "https://github.com/gaofeng21cn/one-person-lab-app/releases/latest/download/opl-desktop-platforms-manifest.json",
     "updater_receipt_url": "https://github.com/gaofeng21cn/one-person-lab-app/releases/latest/download/opl-windows-updater-assets.json",

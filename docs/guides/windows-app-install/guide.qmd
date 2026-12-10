@@ -1,57 +1,66 @@
 ---
-title: "One Person Lab Windows x64 安装与开始工作教程"
+title: "One Person Lab Windows 11 x64 安装与实战教程"
+subtitle: "免 Docker 桌面安装 · OPL Gateway 一号登录 · 七大专业智能体快速上手"
 lang: zh-CN
 ---
 
-当前公开下载入口始终是 One Person Lab App 的 **Latest Stable Release**：
+适用对象：**使用 Windows 11 x64 电脑的临床医生、PI、课题组成员与科研协作者**。
+
+Windows 桌面版无需安装 Docker Desktop —— 下载官方 `.exe` 安装程序即可启动统一工作台，使用与 macOS 完全一致的 **7 大专业领域智能体**（医学科研、临床诊疗、医学基金、汇报展示、书籍写作、智能演进与医学科普视频）。
+
+```{=html}
+<div class="opl-hero-cards">
+  <div class="opl-hero-card">
+    <strong>① 选包安装（免 Docker）</strong>
+    <span>首次安装推荐预置离线种子与 WSL2 基座的 Full EXE；日常升级或高速网络可选 Standard EXE。</span>
+  </div>
+  <div class="opl-hero-card">
+    <strong>② 登录 OPL Gateway</strong>
+    <span>输入邮箱与密码一键绑定 gateway.medopl.com，自动检测并匹配最优可用模型。</span>
+  </div>
+  <div class="opl-hero-card">
+    <strong>③ 启动专业研究工作</strong>
+    <span>在软件中心与智能体菜单按目标切换专家，把脱敏材料持续推进为可审阅交付物。</span>
+  </div>
+</div>
+<div class="opl-action-bar">
+  <a class="btn btn-primary" href="{{download.medopl_portal_url}}">MedOPL 镜像极速下载</a>
+  <a class="btn btn-outline-secondary" href="{{download.release_url}}">GitHub Latest 官方发布页</a>
+  <a class="btn btn-outline-secondary" href="{{download.pdf_href}}" download>下载 PDF 离线手册</a>
+</div>
+```
+
+PDF 离线手册：[下载本教程 PDF]({{download.pdf_href}})
+
+## 1. 安装前准备（Windows 11 x64）
+
+- **操作系统**：Windows 11 x64，当前登录账户具备普通桌面应用安装权限，预留至少 4 GB 可用磁盘空间。
+- **虚拟化与 WSL 2**：Windows 上的智能体与运行底座依托专用 `OPL-Linux` WSL 2 环境执行，请保持系统虚拟化与 WSL 组件可用（**无需**额外安装 Docker Desktop）。
+- **保留既有数据**：升级或重装前只需关闭旧版 One Person Lab 窗口，**切勿**手动删除 `%APPDATA%`、项目文件夹或既有 WSL 发行版，以免误删历史数据。
+
+::: {.callout-note title="关于公开资产与本机运行验收边界"}
+
+Latest Release 上的 Windows `.exe`、平台 manifest 与 updater receipt 证明公开分发载体包含经过 SHA-256 摘要锁定的精确字节（安装器当前的代码签名状态以同一 Release 中 `{{download.updater_receipt_asset}}` 的 `code_signing` 字段为准）；而具体机器上的 WSL 2 `OPL-Linux` 初始化、模型连通性与完整运行状态，仍以你在本机安装后的实际界面回读与一次真实模型请求验收为准。
+
+:::
+
+## 2. 获取并校验最新 Windows 安装包
+
+公开下载入口始终指向当前 **Latest Stable Release**：
 
 <{{download.release_url}}>
 
-Release 页面中的版本号和安装包文件名会随发布变化。教程不复制某个版本的 tag、文件名、
-大小或 SHA-256；这些值应在安装时从同一 Latest Release 的平台 manifest 与 updater
-receipt 读取。
+（也可通过 [MedOPL 客户端下载中心（`medopl.com/#clients`）]({{download.medopl_portal_url}}) 经 `dl.medopl.com` 边缘镜像加速获取同摘要安装包。）
 
-PDF 版本：[下载本教程]({{download.pdf_href}})
+在 GitHub Latest Release 的 **Assets** 区域：
 
-## 先理解证据边界
+- **首次安装推荐 Full 安装包**：`One-Person-Lab-Full-<版本>-win-x64.exe`（随同 tag 附带预烤 `opl-wsl-base-x64.tar.zst` 离线基座与能力种子，大幅降低首启模块拉取耗时）；
+- **轻量联网安装或升级可选 Standard 安装包**：名称符合 `{{download.installer_pattern}}` 的标准 `.exe`；
+- 请勿下载 `.blockmap`、`{{download.updater_metadata_asset}}`、JSON 清单或 `Source code`。
 
-Latest Release 上的 Windows x64 EXE、blockmap、`latest.yml`、平台 manifest 和 updater
-receipt，只能证明 release carrier 上存在这些精确 bytes 及其 digest。
+### 可选：使用 PowerShell 自动按官方清单下载并校验 SHA-256
 
-它不能证明 WSL2 runtime acceptance、installed behavior 或产品支持完成，也不能从
-release asset、文档生成或 focused tests 推导出生产环境、长期升级、代码签名或
-release-wide ready。安装后应以实际 App readback、可见错误和独立的 installed/runtime
-验收为准。
-
-安装器的 Authenticode 状态以 Latest Release 中 `opl-windows-updater-assets.json` 的
-`code_signing` 字段为准。Windows SmartScreen 仍可能显示警告；不要关闭 Microsoft
-Defender、修改全局 SmartScreen 策略，也不要把未签名文件描述为已签名。
-
-## 1. 准备 Windows 11 x64
-
-建议准备：
-
-- Windows 11 x64；
-- 当前用户可以安装桌面应用；
-- 至少 2 GB 可用磁盘空间；
-- 可以访问 GitHub Releases；
-- 如 App 实际进入 WSL 2 配置流程，Windows 的虚拟化与 WSL 组件可用。
-
-关闭正在运行的旧 One Person Lab 窗口。不要删除 `%APPDATA%`、项目目录、Docker
-volume 或 WSL 发行版来“准备干净环境”；这些位置可能包含用户数据。
-
-## 2. 从 Latest 下载并校验 Windows 资产
-
-打开：
-
-<{{download.release_url}}>
-
-在 **Assets** 区域选择名称符合 `{{download.installer_pattern}}` 的 EXE（普通桌面用户下载该 `.exe` 双击安装即可，无需安装 Docker Desktop）。不要选择
-`.blockmap`、`latest.yml`、JSON 或 Source code。若页面中没有唯一的 Windows x64 EXE，
-不要从历史 tag 猜测地址；这表示当前 Latest 尚不能提供该平台资产。
-
-也可以在下载目录打开普通 PowerShell，运行下面的命令，让平台 manifest 决定当前文件名
-和 SHA-256，并通过 Latest URL 下载和校验：
+如果你希望由官方平台清单自动匹配 Standard 安装器并完成严格 SHA-256 校验，可在下载目录打开普通 PowerShell 执行：
 
 ```powershell
 $repo = 'gaofeng21cn/one-person-lab-app'
@@ -79,7 +88,7 @@ if ($actual -ne $expected) {
 Write-Host "已校验: $($asset.name)"
 ```
 
-需要查看签名政策和当前签名状态时，读取同一 Latest Release 的 updater receipt：
+如需核查当前 Release 的 Authenticode 代码签名回执，可在同一 PowerShell 会话读取：
 
 ```powershell
 $updaterReceipt = "$latest/download/opl-windows-updater-assets.json"
@@ -87,185 +96,60 @@ $receipt = Invoke-RestMethod $updaterReceipt
 $receipt.code_signing | Format-List
 ```
 
-不要从旧截图、旧 issue、第三方网盘或历史 tag 猜测下载地址。若文件名、大小或 SHA-256
-不一致：
+若发现文件名、字节大小或 SHA-256 与官方清单不一致，请立即删除该文件并从官方 Latest Release 重新下载，切勿通过关闭 Microsoft Defender 或修改全局 SmartScreen 策略强行运行。
 
-1. 不要运行该 EXE。
-2. 删除这一个错误下载文件。
-3. 从上面的 Latest Release 页面重新下载。
-4. 重新读取平台 manifest 并再次运行 `Get-FileHash`。
+## 3. 双击安装与 WSL 2（`OPL-Linux`）自动准备
 
-不要通过关闭 Defender、忽略 digest 或改名来绕过不一致。
+1. 双击已下载（或校验通过）的 `One-Person-Lab-...-win-x64.exe`。
+2. 若弹出 Windows SmartScreen 提示，在确认下载来源与 SHA-256 一致后按系统界面继续安装。
+3. 安装完成后从「开始菜单」或桌面快捷方式启动 **One Person Lab**。
 
-## 3. 安装
+当 App 首次引导或维护界面提示准备专用 `OPL-Linux`（WSL 2）运行环境时，**全程按 App 界面指引点击即可**：
 
-1. 双击刚才下载或校验通过的 `One-Person-Lab-...-win-x64.exe`。
-2. 如果 Windows SmartScreen 出现，先确认文件名和来源（及 SHA-256）。
-3. 只有在来源与 digest 都一致时，才根据系统界面决定是否继续。
-4. 完成安装后，从开始菜单启动 One Person Lab。
+- 不会影响你电脑上已有的 Ubuntu 等其他 WSL 发行版；
+- 排障时请只读运行 `wsl.exe --status` 与 `wsl.exe --list --verbose` 查看状态，**切勿**执行 `wsl.exe --unregister OPL-Linux` 或手工改动 `/opt/opl` 目录。
 
-本指南记录当前公开资产，不承诺每台机器都已通过 exact installed acceptance。若
-安装器失败，记录 Windows 版本、文件名、SHA-256、时间点和完整可见错误，不要重复
-快速启动多个安装进程。
+## 4. 登录 OPL Gateway 并做一次 10 秒连通性验证
 
-## 4. 首次启动与 Gateway 账户
+首次启动弹出「完成本机准备」提示卡时，点击右下角 **「设置模型访问」**（或进入主界面后点击左下角 **「设置 → 账户与模型 → 账户与访问」**；设置左侧包含 **概览、账户与模型、资料与连接、工作区、能力与指令、运行与维护、偏好、关于** 8 个分区）：
 
-首次启动后，若弹出“完成本机准备”提示框，直接点击右下角 **“设置模型访问”**（或先点 **“进入 OPL”** 进入主界面，再从左下角打开“设置 → 账户与模型 → 账户与访问”；当前设置左侧分组为：概览、账户与模型、资料与连接、工作区、能力与指令、运行与维护、偏好、关于）：
+![在「设置 → 账户与模型 → 账户与访问」中登录 OPL Gateway 账户](screenshots/03-codex-config-needed.png){width=96% fig-align="center"}
 
-1. 在“模型访问设置”中保持选中默认的 **“OPL Gateway 账户”**（或切换到同页的“API Key”路径）。
-2. 在受控输入界面填写邮箱和密码，点击 **“登录”**。
-3. 确认页面显示当前已连接的 Gateway 账户与余额状态。
-4. 在下方“此设备 → 本机默认模型来源”确认显示绿点 **OPL Gateway**；若当前显示为其他服务且需改用 Gateway，点击 **“切换为 OPL Gateway”**（或首次引导中的 **“设为模型访问方式”**）确认。
-5. 如需查看或调整模型策略，可打开同组的“模型与执行”，确认模型目录可读。
+1. 保持选中默认的 **「OPL Gateway 账户」**（使用团队独立密钥时可切换到「API Key」），输入邮箱与密码后点击 **「登录」**。
+2. App 会自动绑定官方可信网关 `gateway.medopl.com`（账户接口 `https://gateway.medopl.com/api/v1`，模型推理 `https://gateway.medopl.com/v1`），无需手填 Base URL；本机已有的 Gateway 配置也会原位无感复用。
+3. 确认下方「此设备 → 本机默认模型来源」亮起绿点 **OPL Gateway**。
+4. **10 秒真实连通性测试**：新建一个空白测试任务，发送一句短指令（例如：`只回复 OPL_WINDOWS_MODEL_ACCESS_PASS，不要添加其他内容。`），收到准确回复即证明本机运行环境与模型链路均已打通。
 
-![共享账户与访问页面示意](screenshots/03-codex-config-needed.png){width=96% fig-align="center"}
+## 5. 软件中心与七大专项智能体实战
 
-本教程的设置与工作台截图展示共享界面，Windows 窗口边框与 macOS 不同；Windows 安装、WSL 2 和运行检查仍按本机实际提示处理。
+在左侧边栏点击 **「软件中心」**，即可查看、一键安装或热更新全部官方智能体与扩展能力包：
 
-Gateway 密码、token 和 API Key 不应进入 PowerShell、命令行参数、日志、截图或
-问题报告。
+![软件中心集中管理 7 大专业领域智能体与 21+ 扩展能力包](screenshots/10-software-center-agents.png){width=96% fig-align="center"}
 
-当前版本只把 `gateway.medopl.com` 作为 OPL Gateway 的可信服务主机：账户登录、账户信息和用量查看使用 `https://gateway.medopl.com/api/v1`，模型访问使用 `https://gateway.medopl.com/v1`。新配置会由 App 自动写入 provider ID `oplgateway` 和上述模型地址，无需手工填写 Base URL。
+回到「新建任务」，选择本次项目的本地文件夹，点击输入框上方的 **「日常工作」** 菜单即可按目标切换专业智能体：
 
-已有 OPL Gateway Codex 配置会按 Gateway 地址原位复用，不会隐式迁移旧配置，也不会改写原 provider ID、名称或 Base URL，以保留既有会话和配置关联。
+![从智能体菜单一键切换科研、临床、基金、汇报、专著与科普视频专家](screenshots/07-agent-selector.png){width=96% fig-align="center"}
 
-## 5. WSL 2 与 OPL-Linux
+| 你的工作目标 | 切换智能体 | 推荐开场指令示例 |
+|---|---|---|
+| **临床队列研究与论文撰写** | **医学科研 · Med Auto Science** | “请读取当前目录的脱敏队列基线表，凝练 3 个可发表研究问题，对比证据缺口并给出一页统计分析方案。” |
+| **病房查房病程与医嘱核对** | **临床诊疗 · Med Auto Practice** | “根据这份脱敏病历整理今日查房病程草案，并对照现行指南核对拟开具医嘱的剂量与相互作用注意点。” |
+| **国自然 / 省部级基金打磨** | **医学基金 · Med Auto Grant** | “结合申报指南对标书初稿做三视角模拟函评，指出逻辑断点并输出立项依据修订稿。” |
+| **门诊患者宣教科普短视频** | **医学科普视频 · Med Auto Cast** | “面向门诊患者制作 90 秒肠镜术前准备科普动画，先给循证要点、通俗旁白脚本与六幕手绘分镜。” |
+| **学术汇报与答辩幻灯片** | **汇报展示 · OPL SlideForge** | “根据附件论文与图表设计一份 10 分钟学术汇报，先给叙事主线与页纲，确认后生成幻灯片。” |
+| **临床专著与长篇教材** | **书籍写作 · OPL Book Forge** | “按科室规范材料规划一本青年医师实战手册，先给全书章节架构与样章提纲。” |
+| **团队工作流定制与演进** | **智能演进 · OPL Meta Agent** | “评估现有文献周报工作流，设计可验证的智能体改进方案。” |
 
-App contract 要求 Windows 上的 agent 和 Framework 执行边界使用专用
-`OPL-Linux`，不允许 native Windows executor fallback。但当前 Stable Release asset
-的存在本身不证明该执行边界已经在你的安装上通过验收。
+> **提示**：上传涉及患者或未公开队列的研究材料前请先完成脱敏；同一项目的修改和追问请留在原任务会话中，开启新课题再点「新建任务」。
 
-如果 App 实际显示 WSL 2 配置、修复或重启流程：
+## 6. 日常更新、远程协作与可选容器版
 
-- 只按 App 当前界面操作；
-- 不要修改其他 WSL 发行版或默认发行版；
-- 不要执行 `wsl.exe --unregister OPL-Linux` 作为普通排障；
-- 不要手工修改 `/opt/opl`、`/home/opl/.codex` 或 `/home/opl/.opl`；
-- 需要只读检查时，可在普通 PowerShell 运行：
+- **检查与应用更新**：打开左侧 **「软件中心 → 更新」**（或「设置 → 关于 → 检查更新」），按界面提示保存当前工作并升级；切勿手动替换安装目录中的 `{{download.updater_metadata_asset}}` 或二进制文件。
+- **多端远程接力**：在「设置 → 资料与连接」开启 **OPL Link** 后，手机或平板访问 `link.medopl.com`（或 iOS / Android OPL Link 客户端）即可随时随地查看本机任务进度；也可访问 `cloud.medopl.com` 使用云端在线工作空间。
+- **可选 Docker WebUI 形态**：若你更希望在浏览器隔离容器或局域网服务器中运行，请参考独立的 [Docker WebUI 图文安装教程]({{download.docker_guide_url}})（桌面版与容器版互不依赖）。
 
-```powershell
-wsl.exe --version
-wsl.exe --status
-wsl.exe --list --verbose
-```
+## 7. 常见问题、日志诊断与卸载说明
 
-如果 App 没有显示 WSL 流程，也不要根据本指南自行 bootstrap 产品 runtime。记录
-实际界面和 readback，由 App/Shell owner 的合法入口判断。
-
-## 6. 做一次真实模型访问检查
-
-在单独的测试目录创建一个短任务，例如：
-
-```text
-只回复 OPL_WINDOWS_MODEL_ACCESS_PASS，不要添加其他内容。
-```
-
-只有真实回复、会话完成和重新打开后的状态 readback 才能说明这次模型访问成功。
-只打开窗口、只看到首页、下载成功或本地 health 响应都不能替代模型访问结果。
-
-## 7. 选择智能体，开始专项工作
-
-点击“新建任务”，按需选择工作区，再点击输入框上方的 **“日常工作”**，按目标选择当前已安装且可用的专业工作平台。
-
-![从日常工作菜单选择专项智能体](screenshots/07-agent-selector.png){width=96% fig-align="center"}
-
-| 目标 | 选择 |
-|---|---|
-| 临床患者宣教、医学科普短视频脚本分镜与配音审看 | **医学科普视频 · Med Auto Cast** |
-| 文献、研究设计、分析与论文 | 医学科研 · Med Auto Science（MAS） |
-| 基金申请与标书修改 | 医学基金 · Med Auto Grant（MAG） |
-| 汇报、幻灯片与视觉内容 | 汇报展示 · OPL SlideForge（RCA） |
-| 长篇书稿与专著编撰 | 书籍写作 · OPL Book Forge（OBF） |
-| 智能体设计与改进 | 智能演进 · OPL Meta Agent（OMA） |
-
-普通整理与问答可用“日常工作”；没有看到所需入口时，从菜单底部 **“管理智能体…”** 或左侧边栏 **“软件中心”** 一键安装或查看状态。
-
-点击“＋”添加材料，说明目标与交付结果。例如选 **“医学科普视频”**（Med Auto Cast）后输入：
-
-> 我想面向门诊患者做一条 90 秒科普短视频，讲清楚肠镜检查前一天怎么吃、怎么喝泻药，请先给出循证要点、通俗脚本与分镜方案，并生成视频号与小红书文案。
-
-或选 **“汇报展示”**（OPL SlideForge）后输入：
-
-> 请根据附件中的论文与图表，设计一份 10 分钟学术汇报。先给出主线与页纲，确认后制作幻灯片。
-
-模型通常保留“自动（推荐）”。同一工作的补充和修改继续原任务，独立工作再新建任务；生成文件可在任务或右上角“任务详情”中查看。患者及敏感研究资料先脱敏。
-
-## 8. 检查更新
-
-Latest Release 中的 Windows updater metadata `{{download.updater_metadata_asset}}` 和
-receipt `{{download.updater_receipt_asset}}` 证明当前 Release 上存在 updater 资产，
-但不自动证明长期升级或所有 predecessor 路径已通过。
-
-使用 App 内“软件中心 → 更新”（或“设置 → 关于 → 检查更新”）时：
-
-1. 记录当前显示版本。
-2. 让 App 完成一次检查。
-3. 若更新可用，保存工作后按界面执行。
-4. 更新后重新打开 App，回读版本、Gateway 状态和一次真实模型请求。
-
-不要手工替换 `latest.yml`、blockmap 或安装目录中的二进制文件。
-
-## 9. 可选：Docker WebUI
-
-Container WebUI 是独立运行形态：
-
-<{{download.docker_guide_url}}>
-
-Windows Desktop App 不要求 Docker Desktop。只有在选择 Container WebUI 时，才按
-独立教程安装 Docker Desktop，并访问：
-
-<http://localhost:3000/>
-
-不要为修复桌面 App 执行 Docker Factory Reset 或全局 Docker prune。
-
-## 10. 日志与问题报告
-
-遇到问题时记录：
-
-- Windows 版本和 OS build；
-- App“关于”页显示的版本，以及当时的 Latest Release URL；
-- 安装包文件名与 SHA-256；
-- 安装、首次启动、WSL、登录或模型访问阶段；
-- 可见错误原文；
-- 是否从旧版本升级；
-- App 显示的日志和诊断入口（“设置 → 运行与维护 → 日志与诊断”）。
-
-提交问题：
-
-<{{download.issues_url}}>
-
-不要上传整个用户数据目录。先删除邮箱、项目内容、token、API Key 和其他秘密。
-
-## 11. 卸载与用户数据
-
-1. 正常退出 One Person Lab。
-2. 打开“设置 -> 应用 -> 已安装的应用”。
-3. 找到 One Person Lab。
-4. 点击“卸载”并完成向导。
-
-卸载程序文件不等于删除用户数据、项目、Gateway 会话、`OPL-Linux` 或 Docker
-volume。需要清理测试数据时，先从 App 的数据、存储和诊断页面读取实际路径，再逐项
-决定保留、导出或删除。
-
-## 常见问题
-
-### 双击后没有窗口
-
-等待 20 秒并查看任务管理器。如果进程立即退出，记录时间和 App 日志入口。不要连续
-启动多个实例，也不要先删用户数据。
-
-### SmartScreen 为什么提示未知发布者
-
-先读取 Latest Release updater receipt 的 `code_signing.status`，再核对文件名和
-SHA-256；不要关闭 Defender 或修改全局安全策略。签名状态只能以该 Release receipt
-和 Windows readback 为准。
-
-### 是否已经证明 Windows 产品支持完成
-
-没有。当前证据证明 Stable Release 上存在精确 Windows x64 资产、updater metadata
-和公开 digest；它不能证明 WSL2 runtime acceptance、installed behavior 或产品支持完成。
-
-### 可以手工修复 OPL-Linux 吗
-
-不建议。保留现场，使用 App 当前修复/诊断入口，并提供最小 readback。不要注销
-`OPL-Linux`，因为该操作会不可恢复地删除发行版内数据。
+- **双击图标后窗口未立即出现？** 首次冷启动可能需等待 15–20 秒初始化运行底座，请先在任务管理器观察进程，不要连续双击拉起多个实例。
+- **如何提交诊断反馈？** 打开「设置 → 运行与维护 → 日志与诊断」导出脱敏诊断信息，并附上 Windows 版本号、App「关于」页版本与报错截图提交至 <{{download.issues_url}}>（切勿上传完整用户数据目录、邮箱密码或 API Key）。
+- **卸载应用会删掉我的研究课题吗？** 通过 Windows「设置 → 应用 → 已安装的应用」卸载 One Person Lab 仅移除程序本体，不会自动删除你的本地课题文件夹、Gateway 会话或 `OPL-Linux` 内的数据；如需彻底清理测试环境，请先在设置中核对实际存储路径后再逐项备份或移除。

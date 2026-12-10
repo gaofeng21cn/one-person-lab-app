@@ -1,14 +1,14 @@
 {
   "schema": "opl_quarto_user_guide_manifest.v1",
   "id": "macos-app-install",
-  "title": "One Person Lab App 安装与使用图文教程",
+  "title": "One Person Lab App 安装与实战图文教程",
   "short_title": "macOS 安装与专项工作",
   "owner": "one-person-lab-app",
   "purpose": "macos_app_install_quarto_manifest",
   "state": "active",
   "machine_boundary": "Machine-readable Quarto guide manifest. Human-readable long-form guide body is maintained in docs/guides/macos-app-install/guide.qmd. Release contracts, workflows, VM smoke artifacts, screenshot manifest, and App release metadata remain the machine truth.",
-  "audience": "医生、PI、课题负责人；不要求计算机基础。",
-  "intro": "本文说明安装、首次设置、选择智能体与开展第一项专项工作的步骤。",
+  "audience": "医生、PI、课题负责人及临床科研团队成员；零编程基础即可上手。",
+  "intro": "3 步完成 macOS 安装、模型连接与第一项科研、临床、标书或科普视频专项任务。",
   "source_qmd": "docs/guides/macos-app-install/guide.qmd",
   "output": {
     "public_dir": "docs/site/latest/macos-app-install",
@@ -18,6 +18,10 @@
     "verification": "docs/delivery/user-guides/macos-app-install/verification/macos-app-install-verification.json"
   },
   "download": {
+    "pdf_href": "macos-app-install-detailed-guide.pdf",
+    "slides_pdf_href": "macos-app-install-slides.pdf",
+    "slides_pptx_href": "macos-app-install-slides.pptx",
+    "medopl_portal_url": "https://medopl.com/#clients",
     "latest_release_url": "https://github.com/gaofeng21cn/one-person-lab-app/releases/latest",
     "stable_install_command": "brew install --cask gaofeng21cn/one-person-lab/one-person-lab",
     "recommended_first_install_asset": "One-Person-Lab-Full-<version>-mac-arm64.dmg"
