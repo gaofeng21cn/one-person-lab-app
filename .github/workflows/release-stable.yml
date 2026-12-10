@@ -272,6 +272,8 @@ jobs:
           no-cache: ${{ runner.environment == 'self-hosted' }}
 
       - name: Install App and Framework dependencies and resolve Linux bootstrap
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           npm --prefix app-authority ci --ignore-scripts --no-audit --no-fund
@@ -815,6 +817,7 @@ jobs:
 
       - name: Install App tooling and prepare Standard Linux payload
         env:
+          GH_TOKEN: ${{ github.token }}
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
@@ -2488,6 +2491,8 @@ jobs:
           path: linux-full-seed-input
 
       - name: Install App and Framework dependencies and resolve Linux bootstrap
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           npm --prefix app-authority ci --ignore-scripts --no-audit --no-fund

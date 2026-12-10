@@ -266,6 +266,7 @@ jobs:
       - name: Build normalized Linux ARM64 Zstd runtime archive & manifest
         working-directory: studio
         env:
+          GH_TOKEN: ${{ github.token }}
           OPL_APP_REPO_ROOT: ${{ github.workspace }}/one-person-lab-app
           OPL_FRAMEWORK_REPO_ROOT: ${{ github.workspace }}/one-person-lab
           OPL_APP_REF: ${{ steps.refs.outputs.app_ref }}
@@ -277,6 +278,13 @@ jobs:
           if ! command -v zstd >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd openssh-client python3
           fi
+          npm --prefix "$OPL_FRAMEWORK_REPO_ROOT" ci --ignore-scripts --no-audit --no-fund
+          node "$OPL_FRAMEWORK_REPO_ROOT/scripts/resolve-dependency-releases.mjs" \
+            --dependency xberg --platform linux --arch arm64 \
+            --output "$RUNNER_TEMP/android-xberg-resolution.json"
+          export OPL_XBERG_VERSION="$(jq -er '.dependencies[] | select(.dependency_id == "xberg") | .version' "$RUNNER_TEMP/android-xberg-resolution.json")"
+          export OPL_XBERG_ARCHIVE_URL="$(jq -er '.dependencies[] | select(.dependency_id == "xberg") | .archive_url' "$RUNNER_TEMP/android-xberg-resolution.json")"
+          export OPL_XBERG_PLATFORM_SHA256="$(jq -er '.dependencies[] | select(.dependency_id == "xberg") | .archive_sha256' "$RUNNER_TEMP/android-xberg-resolution.json")"
           mkdir -p "$GITHUB_WORKSPACE/android-runtime-out"
           archive="$GITHUB_WORKSPACE/android-runtime-out/opl-studio-android-${RUNTIME_VERSION}-linux-arm64.tar.zst"
           manifest="${archive}.json"
