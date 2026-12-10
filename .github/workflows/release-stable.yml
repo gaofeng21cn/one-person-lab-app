@@ -1934,7 +1934,7 @@ jobs:
         && inputs.targets == 'all'
         && inputs.publish_release != false }}
     permissions:
-      contents: read
+      contents: write
     uses: ./.github/workflows/release-android.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
