@@ -101,3 +101,69 @@ test('release workflows unlock parallel WebUI/Android prebuilds, scoped concurre
   assert.ok(depStep.env?.GH_TOKEN);
   assert.match(String(depStep.run), /linux arm64/);
 });
+
+test('release workflows split Standard DMG from updater zip, slim smoke downloads, and skip binary recompression', () => {
+  const stableWf = parseYaml(fs.readFileSync(path.join(appRoot, '.github/workflows/release-stable.yml'), 'utf8')) as any;
+  const androidWf = parseYaml(fs.readFileSync(path.join(appRoot, '.github/workflows/release-android.yml'), 'utf8')) as any;
+  const nightlyWf = parseYaml(fs.readFileSync(path.join(appRoot, '.github/workflows/release-nightly.yml'), 'utf8')) as any;
+
+  const macStdSteps = stableWf.jobs['build-macos-standard'].steps as any[];
+  const dmgUpload = macStdSteps.find((s) => s.name === 'Upload macOS Standard DMG artifacts');
+  const updaterUpload = macStdSteps.find((s) => s.name === 'Upload macOS Standard updater artifacts');
+  assert.ok(dmgUpload && updaterUpload);
+  assert.equal(dmgUpload.with.name, 'standard-macos-arm64-dmg-${{ github.run_id }}');
+  assert.equal(updaterUpload.with.name, 'standard-macos-arm64-updater-${{ github.run_id }}');
+  assert.equal(dmgUpload.with['compression-level'], 0);
+  assert.equal(updaterUpload.with['compression-level'], 0);
+  const dmgPaths = String(dmgUpload.with.path).split('\n').map((line) => line.trim()).filter(Boolean);
+  const updaterPaths = String(updaterUpload.with.path).split('\n').map((line) => line.trim()).filter(Boolean);
+  assert.equal(dmgPaths.some((p) => p.endsWith('-mac-arm64.dmg')), true);
+  assert.equal(dmgPaths.some((p) => p.endsWith('qualification-input-manifest.json')), true);
+  assert.equal(dmgPaths.some((p) => p.endsWith('.zip')), false);
+  assert.equal(updaterPaths.some((p) => p.endsWith('-mac-arm64.zip')), true);
+  assert.equal(updaterPaths.filter((p) => dmgPaths.includes(p)).length, 0);
+
+  const vmStdDownload = (stableWf.jobs['vm-smoke-standard'].steps as any[]).find(
+    (s) => s.name === 'Download Standard DMG artifacts',
+  );
+  assert.equal(vmStdDownload?.with?.name, 'standard-macos-arm64-dmg-${{ github.run_id }}');
+
+  const vmFullFrameworkCheckout = (stableWf.jobs['vm-smoke-full'].steps as any[]).find(
+    (s) => String(s.with?.repository ?? '').endsWith('/one-person-lab') || s.with?.path === 'one-person-lab',
+  );
+  assert.equal(vmFullFrameworkCheckout, undefined);
+
+  const wslBaseUploadManifest = (stableWf.jobs['build-wsl-base'].steps as any[]).find(
+    (s) => s.name === 'Upload WSL2 base manifest metadata',
+  );
+  assert.equal(wslBaseUploadManifest?.with?.name, 'opl-wsl-base-manifest-x64-${{ github.run_id }}');
+  assert.equal(wslBaseUploadManifest?.with?.path, 'dist/wsl-base/opl-wsl-base-x64.manifest.json');
+  const wslHostDownload = (stableWf.jobs['prepare-wsl-host'].steps as any[]).find(
+    (s) => s.name === 'Download pre-baked WSL2 base metadata if built',
+  );
+  assert.equal(wslHostDownload?.with?.name, 'opl-wsl-base-manifest-x64-${{ github.run_id }}');
+
+  const pubStdSteps = stableWf.jobs['publish-standard'].steps as any[];
+  assert.equal(
+    pubStdSteps.find((s) => s.with?.name === 'standard-vm-qualification-${{ github.run_id }}'),
+    undefined,
+  );
+
+  for (const [wfLabel, job, stepName, expectedLevel] of [
+    ['stable:build-windows', stableWf.jobs['build-windows'], 'Upload Windows artifacts', 0],
+    ['stable:build-linux', stableWf.jobs['build-linux'], 'Upload Linux AppImage & DEB artifacts', 0],
+    ['stable:build-full', stableWf.jobs['build-full'], 'Upload Full DMG artifacts', 0],
+    ['stable:build-wsl-base', stableWf.jobs['build-wsl-base'], 'Upload WSL2 base rootfs artifact', 0],
+    ['stable:build-linux-full:seed', stableWf.jobs['build-linux-full'], 'Upload shared linux-x64 Full offline seed', 0],
+    ['stable:build-linux-full:appimage', stableWf.jobs['build-linux-full'], 'Upload Linux x64 Full AppImage artifact', 0],
+    ['stable:prepare-wsl-host-full', stableWf.jobs['prepare-wsl-host-full'], 'Upload Studio Full WSL guest payload', 1],
+    ['stable:build-windows-full', stableWf.jobs['build-windows-full'], 'Upload Windows Full artifacts', 0],
+    ['android:build-android', androidWf.jobs['build-android'], 'Upload APK build artifacts', 0],
+    ['android:build-android-runtime', androidWf.jobs['build-android-runtime'], 'Upload ARM64 runtime artifacts', 0],
+    ['nightly:build-macos', nightlyWf.jobs['build-macos'], 'Upload Nightly macOS assets', 0],
+  ] as const) {
+    const uploadStep = (job.steps as any[]).find((s) => s.name === stepName);
+    assert.ok(uploadStep, `${wfLabel}:${stepName}`);
+    assert.equal(uploadStep.with['compression-level'], expectedLevel, `${wfLabel}:${stepName}`);
+  }
+});

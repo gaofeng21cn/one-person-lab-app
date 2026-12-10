@@ -84,16 +84,18 @@ test('Standard notarization stores credentials in the temporary build keychain b
 
 test('Standard and Full macOS jobs restore self-hosted keychain cleanly and upload artifacts', () => {
   const workflow = parse(fs.readFileSync('.github/workflows/release-stable.yml', 'utf8'));
-  for (const [jobId, uploadName, expectedIfNoFiles] of [
-    ['build-macos-standard', 'Upload macOS Standard artifacts', 'warn'],
-    ['build-full', 'Upload Full DMG artifacts', 'error'],
+  for (const [jobId, uploadName, expectedIfNoFiles, expectedCompressionLevel] of [
+    ['build-macos-standard', 'Upload macOS Standard DMG artifacts', 'error', 0],
+    ['build-macos-standard', 'Upload macOS Standard updater artifacts', 'warn', 0],
+    ['build-full', 'Upload Full DMG artifacts', 'error', 0],
   ] as const) {
     const steps = workflow.jobs[jobId].steps as any[];
     const restore = steps.find((step) => step.name === 'Restore macOS keychain on self-hosted runner');
     const upload = steps.find((step) => step.name === uploadName);
-    assert.ok(restore && upload, jobId);
+    assert.ok(restore && upload, `${jobId}:${uploadName}`);
     assert.match(String(restore.if), /always\(\)/);
     assert.match(String(restore.if), /self-hosted/);
     assert.equal(upload.with['if-no-files-found'], expectedIfNoFiles);
+    assert.equal(upload.with['compression-level'], expectedCompressionLevel);
   }
 });
