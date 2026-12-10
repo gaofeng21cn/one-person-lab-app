@@ -256,3 +256,41 @@ test('Full runtime re-signing does not execute an undeclared binary smoke', () =
   assert.equal(result, null);
   assert.equal(invoked, false);
 });
+
+test('verify-full-runtime-native-trust reports untrusted executable paths and diagnostics on failure', { skip: process.platform !== 'darwin' }, () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-verify-native-trust-diag-'));
+  try {
+    const runtimeRoot = path.join(tempRoot, 'runtime');
+    const outputPath = path.join(tempRoot, 'full-runtime-native-trust.json');
+    const dylibPath = path.join(runtimeRoot, 'lib', 'sample.dylib');
+    writeExecutable(dylibPath, Buffer.from('cffaedfe00000000', 'hex'));
+
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        path.resolve('scripts/verify-full-runtime-native-trust.ts'),
+        '--runtime-root',
+        runtimeRoot,
+        '--expected-team-id',
+        'TEAMID1234',
+        '--output',
+        outputPath,
+      ],
+      { encoding: 'utf8' },
+    );
+
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Full runtime native executable trust verification failed \(1\/1 untrusted\):/);
+    assert.match(result.stderr, /- runtime\/current\/lib\/sample\.dylib: codesign=failed_allowed_unsigned/);
+    assert.match(result.stderr, /codesign_stderr=/);
+
+    const written = JSON.parse(fs.readFileSync(outputPath, 'utf8'));
+    assert.equal(written.schema, 'opl_full_runtime_native_trust.v1');
+    assert.equal(written.status, 'local_authorized_unsigned');
+    assert.equal(written.executable_count, 1);
+    assert.equal(written.executables[0].relative_path, 'runtime/current/lib/sample.dylib');
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});

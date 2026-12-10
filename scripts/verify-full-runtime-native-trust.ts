@@ -51,7 +51,33 @@ function readCodeSignature(filePath: string) {
   return parseMacosCodeSignatureOutput(output);
 }
 
-function verifyExecutable(entry: { path: string; relative_path: string; requires_spctl: boolean }, requireSpctl: boolean) {
+type VerifiedExecutableReport = {
+  relative_path: string;
+  assessment_kind: 'launched_executable' | 'loadable_native_code';
+  codesign_status: 'passed' | 'failed_allowed_unsigned';
+  spctl_status: 'passed' | 'failed_allowed_unsigned' | 'not_required';
+  team_identifier: string | null;
+  signature: string | null;
+  signature_kind: ReturnType<typeof parseMacosCodeSignatureOutput>['signature_kind'];
+  quarantine_status: 'present' | 'absent';
+  provenance_status: 'present' | 'absent';
+};
+
+type VerificationDiagnostics = {
+  codesign_stderr: string;
+  spctl_stderr: string;
+};
+
+function singleLineStderr(result: { stdout?: string | null; stderr?: string | null; status?: number | null }) {
+  if (result.status === 0) return '';
+  const combined = `${result.stderr || ''}\n${result.stdout || ''}`.trim();
+  return combined ? combined.replace(/\s+/g, ' ').slice(0, 500) : '';
+}
+
+function verifyExecutable(entry: { path: string; relative_path: string; requires_spctl: boolean }, requireSpctl: boolean): {
+  report: VerifiedExecutableReport;
+  diagnostics: VerificationDiagnostics;
+} {
   const codesignResult = runCapture('codesign', ['--verify', '--strict', '--verbose=2', entry.path]);
   const shouldAssessSpctl = requireSpctl && entry.requires_spctl;
   const spctlResult = shouldAssessSpctl
@@ -61,23 +87,52 @@ function verifyExecutable(entry: { path: string; relative_path: string; requires
   const codesignPassed = codesignResult.status === 0;
   const spctlPassed = spctlResult.status === 0;
   return {
-    relative_path: entry.relative_path,
-    assessment_kind: entry.requires_spctl ? 'launched_executable' : 'loadable_native_code',
-    codesign_status: codesignPassed ? 'passed' : 'failed_allowed_unsigned',
-    spctl_status: shouldAssessSpctl ? (spctlPassed ? 'passed' : 'failed_allowed_unsigned') : 'not_required',
-    team_identifier: signature.team_identifier,
-    signature: signature.signature,
-    signature_kind: signature.signature_kind,
-    quarantine_status: hasExtendedAttribute(entry.path, 'com.apple.quarantine') ? 'present' : 'absent',
-    provenance_status: hasExtendedAttribute(entry.path, 'com.apple.provenance') ? 'present' : 'absent',
+    report: {
+      relative_path: entry.relative_path,
+      assessment_kind: entry.requires_spctl ? 'launched_executable' : 'loadable_native_code',
+      codesign_status: codesignPassed ? 'passed' : 'failed_allowed_unsigned',
+      spctl_status: shouldAssessSpctl ? (spctlPassed ? 'passed' : 'failed_allowed_unsigned') : 'not_required',
+      team_identifier: signature.team_identifier,
+      signature: signature.signature,
+      signature_kind: signature.signature_kind,
+      quarantine_status: hasExtendedAttribute(entry.path, 'com.apple.quarantine') ? 'present' : 'absent',
+      provenance_status: hasExtendedAttribute(entry.path, 'com.apple.provenance') ? 'present' : 'absent',
+    },
+    diagnostics: {
+      codesign_stderr: singleLineStderr(codesignResult),
+      spctl_stderr: shouldAssessSpctl ? singleLineStderr(spctlResult) : '',
+    },
   };
 }
 
-function isTrusted(entry: ReturnType<typeof verifyExecutable>, expectedTeamId: string) {
+function isTrusted(entry: VerifiedExecutableReport, expectedTeamId: string) {
   return entry.codesign_status === 'passed'
     && (entry.spctl_status === 'passed' || entry.spctl_status === 'not_required')
     && entry.quarantine_status === 'absent'
     && isDeveloperIdApplicationSignature(entry, expectedTeamId);
+}
+
+function formatUntrustedExecutablesError(
+  executables: VerifiedExecutableReport[],
+  diagnosticsByPath: Map<string, VerificationDiagnostics>,
+  expectedTeamId: string,
+) {
+  const untrusted = executables.filter((entry) => !isTrusted(entry, expectedTeamId));
+  const detailLines = untrusted.slice(0, 25).map((entry) => {
+    const diag = diagnosticsByPath.get(entry.relative_path);
+    const extra = [
+      diag?.codesign_stderr ? `codesign_stderr=${JSON.stringify(diag.codesign_stderr)}` : '',
+      diag?.spctl_stderr ? `spctl_stderr=${JSON.stringify(diag.spctl_stderr)}` : '',
+    ].filter(Boolean).join(' ');
+    return `- ${entry.relative_path}: codesign=${entry.codesign_status} spctl=${entry.spctl_status} quarantine=${entry.quarantine_status} kind=${entry.signature_kind} team=${entry.team_identifier ?? 'missing'} signature=${entry.signature ?? 'missing'}${extra ? ` ${extra}` : ''}`;
+  });
+  if (untrusted.length > 25) {
+    detailLines.push(`  ... ${untrusted.length - 25} more untrusted executable(s) omitted`);
+  }
+  return [
+    `Full runtime native executable trust verification failed (${untrusted.length}/${executables.length} untrusted):`,
+    ...detailLines,
+  ].join('\n');
 }
 
 function main() {
@@ -92,9 +147,12 @@ function main() {
     throw new Error('--expected-team-id must be an exact 10-character Apple Team ID.');
   }
 
-  const executables = listFullRuntimeNativeExecutables(options.runtimeRoot).map((entry) =>
-    verifyExecutable(entry, options.requireSpctl),
-  );
+  const diagnosticsByPath = new Map<string, VerificationDiagnostics>();
+  const executables = listFullRuntimeNativeExecutables(options.runtimeRoot).map((entry) => {
+    const { report, diagnostics } = verifyExecutable(entry, options.requireSpctl);
+    diagnosticsByPath.set(report.relative_path, diagnostics);
+    return report;
+  });
   const payload = {
     schema: 'opl_full_runtime_native_trust.v1',
     runtime_root: options.runtimeRoot,
@@ -118,7 +176,7 @@ function main() {
     payload.status !== 'passed'
     && (options.expectedTeamId || payload.status !== 'local_authorized_unsigned')
   ) {
-    throw new Error('Full runtime native executable trust verification failed.');
+    throw new Error(formatUntrustedExecutablesError(executables, diagnosticsByPath, options.expectedTeamId));
   }
 }
 
