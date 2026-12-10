@@ -82,7 +82,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: opl-stable-release
+  group: opl-stable-release-${{ inputs.targets || 'all' }}
   cancel-in-progress: false
 
 env:
@@ -669,6 +669,77 @@ jobs:
           shot_count="$(find artifacts/opl-first-run-vm/ui-walkthrough-atlas/screenshots -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
           [ "$shot_count" -ge 7 ]
 
+          shell_root='${{ needs.prepare.outputs.shell_root }}'
+          dmg="vm-inputs/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.dmg"
+          dmg_sha="$(shasum -a 256 "$dmg" | awk '{print $1}')"
+          SHELL_ROOT="$shell_root" \
+          DMG_SHA256="sha256:${dmg_sha}" \
+          APP_SHA='${{ needs.prepare.outputs.app_ref }}' \
+          SHELL_SHA='${{ needs.prepare.outputs.shell_ref }}' \
+          FRAMEWORK_SHA='${{ needs.prepare.outputs.framework_ref }}' \
+          SHELL_FINGERPRINT='${{ needs.prepare.outputs.shell_fingerprint }}' \
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+          UI_ATLAS_REF="opl-standard-vm-smoke-${GITHUB_RUN_ID}" \
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+
+          const report = JSON.parse(fs.readFileSync('artifacts/opl-first-run-vm/ui-walkthrough-atlas/ui-walkthrough-report.json', 'utf8'));
+          const shotsDir = 'artifacts/opl-first-run-vm/ui-walkthrough-atlas/screenshots';
+          const screenshotCount = fs.readdirSync(shotsDir).filter((name) => name.endsWith('.png')).length;
+          const qualInput = JSON.parse(fs.readFileSync('vm-inputs/qualification-input-manifest.json', 'utf8'));
+          const codexVersion = String(qualInput?.runtime_payloads?.codex_cli?.version ?? '').trim();
+
+          const shellRoot = process.env.SHELL_ROOT;
+          const pluginsDir = path.join(shellRoot, 'plugins');
+          const entries = [];
+          for (const category of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
+            if (!category.isDirectory()) continue;
+            const catDir = path.join(pluginsDir, category.name);
+            for (const pluginDir of fs.readdirSync(catDir, { withFileTypes: true })) {
+              if (!pluginDir.isDirectory()) continue;
+              const pkgPath = path.join(catDir, pluginDir.name, 'package.json');
+              if (!fs.existsSync(pkgPath)) continue;
+              const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+              const name = String(pkg.name ?? '');
+              const version = String(pkg.version ?? '');
+              if (pkg.private === true || !name.startsWith('@gaofeng21cn/') || !version) continue;
+              const shortId = name.split('/', 2)[1];
+              entries.push([name, `${shortId}-${version}`]);
+            }
+          }
+          entries.sort((a, b) => a[0].localeCompare(b[0]));
+          const dshCompositionId = entries.length > 0 ? entries.map((e) => e[1]).join('+') : 'dsh-plugins-empty';
+
+          const summary = {
+            schema: 'opl_clean_vm_ui_qualification_summary.v1',
+            status: 'passed',
+            clean_vm_install_login: 'passed',
+            ui_all_pages_walkthrough: 'passed',
+            surface_count: Array.isArray(report.surfaces) ? report.surfaces.length : 0,
+            violation_count: Number(report.violationCount ?? 0),
+            screenshot_count: screenshotCount,
+            dmg_sha256: process.env.DMG_SHA256,
+            app_sha: process.env.APP_SHA,
+            shell_sha: process.env.SHELL_SHA,
+            framework_sha: process.env.FRAMEWORK_SHA,
+            shell_fingerprint: process.env.SHELL_FINGERPRINT,
+            codex_version: codexVersion,
+            dsh_composition_id: dshCompositionId,
+            run_url: process.env.RUN_URL,
+            ui_atlas_ref: process.env.UI_ATLAS_REF,
+          };
+          fs.writeFileSync('artifacts/opl-first-run-vm/standard-clean-vm-qualification.json', `${JSON.stringify(summary, null, 2)}\n`);
+          NODE
+
+      - name: Upload Standard clean-VM qualification summary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: standard-vm-qualification-${{ github.run_id }}
+          path: artifacts/opl-first-run-vm/standard-clean-vm-qualification.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload Standard clean-VM & UI Walkthrough logs
         if: ${{ always() }}
         continue-on-error: true
@@ -915,6 +986,14 @@ jobs:
           name: opl-wsl-base-x64-${{ github.run_id }}
           path: raw-artifacts
 
+      - name: Download Standard clean-VM qualification summary
+        if: ${{ (inputs.source_run_id || '') == '' && needs['vm-smoke-standard'].result == 'success' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: standard-vm-qualification-${{ github.run_id }}
+          path: raw-artifacts
+
       - name: Download prebuilt platform artifacts from verified source run
         if: ${{ (inputs.source_run_id || '') != '' }}
         env:
@@ -1044,6 +1123,7 @@ jobs:
             node --input-type=module - <<'NODE'
           import fs from 'node:fs';
           const readIf = (p) => fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null;
+          const cleanVmQualification = readIf('raw-artifacts/standard-clean-vm-qualification.json');
           const att = {
             schema: 'opl_app_release_attestation.v1',
             status: 'passed',
@@ -1061,6 +1141,7 @@ jobs:
               sha256: process.env.CM_SHA,
               size_bytes: Number(process.env.CM_SIZE),
             },
+            ...(cleanVmQualification ? { clean_vm_ui_qualification: cleanVmQualification } : {}),
           };
           fs.writeFileSync('release-upload/opl-release-attestation.json', `${JSON.stringify(att, null, 2)}\n`);
           NODE
@@ -1077,19 +1158,27 @@ jobs:
         run: |
           set +e
           dl="https://dl.medopl.com"
-          c=cu; c="${c}rl"
-          "$c" -fsSL --max-time 15 -o /dev/null "${dl}/github-api/repos/gaofeng21cn/one-person-lab-app/releases/latest" || true
-          "$c" -fsSL --max-time 15 -o /dev/null "${dl}/github-api/repos/gaofeng21cn/one-person-lab-app/releases/tags/${TAG}" || true
-          "$c" -fsSL --max-time 15 -o /dev/null "${dl}/feeds/one-person-lab-app/releases.atom" || true
-          "$c" -fsSL --max-time 15 -o /dev/null "${dl}/feeds/one-person-lab-app/expanded_assets/${TAG}" || true
-          "$c" -fsSL --max-time 20 -o /dev/null "${dl}/install/app.sh" || true
-          "$c" -fsSL --max-time 20 -o /dev/null "${dl}/install/opl/${FW_SHA}.sh" || true
-          "$c" -fsSL --max-time 60 -o /dev/null "${dl}/framework-archive/${FW_SHA}.tar.gz" || true
-          for file in release-upload/*; do
-            [ -f "$file" ] || continue
-            name="$(basename "$file")"
-            "$c" -fsSI --max-time 20 -o /dev/null "${dl}/app-releases/${TAG}/${name}?warm=1" || true
-          done
+          {
+            printf 'GET\t%s/github-api/repos/gaofeng21cn/one-person-lab-app/releases/latest\n' "$dl"
+            printf 'GET\t%s/github-api/repos/gaofeng21cn/one-person-lab-app/releases/tags/%s\n' "$dl" "$TAG"
+            printf 'GET\t%s/feeds/one-person-lab-app/releases.atom\n' "$dl"
+            printf 'GET\t%s/feeds/one-person-lab-app/expanded_assets/%s\n' "$dl" "$TAG"
+            printf 'GET\t%s/install/app.sh\n' "$dl"
+            printf 'GET\t%s/install/opl/%s.sh\n' "$dl" "$FW_SHA"
+            printf 'HEAD\t%s/framework-archive/%s.tar.gz?warm=1\n' "$dl" "$FW_SHA"
+            for file in release-upload/*; do
+              [ -f "$file" ] || continue
+              printf 'HEAD\t%s/app-releases/%s/%s?warm=1\n' "$dl" "$TAG" "$(basename "$file")"
+            done
+          } | xargs -r -n 1 -P 6 -I {} sh -c '
+            mode="${1%%	*}"
+            url="${1#*	}"
+            if [ "$mode" = "HEAD" ]; then
+              curl -fsSI --max-time 8 -o /dev/null "$url" || true
+            else
+              curl -fsSL --max-time 10 -o /dev/null "$url" || true
+            fi
+          ' _ {}
           exit 0
 
       - name: Notify Edge Download Mirror Prewarm
@@ -1206,23 +1295,32 @@ jobs:
             git -C "$dest" fetch --quiet --depth 1 origin "$ref"
             git -C "$dest" checkout -q FETCH_HEAD
           }
-          checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.mas }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/med-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/med-autocast" med-autocast '${{ steps.full_inputs.outputs.med-autocast }}'
-          git init -q mac-media-assets
-          git -C mac-media-assets remote add origin "https://github.com/${OPL_FAMILY_OWNER}/med-autocast-assets.git"
-          git -C mac-media-assets config core.sparseCheckout true
-          printf '%s\n' '/opl-package.json' '/contracts/opl_capability_package_manifest.json' '/catalog/media-storage.json' > mac-media-assets/.git/info/sparse-checkout
-          git -C mac-media-assets fetch --quiet --depth 1 --filter=blob:none origin '${{ steps.full_inputs.outputs.mac-media-assets }}'
-          git -C mac-media-assets checkout -q FETCH_HEAD
+          checkout_mac_media() {
+            git init -q mac-media-assets
+            git -C mac-media-assets remote add origin "https://github.com/${OPL_FAMILY_OWNER}/med-autocast-assets.git"
+            git -C mac-media-assets config core.sparseCheckout true
+            printf '%s\n' '/opl-package.json' '/contracts/opl_capability_package_manifest.json' '/catalog/media-storage.json' > mac-media-assets/.git/info/sparse-checkout
+            git -C mac-media-assets fetch --quiet --depth 1 --filter=blob:none origin '${{ steps.full_inputs.outputs.mac-media-assets }}'
+            git -C mac-media-assets checkout -q FETCH_HEAD
+          }
+          pids=()
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.mas }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/med-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autocast" med-autocast '${{ steps.full_inputs.outputs.med-autocast }}' & pids+=($!)
+          checkout_mac_media & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.mag }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-slideforge" redcube-ai '${{ steps.full_inputs.outputs.rca }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-meta-agent" opl-meta-agent '${{ steps.full_inputs.outputs.oma }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-bookforge" opl-bookforge '${{ steps.full_inputs.outputs.obf }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-flow" opl-flow '${{ steps.full_inputs.outputs.opl-flow }}' & pids+=($!)
+          checkout_repo "iOfficeAI/OfficeCLI" OfficeCLI '${{ steps.full_inputs.outputs.officecli_ref }}' & pids+=($!)
+          checkout_repo "opendatalab/MinerU-Ecosystem" MinerU-Ecosystem '${{ steps.full_inputs.outputs.mineru_ref }}' & pids+=($!)
+          fail=0
+          for p in "${pids[@]}"; do
+            wait "$p" || fail=1
+          done
+          [ "$fail" -eq 0 ]
           node --experimental-strip-types one-person-lab-app/scripts/prepare-catalog-media-seed.ts --root mac-media-assets
-          checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.mag }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/opl-slideforge" redcube-ai '${{ steps.full_inputs.outputs.rca }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/opl-meta-agent" opl-meta-agent '${{ steps.full_inputs.outputs.oma }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/opl-bookforge" opl-bookforge '${{ steps.full_inputs.outputs.obf }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/opl-flow" opl-flow '${{ steps.full_inputs.outputs.opl-flow }}'
-          checkout_repo "iOfficeAI/OfficeCLI" OfficeCLI '${{ steps.full_inputs.outputs.officecli_ref }}'
-          checkout_repo "opendatalab/MinerU-Ecosystem" MinerU-Ecosystem '${{ steps.full_inputs.outputs.mineru_ref }}'
 
       - name: Setup Full toolchains (Bun, uv, Python, Go, zstd, OfficeCLI, MinerU)
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -1669,9 +1767,18 @@ jobs:
         run: |
           set +e
           dl="https://dl.medopl.com"
-          c=cu; c="${c}rl"
-          "$c" -fsSL --max-time 20 -o /dev/null "${dl}/app-releases/${TAG}/opl-release-manifest.json" || true
-          "$c" -fsSI --max-time 20 -o /dev/null "${dl}/app-releases/${TAG}/One-Person-Lab-Full-${VERSION}-mac-arm64.dmg?warm=1" || true
+          {
+            printf 'GET\t%s/app-releases/%s/opl-release-manifest.json\n' "$dl" "$TAG"
+            printf 'HEAD\t%s/app-releases/%s/One-Person-Lab-Full-%s-mac-arm64.dmg?warm=1\n' "$dl" "$TAG" "$VERSION"
+          } | xargs -r -n 1 -P 2 -I {} sh -c '
+            mode="${1%%	*}"
+            url="${1#*	}"
+            if [ "$mode" = "HEAD" ]; then
+              curl -fsSI --max-time 8 -o /dev/null "$url" || true
+            else
+              curl -fsSL --max-time 10 -o /dev/null "$url" || true
+            fi
+          ' _ {}
           exit 0
 
       - name: Checkout App source for post-Full release notes refresh
@@ -1802,11 +1909,11 @@ jobs:
 
   webui:
     name: Build and publish multi-arch WebUI
-    needs: [prepare, publish-standard]
+    needs: [prepare]
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success'
         && inputs.publish_release != false
-        && (inputs.targets == 'webui' || (inputs.targets == 'all' && needs['publish-standard'].result == 'success')) }}
+        && (inputs.targets == 'webui' || inputs.targets == 'all') }}
     permissions:
       contents: read
       packages: write
@@ -1821,11 +1928,38 @@ jobs:
       framework_ref: ${{ needs.prepare.outputs.framework_ref }}
     secrets: inherit
 
-  android:
-    name: Build and publish Android arm64 APK & signed Zstd runtime
-    needs: [prepare, publish-standard]
+  build-android-early:
+    name: Prebuild Android arm64 APK & signed Zstd runtime
+    needs: [prepare]
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success'
+        && (inputs.source_run_id || '') == ''
+        && inputs.targets == 'all'
+        && inputs.publish_release != false }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-android.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      tag: ${{ needs.prepare.outputs.tag }}
+      targets: all
+      build_runtime: true
+      app_ref: ${{ needs.prepare.outputs.app_ref }}
+      shell_ref: ${{ needs.prepare.outputs.shell_ref }}
+      studio_ref: ${{ needs.prepare.outputs.shell_ref }}
+      framework_ref: ${{ needs.prepare.outputs.framework_ref }}
+      source_run_id: ''
+      prerelease: false
+      publish_release: false
+      prebuilt_in_current_run: false
+    secrets: inherit
+
+  android:
+    name: Build and publish Android arm64 APK & signed Zstd runtime
+    needs: [prepare, publish-standard, build-android-early]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success'
+        && (needs['build-android-early'].result == 'success' || needs['build-android-early'].result == 'skipped')
         && (inputs.targets == 'android'
           || (inputs.targets == 'all'
             && (needs['publish-standard'].result == 'success'
@@ -1845,6 +1979,7 @@ jobs:
       source_run_id: ${{ inputs.source_run_id || '' }}
       prerelease: false
       publish_release: ${{ inputs.publish_release != false }}
+      prebuilt_in_current_run: ${{ (inputs.source_run_id || '') == '' && inputs.targets == 'all' && inputs.publish_release != false && needs['build-android-early'].result == 'success' }}
     secrets: inherit
 
   emit-stable-receipt:
@@ -2197,23 +2332,32 @@ jobs:
             git -C "$dest" fetch --quiet --depth 1 origin "$ref"
             git -C "$dest" checkout -q FETCH_HEAD
           }
-          checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.mas }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/med-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/med-autocast" med-autocast '${{ steps.full_inputs.outputs.med-autocast }}'
-          git init -q mac-media-assets
-          git -C mac-media-assets remote add origin "https://github.com/${OPL_FAMILY_OWNER}/med-autocast-assets.git"
-          git -C mac-media-assets config core.sparseCheckout true
-          printf '%s\n' '/opl-package.json' '/contracts/opl_capability_package_manifest.json' '/catalog/media-storage.json' > mac-media-assets/.git/info/sparse-checkout
-          git -C mac-media-assets fetch --quiet --depth 1 --filter=blob:none origin '${{ steps.full_inputs.outputs.mac-media-assets }}'
-          git -C mac-media-assets checkout -q FETCH_HEAD
+          checkout_mac_media() {
+            git init -q mac-media-assets
+            git -C mac-media-assets remote add origin "https://github.com/${OPL_FAMILY_OWNER}/med-autocast-assets.git"
+            git -C mac-media-assets config core.sparseCheckout true
+            printf '%s\n' '/opl-package.json' '/contracts/opl_capability_package_manifest.json' '/catalog/media-storage.json' > mac-media-assets/.git/info/sparse-checkout
+            git -C mac-media-assets fetch --quiet --depth 1 --filter=blob:none origin '${{ steps.full_inputs.outputs.mac-media-assets }}'
+            git -C mac-media-assets checkout -q FETCH_HEAD
+          }
+          pids=()
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.mas }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/med-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autocast" med-autocast '${{ steps.full_inputs.outputs.med-autocast }}' & pids+=($!)
+          checkout_mac_media & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.mag }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-slideforge" redcube-ai '${{ steps.full_inputs.outputs.rca }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-meta-agent" opl-meta-agent '${{ steps.full_inputs.outputs.oma }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-bookforge" opl-bookforge '${{ steps.full_inputs.outputs.obf }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-flow" opl-flow '${{ steps.full_inputs.outputs.opl-flow }}' & pids+=($!)
+          checkout_repo "iOfficeAI/OfficeCLI" OfficeCLI '${{ steps.full_inputs.outputs.officecli_ref }}' & pids+=($!)
+          checkout_repo "opendatalab/MinerU-Ecosystem" MinerU-Ecosystem '${{ steps.full_inputs.outputs.mineru_ref }}' & pids+=($!)
+          fail=0
+          for p in "${pids[@]}"; do
+            wait "$p" || fail=1
+          done
+          [ "$fail" -eq 0 ]
           node --experimental-strip-types one-person-lab-app/scripts/prepare-catalog-media-seed.ts --root mac-media-assets
-          checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.mag }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/opl-slideforge" redcube-ai '${{ steps.full_inputs.outputs.rca }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/opl-meta-agent" opl-meta-agent '${{ steps.full_inputs.outputs.oma }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/opl-bookforge" opl-bookforge '${{ steps.full_inputs.outputs.obf }}'
-          checkout_repo "${OPL_FAMILY_OWNER}/opl-flow" opl-flow '${{ steps.full_inputs.outputs.opl-flow }}'
-          checkout_repo "iOfficeAI/OfficeCLI" OfficeCLI '${{ steps.full_inputs.outputs.officecli_ref }}'
-          checkout_repo "opendatalab/MinerU-Ecosystem" MinerU-Ecosystem '${{ steps.full_inputs.outputs.mineru_ref }}'
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

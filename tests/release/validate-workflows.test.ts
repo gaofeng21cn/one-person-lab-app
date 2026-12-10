@@ -63,3 +63,41 @@ test('validateWorkflows rejects Bash 4+ case-modification expansions incompatibl
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('release workflows unlock parallel WebUI/Android prebuilds, scoped concurrency, cache, and reusable VM attestation', () => {
+  const stableWf = parseYaml(fs.readFileSync(path.join(appRoot, '.github/workflows/release-stable.yml'), 'utf8')) as any;
+  const androidWf = parseYaml(fs.readFileSync(path.join(appRoot, '.github/workflows/release-android.yml'), 'utf8')) as any;
+  const ciWf = parseYaml(fs.readFileSync(path.join(appRoot, '.github/workflows/ci.yml'), 'utf8')) as any;
+  const setupDepsAction = parseYaml(fs.readFileSync(path.join(appRoot, '.github/actions/setup-active-shell-deps/action.yml'), 'utf8')) as any;
+
+  assert.match(String(stableWf.concurrency.group), /inputs\.targets/);
+  assert.deepEqual(stableWf.jobs.webui.needs, ['prepare']);
+  assert.deepEqual(stableWf.jobs['build-android-early'].needs, ['prepare']);
+  assert.deepEqual(stableWf.jobs.android.needs, ['prepare', 'publish-standard', 'build-android-early']);
+  assert.match(String(stableWf.jobs.android.with.prebuilt_in_current_run), /build-android-early/);
+  assert.ok(androidWf.on.workflow_call.inputs.prebuilt_in_current_run);
+  assert.match(String(androidWf.concurrency.group), /inputs\.version/);
+
+  const vmStep = stableWf.jobs['vm-smoke-standard'].steps.find(
+    (s: any) => s.name === 'Verify live in-VM 7-Surface UI Walkthrough Atlas (Standard)',
+  );
+  assert.match(String(vmStep?.run), /standard-clean-vm-qualification\.json/);
+  assert.match(String(vmStep?.run), /dsh_composition_id/);
+
+  const pubStdStep = stableWf.jobs['publish-standard'].steps.find(
+    (s: any) => s.name === 'Create or update GitHub Release and upload Standard manifests',
+  );
+  assert.match(String(pubStdStep?.run), /clean_vm_ui_qualification/);
+
+  const restoreStep = setupDepsAction.runs.steps.find((s: any) => s.id === 'restore-shell-install-cache');
+  assert.ok(restoreStep);
+  assert.doesNotMatch(String(restoreStep.if), /github\.event_name == 'push'/);
+  assert.match(String(restoreStep.with.path), /electron/);
+
+  const depStep = ciWf.jobs['release-tests'].steps.find(
+    (s: any) => s.name === 'Verify four-platform build dependency resolution',
+  );
+  assert.ok(depStep);
+  assert.ok(depStep.env?.GH_TOKEN);
+  assert.match(String(depStep.run), /linux arm64/);
+});

@@ -72,6 +72,33 @@ jobs:
             "https://github.com/$OPL_FAMILY_OWNER/opl-studio.git" "$RUNNER_TEMP/opl-studio"
           git -C "$RUNNER_TEMP/opl-studio" sparse-checkout set --cone contracts desktop scripts/desktop scripts/headless scripts/oci
 
+      - name: Verify four-platform build dependency resolution
+        env:
+          OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 \
+            "https://github.com/$OPL_FAMILY_OWNER/one-person-lab.git" "$RUNNER_TEMP/one-person-lab"
+          npm --prefix "$RUNNER_TEMP/one-person-lab" ci --ignore-scripts --no-audit --no-fund
+          for target in "darwin arm64" "linux x64" "linux arm64" "win32 x64"; do
+            set -- $target
+            plat="$1"
+            arch="$2"
+            out_dir="$RUNNER_TEMP/dep-check-${plat}-${arch}"
+            node --experimental-strip-types scripts/resolve-build-dependencies.ts \
+              --app-root . \
+              --framework-root "$RUNNER_TEMP/one-person-lab" \
+              --dependency xberg --dependency codex-cli \
+              --platform "$plat" --arch "$arch" \
+              --output "$out_dir"
+            jq -e '.dependencies | any(.dependency_id == "xberg" and (.archive_url | length) > 0)' "$out_dir/dependency-resolution.json" >/dev/null
+            jq -e '.dependencies | any(.dependency_id == "codex-cli" and (.version | length) > 0)' "$out_dir/dependency-resolution.json" >/dev/null
+            if [ "$plat" = "linux" ] && [ "$arch" = "arm64" ]; then
+              jq -e '.dependencies[] | select(.dependency_id == "xberg") | .archive_url | contains("aarch64-unknown-linux-musl")' "$out_dir/dependency-resolution.json" >/dev/null
+            fi
+          done
+
       - name: Smoke test writable OPL Base slot reconciliation & Ed25519 runtime signer
         run: |
           set -euo pipefail

@@ -58,16 +58,32 @@ runs:
       with:
         version: "12.18.0"
 
-    - name: Restore Bun install cache
-      id: restore-bun-install-cache
-      if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.install-dependencies == 'true' }}
+    - name: Configure shared shell dependency cache directories
+      if: ${{ runner.environment == 'github-hosted' && inputs.install-dependencies == 'true' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$HOME/.opl-ci-cache/npm" "$HOME/.opl-ci-cache/electron"
+        node -e '
+          const fs = require("node:fs");
+          const os = require("node:os");
+          const path = require("node:path");
+          const root = path.join(os.homedir(), ".opl-ci-cache");
+          fs.appendFileSync(process.env.GITHUB_ENV, `npm_config_cache=${path.join(root, "npm")}\nELECTRON_CACHE=${path.join(root, "electron")}\n`);
+        '
+
+    - name: Restore Shell install and Electron cache
+      id: restore-shell-install-cache
+      if: ${{ runner.environment == 'github-hosted' && inputs.install-dependencies == 'true' }}
       uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
       with:
-        path: ~/.bun/install/cache
-        key: bun-install-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/package.json', steps.profile.outputs.shell_root), format('{0}/{1}', steps.profile.outputs.shell_root, steps.profile.outputs.package_lock)) }}
+        path: |
+          ~/.opl-ci-cache/npm
+          ~/.opl-ci-cache/electron
+          ~/.bun/install/cache
+        key: shell-deps-${{ runner.os }}-${{ runner.arch }}-${{ steps.profile.outputs.package_manager }}-${{ hashFiles(format('{0}/package.json', steps.profile.outputs.shell_root), format('{0}/{1}', steps.profile.outputs.shell_root, steps.profile.outputs.package_lock)) }}
         restore-keys: |
-          bun-install-${{ runner.os }}-${{ runner.arch }}-
-          bun-install-${{ runner.os }}-
+          shell-deps-${{ runner.os }}-${{ runner.arch }}-${{ steps.profile.outputs.package_manager }}-
 
     - name: Install dependencies
       if: ${{ inputs.install-dependencies == 'true' }}
@@ -75,14 +91,18 @@ runs:
       working-directory: ${{ steps.profile.outputs.shell_root }}
       run: |
         if [ '${{ steps.profile.outputs.package_manager }}' = npm ]; then
-          npm ci
+          npm ci --no-audit --no-fund
         else
           bun install --frozen-lockfile
         fi
 
-    - name: Save Bun install cache
-      if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.install-dependencies == 'true' && steps.restore-bun-install-cache.outputs.cache-hit != 'true' }}
+    - name: Save Shell install and Electron cache
+      if: ${{ runner.environment == 'github-hosted' && github.ref == 'refs/heads/main' && inputs.install-dependencies == 'true' && steps.restore-shell-install-cache.outputs.cache-hit != 'true' }}
+      continue-on-error: true
       uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
       with:
-        path: ~/.bun/install/cache
-        key: bun-install-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/package.json', steps.profile.outputs.shell_root), format('{0}/{1}', steps.profile.outputs.shell_root, steps.profile.outputs.package_lock)) }}
+        path: |
+          ~/.opl-ci-cache/npm
+          ~/.opl-ci-cache/electron
+          ~/.bun/install/cache
+        key: shell-deps-${{ runner.os }}-${{ runner.arch }}-${{ steps.profile.outputs.package_manager }}-${{ hashFiles(format('{0}/package.json', steps.profile.outputs.shell_root), format('{0}/{1}', steps.profile.outputs.shell_root, steps.profile.outputs.package_lock)) }}
