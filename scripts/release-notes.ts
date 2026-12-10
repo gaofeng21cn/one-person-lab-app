@@ -263,6 +263,7 @@ export function buildReleaseNotesEvidence(options: ReleaseNoteOptions): ReleaseN
   ]);
   appendAgentChangeSummary(buckets, Boolean(options.includeFullPackage));
   const oplPayloadLines = buildOplPayloadLines(options, bundledVersions, payloadUpdates);
+  const maintainerSummary = options.summary?.trim() || '';
   const releaseScope = options.channel === 'nightly'
     ? 'Standard macOS arm64 Nightly package and updater metadata; no Full first-install DMG in the Nightly channel.'
     : options.channel === 'preview'
@@ -274,6 +275,7 @@ export function buildReleaseNotesEvidence(options: ReleaseNoteOptions): ReleaseN
     schema: 'opl_app_release_notes_evidence.v1',
     version: options.version,
     channel: options.channel,
+    ...(maintainerSummary ? { maintainer_summary: maintainerSummary } : {}),
     release_title: buildReleaseTitle(options.version),
     release_repo: releaseRepo,
     current_tag: currentTag,

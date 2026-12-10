@@ -63,7 +63,7 @@ on:
         default: true
         type: boolean
       release_notes_summary:
-        description: Optional custom summary prepended to generated release notes
+        description: Optional release highlights hint fed into the release-note writer (localized into Chinese for Stable notes; never raw-prepended)
         required: false
         type: string
       snapshot_id:
@@ -1018,6 +1018,7 @@ jobs:
           OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           GH_TOKEN: ${{ github.token }}
           OPL_RELEASE_NOTES_CODEX_API_KEY: ${{ secrets.OPL_RELEASE_NOTES_CODEX_API_KEY }}
+          RELEASE_NOTES_SUMMARY: ${{ inputs.release_notes_summary }}
         run: |
           set -euo pipefail
           mkdir -p release-upload
@@ -1072,6 +1073,8 @@ jobs:
             --output stable-notes.md
           )
           if [ -n "$prev_tag" ] && [ "$prev_tag" != "$tag" ]; then note_args+=(--previous-tag "$prev_tag"); fi
+          summary="${RELEASE_NOTES_SUMMARY:-}"
+          if [ -n "$summary" ]; then note_args+=(--summary "$summary"); fi
           if node --experimental-strip-types scripts/generate-release-notes.ts "${note_args[@]}"; then
             OPL_RELEASE_NOTES_PROVIDER=fallback_chain \
               node --experimental-strip-types scripts/release-notes-ai-writer.ts \
@@ -1081,10 +1084,6 @@ jobs:
             printf 'One Person Lab %s\n\n- App: %s\n- Studio: %s\n- Framework: %s\n' \
               "$tag" '${{ needs.prepare.outputs.app_ref }}' \
               '${{ needs.prepare.outputs.shell_ref }}' '${{ needs.prepare.outputs.framework_ref }}' > stable-notes.md
-          fi
-          summary='${{ inputs.release_notes_summary }}'
-          if [ -n "$summary" ]; then
-            printf '%s\n\n' "$summary" | cat - stable-notes.md > stable-notes.tmp && mv stable-notes.tmp stable-notes.md
           fi
 
       - name: Create or update GitHub Release and upload Standard manifests
@@ -1809,6 +1808,7 @@ jobs:
           GH_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           OPL_RELEASE_NOTES_CODEX_API_KEY: ${{ secrets.OPL_RELEASE_NOTES_CODEX_API_KEY }}
+          RELEASE_NOTES_SUMMARY: ${{ inputs.release_notes_summary }}
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
@@ -1820,7 +1820,7 @@ jobs:
             --app-ref '${{ needs.prepare.outputs.app_ref }}' \
             --shell-ref '${{ needs.prepare.outputs.shell_ref }}' \
             --full-manifest "$GITHUB_WORKSPACE/full-upload/opl-release-manifest.json" \
-            --summary '${{ inputs.release_notes_summary }}'
+            --summary "${RELEASE_NOTES_SUMMARY:-}"
 
       - name: Notify Edge Download Mirror Prewarm
         if: success()
