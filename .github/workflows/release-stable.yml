@@ -2006,13 +2006,18 @@ jobs:
           dmg_sha="$(shasum -a 256 "$dmg" | awk '{print $1}')"
           updater_version="$(jq -er '.updater_version // .version' "$RUNNER_TEMP/qual/opl-app-component-manifest.json")"
 
-          jq -n --arg ver "$CODEX_VERSION" '{runtime_payloads:{codex_cli:{version:$ver}}}' > "$RUNNER_TEMP/qual/prewarm-manifest.json"
-          OPL_CODEX_PREWARM_MANIFEST="$RUNNER_TEMP/qual/prewarm-manifest.json" \
-            node scripts/prefetch-codex-package-install-assets.mjs
-          codex_tarball="artifacts/opl-first-run-vm/codex-package-tarballs/openai-codex-darwin-arm64.tgz"
-
           fw_archive="$RUNNER_TEMP/opl-framework.tar.gz"
           git -C one-person-lab archive --format=tar.gz --prefix=one-person-lab/ HEAD -o "$fw_archive"
+
+          npm --prefix one-person-lab ci --ignore-scripts --no-audit --no-fund
+          node --experimental-strip-types scripts/resolve-build-dependencies.ts \
+            --app-root . --framework-root one-person-lab \
+            --dependency codex-cli --platform darwin --arch arm64 \
+            --output "$RUNNER_TEMP/qual/codex-resolution"
+          OPL_CODEX_PREWARM_MANIFEST="$RUNNER_TEMP/qual/codex-resolution/qualification-input-manifest.json" \
+            node scripts/prefetch-codex-package-install-assets.mjs
+          codex_tarball="artifacts/opl-first-run-vm/codex-package-tarballs/openai-codex-darwin-arm64.tgz"
+          codex_version="$(jq -er .runtime_payloads.codex_cli.version "$RUNNER_TEMP/qual/codex-resolution/qualification-input-manifest.json")"
 
           ssh_args=()
           if [ -n "${OPL_FIRST_RUN_GUEST_SSH_KEY:-}" ]; then ssh_args=(--ssh-key "$OPL_FIRST_RUN_GUEST_SSH_KEY"); fi
@@ -2030,7 +2035,7 @@ jobs:
             --expected-version "$updater_version" \
             --expected-team-id "$EXPECTED_TEAM_ID" \
             --codex-platform-package-tarball "$codex_tarball" \
-            --codex-version "$CODEX_VERSION" \
+            --codex-version "$codex_version" \
             --gateway-account-email-file "$RUNNER_TEMP/vm-creds/email.txt" \
             --gateway-account-password-file "$RUNNER_TEMP/vm-creds/password.txt" \
             --require-gatekeeper \
