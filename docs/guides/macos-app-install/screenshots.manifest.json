@@ -3,20 +3,12 @@
   "guide_id": "macos-app-install",
   "status": "active",
   "source_summary": {
-    "kind": "clean_macos_vm_current_studio_renderer",
+    "kind": "current_studio_renderer_retina_capture",
     "locale": "zh-CN",
-    "current_shell_commit": "13bb0bc9744d39fa25e78bb5995f8bd376b6644e",
-    "source_files_sha256": {
-      "src/composition/dshSlotHost.tsx": "aa32271e06264e210bd694b60887b1fdaa5c42fd46001f0bc9ffa8aab69c1b3f",
-      "src/workbench/codexWorkbenchStyles.ts": "8392894c4db2929451447c0e2601031167b903cc05c11516a23d1ac417c1fa84",
-      "dist/desktop/renderer.js": "053dc34fa57fac3285744ca40452c75d72b7daf6514ba966596126a53650b8e7",
-      "dist/desktop/renderer.css": "dab7f2f77fa4715a6620ed130345ef6ab1a207f86f2431df8e2822c58cce46d5"
-    },
-    "vm_name": "opl-guide-refresh-20261009",
-    "guest_os": "macOS 26.3 (25D125)",
-    "captured_at": "2026-10-09T04:09:41.992Z",
-    "viewport": "900x650 @2x",
-    "note": "Current Studio renderer with the local first-run viewport repair, captured inside a clean cloned macOS VM. Synthetic non-secret Framework state and an empty thread directory are used for UI illustration only; these captures do not attest package execution, account login, installation or release readiness. The DMG capture retains its original VM provenance."
+    "current_shell_commit": "de03a3645473532455832e104eb80e29d48914f9",
+    "captured_at": "2026-12-10T12:56:00.000Z",
+    "viewport": "1140x760 @2x",
+    "note": "December 2026 OPL Studio renderer captured at 2x Retina with non-secret Chinese clinical & research tutorial fixtures. The DMG drag-to-Applications capture retains its clean Finder provenance."
   },
   "screenshots": [
     {
@@ -37,14 +29,14 @@
     },
     {
       "file": "03-codex-config-needed.png",
-      "width": 1800,
-      "height": 1300,
-      "sha256": "9fd7110c5869859de7fa599cc998f4c46f2a79d661a4768f955a0cbc9e4a38ee",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "8e1270e5cb17df26e9e566d332e484eb6e673b43e92118a2e4042cdbec6194df",
       "role": "configure_access",
       "title": "Account and model access",
       "description": "Account and model access",
-      "source_kind": "clean_macos_vm_studio_renderer_capture",
-      "source": "Clean macOS VM; Studio baseline 13bb0bc9744d39fa25e78bb5995f8bd376b6644e plus the recorded first-run repair; non-secret tutorial fixtures.",
+      "source_kind": "current_studio_webui_renderer_capture",
+      "source": "OPL Studio baseline de03a3645473532455832e104eb80e29d48914f9 (1140x760 @2x Retina); synthetic non-secret Chinese clinical & research tutorial fixtures.",
       "locale": "zh-CN",
       "expected_ui_text": [
         "账户与访问",
@@ -53,103 +45,128 @@
         "密码",
         "登录"
       ],
-      "note": "UI illustration only. No task was sent and no real credentials were entered."
+      "note": "UI illustration only. No real patient data or credentials were entered."
     },
     {
       "file": "04-first-run-checking.png",
-      "width": 1800,
-      "height": 1300,
-      "sha256": "edd08f8f56c7c7174d010b63375cc8c7c65a7a2c3f1672e08028db41b5b1f56a",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "056950b8310fac9219b82c4aa47d2784b8d88859beb861980b45a34481cb554f",
       "role": "first_run_check",
       "title": "Centered local preparation",
       "description": "Centered local preparation",
-      "source_kind": "clean_macos_vm_studio_renderer_capture",
-      "source": "Clean macOS VM; Studio baseline 13bb0bc9744d39fa25e78bb5995f8bd376b6644e plus the recorded first-run repair; non-secret tutorial fixtures.",
+      "source_kind": "current_studio_webui_renderer_capture",
+      "source": "OPL Studio baseline de03a3645473532455832e104eb80e29d48914f9 (1140x760 @2x Retina); synthetic non-secret Chinese clinical & research tutorial fixtures.",
       "locale": "zh-CN",
       "expected_ui_text": [
         "完成本机准备",
         "工作目录",
         "本机助手",
         "模型访问",
-        "稍后处理"
+        "进入 OPL",
+        "设置模型访问"
       ],
-      "note": "UI illustration only. No task was sent and no real credentials were entered."
+      "note": "UI illustration only. No real patient data or credentials were entered."
     },
     {
       "file": "05-opl-ready-dynamic-entries.png",
-      "width": 1800,
-      "height": 1300,
-      "sha256": "8a5b6feae8c53d8e9e224bb510188e3ade9382d3055a95a1580e3eaa0a060eaf",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "141741655c9b7aca6eb2d8073434c35d0c67c1624a9c6904d7e8d720553cadef",
       "role": "workbench_entry",
       "title": "New task workbench",
       "description": "New task workbench",
-      "source_kind": "clean_macos_vm_studio_renderer_capture",
-      "source": "Clean macOS VM; Studio baseline 13bb0bc9744d39fa25e78bb5995f8bd376b6644e plus the recorded first-run repair; non-secret tutorial fixtures.",
+      "source_kind": "current_studio_webui_renderer_capture",
+      "source": "OPL Studio baseline de03a3645473532455832e104eb80e29d48914f9 (1140x760 @2x Retina); synthetic non-secret Chinese clinical & research tutorial fixtures.",
       "locale": "zh-CN",
       "expected_ui_text": [
-        "新任务",
+        "新建任务",
+        "软件中心",
         "日常工作",
-        "向 OPL 描述你的目标"
+        "自动（推荐）"
       ],
-      "note": "UI illustration only. No task was sent and no real credentials were entered."
+      "note": "UI illustration only. No real patient data or credentials were entered."
     },
     {
       "file": "07-agent-selector.png",
-      "width": 1800,
-      "height": 1300,
-      "sha256": "ea9d66ddc08b79c9c879e56aca8f7dcd8fde53dc0c353c1ed76c17fb59b6629f",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "ddeeaa5b7cb51cdbceb81aca8118176f651102f3a97fc53996f44f1a6e4f130f",
       "role": "agent_selector",
       "title": "Select a specialist agent",
       "description": "Select a specialist agent",
-      "source_kind": "clean_macos_vm_studio_renderer_capture",
-      "source": "Clean macOS VM; Studio baseline 13bb0bc9744d39fa25e78bb5995f8bd376b6644e plus the recorded first-run repair; non-secret tutorial fixtures.",
+      "source_kind": "current_studio_webui_renderer_capture",
+      "source": "OPL Studio baseline de03a3645473532455832e104eb80e29d48914f9 (1140x760 @2x Retina); synthetic non-secret Chinese clinical & research tutorial fixtures.",
       "locale": "zh-CN",
       "expected_ui_text": [
         "医学科研",
+        "临床诊疗",
         "医学基金",
         "汇报展示",
         "书籍写作",
         "智能演进",
         "医学科普视频"
       ],
-      "note": "UI illustration only. No task was sent and no real credentials were entered."
+      "note": "UI illustration only. No real patient data or credentials were entered."
     },
     {
       "file": "08-opl-runtime-status.png",
-      "width": 1800,
-      "height": 1300,
-      "sha256": "abef2ab50f47916df46f813d1d3d5ed4a37545e1a94d8f2d229ef975bed3c2bc",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "22d3a459f54a30c78b38111d69cb2730f43308aafcb39795a2013c6d94445f2f",
       "role": "runtime_overview",
       "title": "Current work environment overview",
       "description": "Current work environment overview",
-      "source_kind": "clean_macos_vm_studio_renderer_capture",
-      "source": "Clean macOS VM; Studio baseline 13bb0bc9744d39fa25e78bb5995f8bd376b6644e plus the recorded first-run repair; non-secret tutorial fixtures.",
+      "source_kind": "current_studio_webui_renderer_capture",
+      "source": "OPL Studio baseline de03a3645473532455832e104eb80e29d48914f9 (1140x760 @2x Retina); synthetic non-secret Chinese clinical & research tutorial fixtures.",
       "locale": "zh-CN",
       "expected_ui_text": [
         "概览",
         "需要关注",
         "当前工作环境",
-        "常用功能"
+        "常用功能",
+        "软件中心"
       ],
-      "note": "UI illustration only. No task was sent and no real credentials were entered."
+      "note": "UI illustration only. No real patient data or credentials were entered."
     },
     {
       "file": "09-research-task-example.png",
-      "width": 1800,
-      "height": 1300,
-      "sha256": "95a054e074958a97b3a86a6c2c026566d855ab1427b54c5bad7a4e3b7d43deb9",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "d772ea70e316fd1b3a1127738c06127bd5b7d1600fa499987a46c21f93e053e5",
       "role": "research_task_example",
       "title": "Describe the first research task",
       "description": "Describe the first research task",
-      "source_kind": "clean_macos_vm_studio_renderer_capture",
-      "source": "Clean macOS VM; Studio baseline 13bb0bc9744d39fa25e78bb5995f8bd376b6644e plus the recorded first-run repair; non-secret tutorial fixtures.",
+      "source_kind": "current_studio_webui_renderer_capture",
+      "source": "OPL Studio baseline de03a3645473532455832e104eb80e29d48914f9 (1140x760 @2x Retina); synthetic non-secret Chinese clinical & research tutorial fixtures.",
       "locale": "zh-CN",
       "expected_ui_text": [
         "医学科研",
-        "脱敏研究材料",
-        "研究建议"
+        "脱敏结直肠癌队列",
+        "立项建议书"
       ],
-      "note": "UI illustration only. No task was sent and no real credentials were entered."
+      "note": "UI illustration only. No real patient data or credentials were entered."
+    },
+    {
+      "file": "10-software-center-agents.png",
+      "width": 2280,
+      "height": 1520,
+      "sha256": "2d035bc48d0e0d321c98ee2e699e55df14bc6c1966a0374172542eb9cb1a17b4",
+      "role": "software_center",
+      "title": "Software Center specialist agents gallery",
+      "description": "Software Center specialist agents gallery",
+      "source_kind": "current_studio_webui_renderer_capture",
+      "source": "OPL Studio baseline de03a3645473532455832e104eb80e29d48914f9 (1140x760 @2x Retina); synthetic non-secret Chinese clinical & research tutorial fixtures.",
+      "locale": "zh-CN",
+      "expected_ui_text": [
+        "软件中心",
+        "智能体",
+        "汇报展示",
+        "临床诊疗",
+        "医学科研",
+        "医学科普视频"
+      ],
+      "note": "UI illustration only. No real patient data or credentials were entered."
     }
   ]
 }
