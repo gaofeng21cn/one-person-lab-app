@@ -11,6 +11,7 @@ type Channel = 'stable' | 'nightly' | 'preview';
 type ReleaseNotesCliOptions = {
   version: string;
   channel: Channel;
+  summary: string;
   releaseRepo: string;
   shellRoot: string;
   includeFullPackage: boolean;
@@ -31,6 +32,7 @@ function defaultOptions(): ReleaseNotesCliOptions {
   return {
     version: '',
     channel: 'stable',
+    summary: '',
     releaseRepo: process.env.OPL_RELEASE_REPO || 'gaofeng21cn/one-person-lab-app',
     shellRoot: process.env.OPL_APP_SHELL_ROOT || process.env.OPL_AION_SHELL_ROOT || resolveActiveShellPaths().shellRoot,
     includeFullPackage: false,
@@ -55,6 +57,7 @@ function parseArgs(argv: string[]) {
     options: {
       version: { type: 'string' },
       channel: { type: 'string' },
+      summary: { type: 'string' },
       repo: { type: 'string' },
       'shell-root': { type: 'string' },
       'include-full-package': { type: 'boolean' },
@@ -81,6 +84,7 @@ function parseArgs(argv: string[]) {
     }
     parsed.channel = values.channel;
   }
+  if (values.summary) parsed.summary = values.summary;
   if (values.repo) parsed.releaseRepo = values.repo;
   if (values['shell-root']) parsed.shellRoot = path.resolve(values['shell-root']);
   if (values['include-full-package']) parsed.includeFullPackage = true;
@@ -130,6 +134,7 @@ function main() {
   const releaseNoteOptions = {
     version: options.version,
     channel: options.channel,
+    ...(options.summary.trim() ? { summary: options.summary.trim() } : {}),
     releaseRepo: options.releaseRepo,
     shellRoot: options.shellRoot,
     includeFullPackage: options.includeFullPackage,

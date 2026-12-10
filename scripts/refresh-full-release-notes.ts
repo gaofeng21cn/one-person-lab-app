@@ -81,6 +81,7 @@ export function buildGenerateFullReleaseNotesArgs(options: {
   notesPath: string;
   prevTag?: string;
   fullManifestPath?: string;
+  summary?: string;
   tempDir: string;
 }): string[] {
   let authorityPath = options.fullManifestPath?.trim() || '';
@@ -102,6 +103,7 @@ export function buildGenerateFullReleaseNotesArgs(options: {
     '--output', options.notesPath,
   ];
   if (options.prevTag) genArgs.push('--previous-tag', options.prevTag);
+  if (options.summary?.trim()) genArgs.push('--summary', options.summary.trim());
   return genArgs;
 }
 
@@ -160,6 +162,7 @@ async function main() {
       notesPath,
       prevTag,
       fullManifestPath: values['full-manifest'],
+      summary: values.summary,
       tempDir,
     });
 
@@ -201,9 +204,6 @@ async function main() {
       // Keep unenriched filenames if release asset listing is transiently unavailable.
     }
 
-    if (values.summary?.trim()) {
-      finalMarkdown = `${values.summary.trim()}\n\n${finalMarkdown}`;
-    }
     fs.writeFileSync(notesPath, finalMarkdown, 'utf8');
 
     execFileSync('gh', ['release', 'edit', tag, '--repo', values.repo!, '--notes-file', notesPath], {

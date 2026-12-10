@@ -37,6 +37,23 @@ export function stripLocalizedReleaseNotes(markdown: string) {
     .trimEnd()}\n`;
 }
 
+export function firstPublicParagraph(markdown: string): string {
+  const withoutComments = markdown.replace(/<!--[\s\S]*?-->/g, '').trim();
+  return withoutComments
+    .split(/\n\s*\n/)
+    .map((block) => block.trim())
+    .find(Boolean) ?? '';
+}
+
+export function hasValidStableChineseOpening(markdown: string): boolean {
+  const opening = firstPublicParagraph(markdown);
+  if (!opening || /^#+\s+/.test(opening)) {
+    return false;
+  }
+  const firstLine = opening.split('\n').map((line) => line.trim()).find(Boolean) ?? '';
+  return /[\u4e00-\u9fff]/.test(firstLine);
+}
+
 export function technicalDetailsOffset(markdown: string) {
   const match = technicalDetailsHeadingPattern.exec(markdown);
   return match ? match.index : -1;

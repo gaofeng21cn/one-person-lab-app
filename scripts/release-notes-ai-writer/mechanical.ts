@@ -1,5 +1,5 @@
 import type { ReleaseNotesEvidence } from '../release-notes.ts';
-import { extractLocalizedReleaseNotes, stripLocalizedReleaseNotes } from './markdown-normalization.ts';
+import { extractLocalizedReleaseNotes, hasValidStableChineseOpening, stripLocalizedReleaseNotes } from './markdown-normalization.ts';
 
 export const mechanicalNotesMarker = '<!-- OPL_RELEASE_NOTES_GENERATOR:mechanical -->';
 export const stableFullCaskCommand = 'brew install --cask gaofeng21cn/one-person-lab/one-person-lab-full';
@@ -175,6 +175,7 @@ export function validateMechanicalReleaseNotes(notes: string, evidence: ReleaseN
   if (evidence.channel === 'stable') {
     if (
       !hasChinese(visible)
+      || !hasValidStableChineseOpening(visible)
       || !visible.includes('## 安装包怎么选')
       || !visible.includes('## 核心亮点')
       || (evidence.install_command && !visible.includes(evidence.install_command))

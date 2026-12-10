@@ -3,6 +3,7 @@ export type ReleaseChannel = 'stable' | 'nightly' | 'preview';
 export type ReleaseNoteOptions = {
   version: string;
   channel: ReleaseChannel;
+  summary?: string;
   releaseRepo?: string;
   shellRoot?: string;
   includeFullPackage?: boolean;
@@ -55,6 +56,7 @@ export type ReleaseNotesEvidence = {
   shell_transition?: { previous_repository: string; current_repository: string; summary: string };
   version: string;
   channel: ReleaseChannel;
+  maintainer_summary?: string;
   release_title: string;
   release_repo: string;
   current_tag: string;

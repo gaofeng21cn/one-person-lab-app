@@ -4,8 +4,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { buildFallbackReleaseNotes, validatePreparedReleaseNotes } from '../../scripts/release-notes-ai-writer/fallback-chain.ts';
-import { extractLocalizedReleaseNotes, stripLocalizedReleaseNotes } from '../../scripts/release-notes-ai-writer/markdown-normalization.ts';
+import {
+  buildFallbackReleaseNotes,
+  buildUnifiedStableChinesePrompt,
+  validatePreparedReleaseNotes,
+} from '../../scripts/release-notes-ai-writer/fallback-chain.ts';
+import {
+  extractLocalizedReleaseNotes,
+  hasValidStableChineseOpening,
+  stripLocalizedReleaseNotes,
+} from '../../scripts/release-notes-ai-writer/markdown-normalization.ts';
+import { validateMechanicalReleaseNotes } from '../../scripts/release-notes-ai-writer/mechanical.ts';
 import {
   buildGenerateFullReleaseNotesArgs,
   compareStableReleaseTagOrder,
@@ -240,11 +249,13 @@ test('refresh-full-release-notes binds --full-payload-authority, enriches 5-plat
     notesPath: path.join(tempDir, 'notes.md'),
     prevTag: 'v1.0.1',
     fullManifestPath: manifestPath,
+    summary: 'Upgrade DSH and localize medical copy',
     tempDir,
   });
   assert.ok(argsWithManifest.includes('--full-payload-authority'));
   assert.ok(!argsWithManifest.includes('--full-package-manifest'));
   assert.equal(argsWithManifest[argsWithManifest.indexOf('--full-payload-authority') + 1], manifestPath);
+  assert.equal(argsWithManifest[argsWithManifest.indexOf('--summary') + 1], 'Upgrade DSH and localize medical copy');
 
   const argsFallback = buildGenerateFullReleaseNotesArgs({
     version: '1.0.2',
@@ -254,10 +265,12 @@ test('refresh-full-release-notes binds --full-payload-authority, enriches 5-plat
     shellRef: 'b'.repeat(40),
     evidencePath: path.join(tempDir, 'evidence2.json'),
     notesPath: path.join(tempDir, 'notes2.md'),
+    summary: '   ',
     tempDir,
   });
   const fallbackAuthority = argsFallback[argsFallback.indexOf('--full-payload-authority') + 1]!;
   assert.ok(fs.existsSync(fallbackAuthority));
+  assert.ok(!argsFallback.includes('--summary'));
 
   assert.ok(compareStableReleaseTagOrder('v1.0.1', 'v26.12.5') > 0);
   assert.ok(compareStableReleaseTagOrder('v1.0.1', 'v1.0.2') < 0);
@@ -282,4 +295,92 @@ test('refresh-full-release-notes binds --full-payload-authority, enriches 5-plat
   assert.match(enriched, /`One-Person-Lab-Full-1\.0\.2-linux-x64\.AppImage`（782 MiB \/ 820\.00 MB）/);
   assert.match(enriched, /`OnePersonLab-Android-arm64\.apk`（40 MiB \/ 42\.00 MB）/);
   assert.match(enriched, /`opl-studio-android-1\.0\.2-linux-arm64\.tar\.zst`（391 MiB \/ 410\.00 MB）/);
+});
+
+test('Stable release-note prompt localizes English maintainer_summary and rejects English opening sentences', async (t) => {
+  const englishSummary = 'Upgrade DSH to 0.2.3-alpha.4 and localize MAS/MAG copy in Chinese.';
+  const prompt = buildUnifiedStableChinesePrompt({
+    ...evidence,
+    maintainer_summary: englishSummary,
+  });
+  assert.match(prompt, /maintainer_summary/);
+  assert.match(prompt, /Upgrade DSH to 0\.2\.3-alpha\.4/);
+  assert.match(prompt, /严禁在公开正文开头原样照抄或直接前置英文句子/);
+
+  assert.equal(hasValidStableChineseOpening(unifiedChineseAiSample), true);
+  assert.equal(hasValidStableChineseOpening(`${englishSummary}\n\n${unifiedChineseAiSample}`), false);
+  assert.equal(hasValidStableChineseOpening(`${englishSummary}\n${unifiedChineseAiSample}`), false);
+  assert.equal(hasValidStableChineseOpening('## 核心亮点\n\n- 只写标题没有开场白'), false);
+
+  assert.throws(
+    () => validatePreparedReleaseNotes(`${englishSummary}\n\n${unifiedChineseAiSample}`, evidence),
+    /Chinese-first/,
+  );
+  assert.throws(
+    () => validatePreparedReleaseNotes(`${englishSummary}\n${unifiedChineseAiSample}`, evidence),
+    /Chinese-first/,
+  );
+  assert.throws(
+    () => validateMechanicalReleaseNotes(
+      `${englishSummary}\n\n${unifiedChineseAiSample}\n<!-- OPL_RELEASE_NOTES_GENERATOR:mechanical -->\n`,
+      evidence,
+    ),
+    /Chinese-first/,
+  );
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-generate-summary-evidence-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const evidenceOut = path.join(root, 'evidence.json');
+  const notesOut = path.join(root, 'notes.md');
+  const gen = spawnSync(process.execPath, [
+    '--experimental-strip-types',
+    'scripts/generate-release-notes.ts',
+    '--version', '1.0.2',
+    '--channel', 'stable',
+    '--current-tag', 'v1.0.2',
+    '--previous-tag', 'v1.0.1',
+    '--summary', englishSummary,
+    '--evidence-output', evidenceOut,
+    '--output', notesOut,
+  ], { encoding: 'utf8' });
+  assert.equal(gen.status, 0, gen.stderr);
+  const generatedEvidence = JSON.parse(fs.readFileSync(evidenceOut, 'utf8'));
+  assert.equal(generatedEvidence.maintainer_summary, englishSummary);
+
+  const sharedWriterPath = path.resolve('/Users/gaofeng/workspace/opl-release/scripts/release-note-writer/writer.mjs');
+  if (!fs.existsSync(sharedWriterPath)) return;
+  const prevModule = process.env.OPL_RELEASE_NOTES_WRITER_MODULE;
+  const prevRunnerTemp = process.env.RUNNER_TEMP;
+  t.after(() => {
+    if (prevModule === undefined) delete process.env.OPL_RELEASE_NOTES_WRITER_MODULE;
+    else process.env.OPL_RELEASE_NOTES_WRITER_MODULE = prevModule;
+    if (prevRunnerTemp === undefined) delete process.env.RUNNER_TEMP;
+    else process.env.RUNNER_TEMP = prevRunnerTemp;
+  });
+  delete process.env.OPL_RELEASE_NOTES_WRITER_MODULE;
+  process.env.RUNNER_TEMP = root;
+  fs.writeFileSync(
+    path.join(root, 'opl-shared-release-note-writer.json'),
+    JSON.stringify({ module: sharedWriterPath, source_commit: 'a'.repeat(40) }),
+  );
+  const calls: string[] = [];
+  const fallbackResult = await buildFallbackReleaseNotes({ ...evidence, maintainer_summary: englishSummary }, {
+    copilotToken: 'copilot-fixture-key',
+    apiKey: 'gateway-fixture-key',
+    copilot: async () => {
+      calls.push('copilot-auto');
+      return unifiedChineseAiSample;
+    },
+    request: async (_url, options) => {
+      const model = JSON.parse(String(options?.body)).model;
+      calls.push(model);
+      if (model === 'deepseek-flash') {
+        return Response.json({ choices: [{ finish_reason: 'stop', message: { content: `${englishSummary}\n\n${unifiedChineseAiSample}` } }] });
+      }
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: unifiedChineseAiSample } }] });
+    },
+  });
+  assert.deepEqual(calls, ['deepseek-flash', 'gpt-6-luna']);
+  assert.equal(fallbackResult.writer.model, 'gpt-6-luna');
+  assert.equal(hasValidStableChineseOpening(stripLocalizedReleaseNotes(fallbackResult.notes)), true);
 });

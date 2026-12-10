@@ -5,6 +5,7 @@ import {
   escapeRegExp,
   extractLocalizedReleaseNotes,
   extractMarkdown,
+  hasValidStableChineseOpening,
   stripLocalizedReleaseNotes,
   stripVisibleReleaseTitle,
 } from './markdown-normalization.ts';
@@ -28,6 +29,7 @@ export function buildUnifiedStableChinesePrompt(evidence: ReleaseNotesEvidence):
     release_title: evidence.release_title,
     current_tag: evidence.current_tag,
     previous_tag: evidence.previous_tag,
+    ...(evidence.maintainer_summary ? { maintainer_summary: evidence.maintainer_summary } : {}),
     install_command: stdCmd,
     full_cask_command: stableFullCaskCommand,
     include_full_package: evidence.payload.include_full_package,
@@ -48,7 +50,7 @@ export function buildUnifiedStableChinesePrompt(evidence: ReleaseNotesEvidence):
     '严格格式与写作规范：',
     `1. GitHub 页面顶部已渲染大标题 ${evidence.release_title}，公开可见正文开头【不要】重复输出 \`# ${evidence.release_title}\` 标题。`,
     '2. 公开可见正文必须使用自然、亲切、专业的**简体中文**，依次包含以下四个部分：',
-    '   - **首段一句话版本定位**（直接说明本版本为用户带来的核心体验提升或工作流改进，不堆砌 CI、SHA、gate、contract 等内部工程黑话）。',
+    '   - **首段一句话版本定位**（直接用简体中文说明本版本为用户带来的核心体验提升或工作流改进，不堆砌 CI、SHA、gate、contract 等内部工程黑话；如果输入中包含 `maintainer_summary`（哪怕其原文为英文），必须将其要点自然消化并转写进中文首段或核心亮点，严禁在公开正文开头原样照抄或直接前置英文句子）。',
     '   - **`## 安装包怎么选（新手指南）`**：清晰引导不同用户选包——',
     `     * 全新电脑 / 零等待开箱即用：下载 \`One-Person-Lab-Full-${ver}-mac-arm64.dmg\`（内嵌 Python、Node.js、uv、OfficeCLI、MinerU、双引擎离线种子与内置智能体）。`,
     `     * 日常轻量安装或已安装用户升级：下载 \`One-Person-Lab-${ver}-mac-arm64.dmg\`（支持应用内自动差分升级）。`,
@@ -89,6 +91,9 @@ function bindUnifiedStableChineseFacts(content: string, evidence: ReleaseNotesEv
   let visible = stripVisibleReleaseTitle(stripLocalizedReleaseNotes(markdown), evidence).trim();
   if (!visible || !hasChinese(visible)) {
     throw new Error('Stable public release notes must be written in Simplified Chinese.');
+  }
+  if (!hasValidStableChineseOpening(visible)) {
+    throw new Error('Stable public release notes must open with a Simplified Chinese summary paragraph.');
   }
   if (/chore:\s*prepare|Automatically written prose is unavailable|自动文字整理不可用/i.test(visible)) {
     throw new Error('Stable public release notes contain forbidden boilerplate or noise.');
@@ -160,6 +165,7 @@ export function validatePreparedReleaseNotes(notes: string, evidence: ReleaseNot
   if (evidence.channel === 'stable') {
     if (
       !hasChinese(visible)
+      || !hasValidStableChineseOpening(visible)
       || !visible.includes('## 安装包怎么选')
       || !visible.includes('## 核心亮点')
       || (evidence.install_command && !visible.includes(evidence.install_command))
