@@ -197,6 +197,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-apk-${{ inputs.version }}
+          compression-level: 0
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/release/OnePersonLab-Android-arm64.apk
@@ -389,6 +390,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-runtime-${{ inputs.version }}
+          compression-level: 0
           path: |
             android-runtime-out/opl-studio-android-*-linux-arm64.tar.zst
             android-runtime-out/opl-studio-android-*-linux-arm64.tar.zst.json

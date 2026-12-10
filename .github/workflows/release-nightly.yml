@@ -256,6 +256,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nightly-macos-arm64-${{ github.run_id }}
+          compression-level: 0
           path: |
             ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.dmg
             ${{ needs.prepare.outputs.shell_root }}/out/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.zip
