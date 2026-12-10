@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 
@@ -12,6 +13,7 @@ import {
 } from '../../scripts/macos-code-signature.ts';
 import {
   assertSignedRuntimeExecutableSmoke,
+  isShebangScriptFile,
   listFullRuntimeNativeExecutables,
   macosRuntimeCodesignArgs,
   signedRuntimeExecutableSmokeArgs,
@@ -290,6 +292,69 @@ test('verify-full-runtime-native-trust reports untrusted executable paths and di
     assert.equal(written.status, 'local_authorized_unsigned');
     assert.equal(written.executable_count, 1);
     assert.equal(written.executables[0].relative_path, 'runtime/current/lib/sample.dylib');
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('Full runtime signing skips shebang wrappers like bin/xberg even under a 5-arg fs.readSync preload', () => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-readsync-preload-'));
+  try {
+    const preloadPath = path.join(tempRoot, 'five-arg-readsync-preload.cjs');
+    const childScriptPath = path.join(tempRoot, 'verify-shebang-preload.mjs');
+    const runtimeRoot = path.join(tempRoot, 'runtime');
+    const wrapperPath = path.join(runtimeRoot, 'bin', 'xberg');
+    const binaryPath = path.join(runtimeRoot, 'bin', 'xberg.bin');
+
+    writeExecutable(wrapperPath, '#!/bin/sh\nexec "$(dirname "$0")/xberg.bin" "$@"\n');
+    writeExecutable(binaryPath, Buffer.from('cffaedfe00000000', 'hex'));
+
+    fs.writeFileSync(
+      preloadPath,
+      [
+        "const fs = require('node:fs');",
+        'const originalReadSync = fs.readSync;',
+        'fs.readSync = function readSyncWrapper(fd, buffer, offset, length, position) {',
+        '  if (offset === undefined || length === undefined) return 0;',
+        '  return originalReadSync.call(this, fd, buffer, offset, length, position);',
+        '};',
+        '',
+      ].join('\n'),
+    );
+
+    const trustModuleUrl = pathToFileURL(
+      path.resolve('scripts/build-full-first-install-package/runtime-native-trust.ts'),
+    ).href;
+    fs.writeFileSync(
+      childScriptPath,
+      [
+        "import assert from 'node:assert/strict';",
+        "import fs from 'node:fs';",
+        `import { isShebangScriptFile, listFullRuntimeNativeExecutables } from ${JSON.stringify(trustModuleUrl)};`,
+        '',
+        `const wrapperPath = ${JSON.stringify(wrapperPath)};`,
+        `const binaryPath = ${JSON.stringify(binaryPath)};`,
+        `const runtimeRoot = ${JSON.stringify(runtimeRoot)};`,
+        '',
+        "const fd = fs.openSync(wrapperPath, 'r');",
+        'try {',
+        '  assert.equal(fs.readSync(fd, Buffer.alloc(2)), 0);',
+        '} finally {',
+        '  fs.closeSync(fd);',
+        '}',
+        '',
+        'assert.equal(isShebangScriptFile(wrapperPath), true);',
+        'assert.equal(isShebangScriptFile(binaryPath), false);',
+        'assert.deepEqual(',
+        '  listFullRuntimeNativeExecutables(runtimeRoot).map((entry) => entry.relative_path),',
+        "  ['runtime/current/bin/xberg.bin'],",
+        ');',
+        '',
+      ].join('\n'),
+    );
+
+    run(process.execPath, ['--require', preloadPath, '--experimental-strip-types', childScriptPath]);
+    assert.equal(isShebangScriptFile(wrapperPath), true);
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
