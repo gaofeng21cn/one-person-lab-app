@@ -193,6 +193,7 @@ jobs:
 
       - name: Build WebUI container image
         env:
+          GH_TOKEN: ${{ github.token }}
           IMAGE_REPO: ${{ needs.prepare.outputs.image_repo }}
         run: |
           set -euo pipefail
@@ -201,8 +202,11 @@ jobs:
           npm --prefix dependency-framework-source ci --ignore-scripts --no-audit --no-fund
           node --experimental-strip-types scripts/resolve-build-dependencies.ts \
             --app-root . --framework-root dependency-framework-source \
-            --dependency codex-cli --platform linux --arch "$codex_arch" --output webui-dependency-resolution
+            --dependency codex-cli --dependency xberg --platform linux --arch "$codex_arch" --output webui-dependency-resolution
           codex_version="$(jq -er .runtime_payloads.codex_cli.version webui-dependency-resolution/qualification-input-manifest.json)"
+          xberg_version="$(jq -er '.dependencies[] | select(.dependency_id == "xberg") | .version' webui-dependency-resolution/dependency-resolution.json)"
+          xberg_url="$(jq -er '.dependencies[] | select(.dependency_id == "xberg") | .archive_url' webui-dependency-resolution/dependency-resolution.json)"
+          xberg_sha="$(jq -er '.dependencies[] | select(.dependency_id == "xberg") | .archive_sha256' webui-dependency-resolution/dependency-resolution.json)"
           local_image="opl-webui-build:${GITHUB_RUN_ID}-${{ matrix.architecture }}"
           OPL_APP_REPO_ROOT="$PWD" node "$shell_root/scripts/oci/stage-catalog-seed.mjs" \
             --dest "$shell_root/.opl-frozen-inputs/catalog-seed"
@@ -215,6 +219,9 @@ jobs:
             --build-arg "OPL_SOURCE_REVISION=${{ needs.prepare.outputs.shell_ref }}" \
             --build-arg "OPL_CODEX_NPM_SPEC=@openai/codex@${codex_version}" \
             --build-arg "OPL_CODEX_PACKAGE_VERSION=${codex_version}" \
+            --build-arg "OPL_XBERG_VERSION=${xberg_version}" \
+            --build-arg "OPL_XBERG_ARCHIVE_URL=${xberg_url}" \
+            --build-arg "OPL_XBERG_PLATFORM_SHA256=${xberg_sha}" \
             --build-arg OPL_WEBUI_IMAGE_PROFILE=webui-full \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=${{ needs.prepare.outputs.app_ref }}" \
