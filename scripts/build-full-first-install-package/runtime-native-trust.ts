@@ -33,7 +33,7 @@ export function isShebangScriptFile(filePath) {
   const prefix = Buffer.alloc(2);
   const fd = fs.openSync(filePath, 'r');
   try {
-    return fs.readSync(fd, prefix) === 2 && prefix.equals(Buffer.from('#!'));
+    return fs.readSync(fd, prefix, 0, prefix.length, 0) === 2 && prefix.equals(Buffer.from('#!'));
   } finally {
     fs.closeSync(fd);
   }

@@ -606,6 +606,7 @@ jobs:
 
       - name: Run Tart clean-VM smoke (Standard)
         env:
+          GH_TOKEN: ${{ github.token }}
           OPL_FIRST_RUN_TART_SOURCE: ${{ vars.OPL_FIRST_RUN_TART_SOURCE }}
           OPL_FIRST_RUN_GUEST_USER: ${{ vars.OPL_FIRST_RUN_GUEST_USER || 'runner' }}
           OPL_FIRST_RUN_GUEST_SSH_KEY: ${{ vars.OPL_FIRST_RUN_GUEST_SSH_KEY }}
@@ -1517,6 +1518,7 @@ jobs:
 
       - name: Run Tart clean-VM smoke (Full)
         env:
+          GH_TOKEN: ${{ github.token }}
           OPL_FIRST_RUN_TART_SOURCE: ${{ vars.OPL_FIRST_RUN_TART_SOURCE }}
           OPL_FIRST_RUN_GUEST_USER: ${{ vars.OPL_FIRST_RUN_GUEST_USER || 'runner' }}
           OPL_FIRST_RUN_GUEST_SSH_KEY: ${{ vars.OPL_FIRST_RUN_GUEST_SSH_KEY }}
