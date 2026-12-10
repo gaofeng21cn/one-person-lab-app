@@ -4,6 +4,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.URL
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class RuntimeOnlineUpdaterTest {
     @Test
@@ -201,5 +211,263 @@ class RuntimeOnlineUpdaterTest {
         """.trimIndent().toByteArray(Charsets.UTF_8)
         val rolledPointer = OplUpdateChannelStore.parseAndroidRuntimePointer(rolledJson, OplUpdateChannel.STABLE)
         assertTrue(rolledPointer?.isRollbackPin == true)
+    }
+
+    private class TinyHttpServer(
+        @Volatile var handler: (rangeHeader: String?, out: OutputStream) -> Unit,
+    ) : AutoCloseable {
+        private val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+        val port: Int get() = server.localPort
+        private val running = AtomicBoolean(true)
+
+        init {
+            Thread({
+                while (running.get()) {
+                    val socket = runCatching { server.accept() }.getOrNull() ?: break
+                    Thread({
+                        runCatching {
+                            socket.use { sock ->
+                                val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.ISO_8859_1))
+                                var range: String? = null
+                                var line = reader.readLine()
+                                while (!line.isNullOrEmpty()) {
+                                    if (line.startsWith("Range:", ignoreCase = true)) {
+                                        range = line.substringAfter(':').trim()
+                                    }
+                                    line = reader.readLine()
+                                }
+                                val out = sock.getOutputStream()
+                                handler(range, out)
+                                out.flush()
+                            }
+                        }
+                    }, "opl-test-http-conn").apply {
+                        isDaemon = true
+                        start()
+                    }
+                }
+            }, "opl-test-http-accept").apply {
+                isDaemon = true
+                start()
+            }
+        }
+
+        override fun close() {
+            running.set(false)
+            runCatching { server.close() }
+        }
+    }
+
+    private fun writeHttpHeader(
+        out: OutputStream,
+        status: Int,
+        contentLength: Long,
+        contentRange: String? = null,
+    ) {
+        val reason = if (status == 206) "Partial Content" else "OK"
+        val sb = StringBuilder()
+        sb.append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n")
+        sb.append("Content-Length: ").append(contentLength).append("\r\n")
+        if (contentRange != null) {
+            sb.append("Content-Range: ").append(contentRange).append("\r\n")
+        }
+        sb.append("Connection: close\r\n\r\n")
+        out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
+        out.flush()
+    }
+
+    @Test
+    fun adaptiveRouterPrefersFasterSourceAndStopsOnHttp200Probe() {
+        val single = AdaptiveDownloadRouter.rankSources(
+            urls = listOf("https://dl.medopl.com/only.tar.zst"),
+            expectedTotalBytes = 50L * 1024L * 1024L,
+        ) { _, _, _, _, _, _ -> error("single source should not probe") }
+        assertEquals(1, single.size)
+
+        val payload = ByteArray(512 * 1024) { (it % 251).toByte() }
+        val slowBytesServed = AtomicInteger(0)
+        val serverSlow = TinyHttpServer { _, out ->
+            // Ignore Range and return full 200 OK stream slowly to confirm early probe cutoff.
+            writeHttpHeader(out, 200, payload.size.toLong())
+            var off = 0
+            while (off < payload.size) {
+                val end = minOf(off + 4096, payload.size)
+                out.write(payload, off, end - off)
+                out.flush()
+                slowBytesServed.addAndGet(end - off)
+                off = end
+                Thread.sleep(20)
+            }
+        }
+        val serverFast = TinyHttpServer { _, out ->
+            val slice = payload.copyOfRange(0, 64 * 1024)
+            writeHttpHeader(out, 206, slice.size.toLong(), "bytes 0-${slice.size - 1}/${payload.size}")
+            out.write(slice)
+        }
+        try {
+            val slowUrl = "http://127.0.0.1:${serverSlow.port}/artifact.tar.zst"
+            val fastUrl = "http://127.0.0.1:${serverFast.port}/artifact.tar.zst"
+            val policy = AdaptiveDownloadPolicy(
+                probeBytes = 64L * 1024L,
+                probeEarlyFinishGraceMs = 80L,
+                probeEarlyFinishMinBps = 200_000L,
+                probeOverallBudgetMs = 2_000L,
+            )
+            val tmpDir = createTempDir(prefix = "opl-adaptive-probe-")
+            try {
+                val outFile = File(tmpDir, "runtime.tar.zst.part")
+                val destHitsSlow = AtomicBoolean(false)
+                val ranked = AdaptiveDownloadRouter.rankSources(listOf(slowUrl, fastUrl), payload.size.toLong(), policy) { u, hdrs, ct, rt, onOpen, block ->
+                    val conn = (URL(u).openConnection() as java.net.HttpURLConnection).apply {
+                        connectTimeout = ct
+                        readTimeout = rt
+                        hdrs.forEach { (k, v) -> setRequestProperty(k, v) }
+                    }
+                    onOpen(conn)
+                    try {
+                        block(conn)
+                    } finally {
+                        conn.disconnect()
+                    }
+                }
+                assertEquals(fastUrl, ranked.first().url)
+                assertTrue("Probe cutoff should stop before draining slow full HTTP 200 body", slowBytesServed.get() < payload.size)
+
+                // Now verify downloadArchiveWithRouting selects fastUrl directly over throttled slowUrl.
+                val smallPayload = ByteArray(192 * 1024) { (it * 7 % 256).toByte() }
+                serverFast.handler = { range, out ->
+                    val m = range?.let { Regex("^bytes=(\\d+)-(\\d*)$").matchEntire(it.trim()) }
+                    if (m != null) {
+                        val s = m.groupValues[1].toInt()
+                        val e = m.groupValues[2].toIntOrNull()?.coerceAtMost(smallPayload.lastIndex) ?: smallPayload.lastIndex
+                        val slice = smallPayload.copyOfRange(s, e + 1)
+                        writeHttpHeader(out, 206, slice.size.toLong(), "bytes $s-$e/${smallPayload.size}")
+                        out.write(slice)
+                    } else {
+                        writeHttpHeader(out, 200, smallPayload.size.toLong())
+                        out.write(smallPayload)
+                    }
+                }
+                serverSlow.handler = { range, out ->
+                    if (range?.contains("-65535") != true) {
+                        destHitsSlow.set(true)
+                    }
+                    writeHttpHeader(out, 206, 65536L, "bytes 0-65535/${smallPayload.size}")
+                    var off = 0
+                    while (off < 65536) {
+                        val end = minOf(off + 4096, 65536)
+                        out.write(smallPayload, off, end - off)
+                        out.flush()
+                        off = end
+                        Thread.sleep(25)
+                    }
+                }
+                val observedSources = mutableListOf<String>()
+                RuntimeOnlineUpdater.downloadArchiveWithRouting(
+                    rawUrls = listOf(slowUrl, fastUrl),
+                    partFile = outFile,
+                    expectedBytes = smallPayload.size.toLong(),
+                    policy = policy,
+                    urlValidator = { it.startsWith("http://127.0.0.1:") },
+                ) { prog ->
+                    if (prog.stage == "downloading") observedSources.add(prog.sourceLabel)
+                }
+                assertFalse("Throttled first URL should not be chosen for full download", destHitsSlow.get())
+                assertEquals(smallPayload.toList(), outFile.readBytes().toList())
+                assertTrue(observedSources.isNotEmpty())
+            } finally {
+                tmpDir.deleteRecursively()
+            }
+        } finally {
+            serverSlow.close()
+            serverFast.close()
+        }
+    }
+
+    @Test
+    fun runtimeDownloaderSwitchesMidTransferViaRangeWhenPrimaryThrottles() {
+        val totalSize = 1024 * 1024 // 1 MiB
+        val payload = ByteArray(totalSize) { ((it * 13 + 7) and 0xFF).toByte() }
+        val serverAPhraseTwoThrottled = AtomicBoolean(false)
+        val serverBRangeRequests = mutableListOf<String>()
+
+        // Server A: initial 64 KiB Range probe is instant (beats B's 60ms probe delay), then throttles past 192 KiB.
+        val serverA = TinyHttpServer { range, out ->
+            if (range == "bytes=0-65535") {
+                writeHttpHeader(out, 206, 65536L, "bytes 0-65535/$totalSize")
+                out.write(payload, 0, 65536)
+                return@TinyHttpServer
+            }
+            serverAPhraseTwoThrottled.set(true)
+            writeHttpHeader(out, 200, totalSize.toLong())
+            var off = 0
+            while (off < totalSize) {
+                val chunk = if (off < 192 * 1024) 65536 else 4096
+                val end = minOf(off + chunk, totalSize)
+                out.write(payload, off, end - off)
+                out.flush()
+                off = end
+                if (off > 192 * 1024) {
+                    Thread.sleep(60)
+                }
+            }
+        }
+
+        // Server B: initial probe has small 60ms latency so A wins initially, then serves fast Range chunks.
+        val serverB = TinyHttpServer { range, out ->
+            if (range == "bytes=0-65535") {
+                Thread.sleep(60)
+                writeHttpHeader(out, 206, 65536L, "bytes 0-65535/$totalSize")
+                out.write(payload, 0, 65536)
+                return@TinyHttpServer
+            }
+            val match = range?.let { Regex("^bytes=(\\d+)-$").matchEntire(it.trim()) }
+            val start = match?.groupValues?.get(1)?.toInt() ?: 0
+            if (range != null) {
+                synchronized(serverBRangeRequests) { serverBRangeRequests.add(range) }
+            }
+            val len = totalSize - start
+            writeHttpHeader(out, 206, len.toLong(), "bytes $start-${totalSize - 1}/$totalSize")
+            out.write(payload, start, len)
+        }
+
+        val tmpDir = createTempDir(prefix = "opl-mid-switch-")
+        try {
+            val urlA = "http://127.0.0.1:${serverA.port}/runtime.tar.zst"
+            val urlB = "http://127.0.0.1:${serverB.port}/runtime.tar.zst"
+            val partFile = File(tmpDir, "opl-runtime.tar.zst.part")
+            val policy = AdaptiveDownloadPolicy(
+                probeBytes = 64L * 1024L,
+                probeEarlyFinishGraceMs = 300L,
+                probeEarlyFinishMinBps = 200_000L,
+                probeOverallBudgetMs = 2_000L,
+                sustainedSlowWindowMs = 250L,
+                slowSpeedThresholdBps = 200_000L,
+                minRemainingBytesForSwitch = 256L * 1024L,
+                minSwitchGainRatio = 1.5,
+                minAlternateSpeedBps = 300_000L,
+                reprobeCooldownMs = 1_000L,
+            )
+            val labels = mutableListOf<String>()
+            val finalSource = RuntimeOnlineUpdater.downloadArchiveWithRouting(
+                rawUrls = listOf(urlA, urlB),
+                partFile = partFile,
+                expectedBytes = totalSize.toLong(),
+                policy = policy,
+                urlValidator = { it.startsWith("http://127.0.0.1:") },
+            ) { prog ->
+                if (prog.stage == "downloading") labels.add(prog.sourceLabel)
+            }
+            assertTrue(serverAPhraseTwoThrottled.get())
+            assertTrue("Expected server B to receive HTTP 206 resume Range request, got $serverBRangeRequests", serverBRangeRequests.isNotEmpty())
+            assertTrue("Final source label should note automatic switchover: $finalSource", finalSource.contains("自动切源"))
+            val expectedSha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+            val actualSha = MessageDigest.getInstance("SHA-256").digest(partFile.readBytes()).joinToString("") { "%02x".format(it) }
+            assertEquals(expectedSha, actualSha)
+        } finally {
+            tmpDir.deleteRecursively()
+            serverA.close()
+            serverB.close()
+        }
     }
 }

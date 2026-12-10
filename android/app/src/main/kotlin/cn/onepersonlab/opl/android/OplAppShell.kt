@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -51,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -158,6 +160,15 @@ internal fun OplAppShell(
     var recentLogs by remember { mutableStateOf<List<String>>(emptyList()) }
     var handleOffsetY by remember { mutableFloatStateOf(0f) }
 
+    val view = LocalView.current
+    val transferActive = runtimeProgress != null || appUpdateState.downloadProgress != null
+    val keepScreenAwake = transferActive || starting
+    val latestTransferActive by rememberUpdatedState(transferActive)
+    DisposableEffect(view, keepScreenAwake) {
+        if (keepScreenAwake) view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+
     LaunchedEffect(openControlSheetTrigger) {
         if (openControlSheetTrigger > 0) {
             recentLogs = runtimeManager.readRecentOutput()
@@ -259,71 +270,121 @@ internal fun OplAppShell(
             return
         }
         val wasRunning = snapshot.status == LocalRuntimeStatus.RUNNING
-        if (wasRunning) {
-            session = null
-            withContext(Dispatchers.IO) { runtimeManager.stop() }
-            OplRuntimeForegroundService.runtimeStopped(context)
-        }
         runtimeProgress = 0f
         runtimeMessage = "正在准备下载 v${candidate.manifest.studioVersion}…"
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                RuntimeOnlineUpdater.downloadAndInstallWithTelemetry(runtimeManager, context.cacheDir, candidate) { progress ->
-                    val ratio = if (progress.totalBytes > 0L) {
-                        (progress.downloadedBytes.toFloat() / progress.totalBytes.toFloat()).coerceIn(0f, 1f)
-                    } else 0f
-                    runtimeProgress = ratio
-                    runtimeMessage = if (progress.stage == "verifying") {
-                        "正在单遍流式验签与 Zstd 解包（${progress.sourceLabel}）…"
-                    } else {
-                        val doneMb = progress.downloadedBytes / (1024 * 1024)
-                        val totalMb = progress.totalBytes / (1024 * 1024)
-                        val speedSuffix = if (progress.bytesPerSecond > 0L) {
-                            " · ${"%.1f".format(progress.bytesPerSecond / (1024f * 1024f))} MB/s"
-                        } else ""
-                        val resumeTag = if (progress.resumed) " · 断点续传" else ""
-                        "正在下载运行环境：$doneMb / $totalMb MB$speedSuffix · ${progress.sourceLabel}$resumeTag"
+        var willBootAfterInstall = false
+        var transferStarted = false
+        try {
+            OplRuntimeForegroundService.transferStarted(context, "正在准备下载运行环境 v${candidate.manifest.studioVersion}…")
+            transferStarted = true
+            if (wasRunning) {
+                session = null
+                withContext(Dispatchers.IO) { runtimeManager.stop() }
+            }
+            var lastServiceNoticeMs = 0L
+            var lastServiceStage = ""
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    RuntimeOnlineUpdater.downloadAndInstallWithTelemetry(runtimeManager, context.cacheDir, candidate) { progress ->
+                        val ratio = if (progress.totalBytes > 0L) {
+                            (progress.downloadedBytes.toFloat() / progress.totalBytes.toFloat()).coerceIn(0f, 1f)
+                        } else 0f
+                        runtimeProgress = ratio
+                        val displayMsg = when (progress.stage) {
+                            "probing" -> "正在并行测速选择最快下载通道（边缘镜像 / GitHub）…"
+                            "verifying" -> "正在单遍流式验签与 Zstd 解包（${progress.sourceLabel}）…"
+                            else -> {
+                                val doneMb = progress.downloadedBytes / (1024 * 1024)
+                                val totalMb = progress.totalBytes / (1024 * 1024)
+                                val speedSuffix = if (progress.bytesPerSecond > 0L) {
+                                    " · ${"%.1f".format(progress.bytesPerSecond / (1024f * 1024f))} MB/s"
+                                } else ""
+                                val resumeTag = if (progress.resumed) " · 断点续传" else ""
+                                "正在下载运行环境：$doneMb / $totalMb MB$speedSuffix · ${progress.sourceLabel}$resumeTag"
+                            }
+                        }
+                        runtimeMessage = displayMsg
+                        val nowMs = android.os.SystemClock.elapsedRealtime()
+                        if (progress.stage != lastServiceStage || nowMs - lastServiceNoticeMs >= 2_000L) {
+                            lastServiceStage = progress.stage
+                            lastServiceNoticeMs = nowMs
+                            OplRuntimeForegroundService.transferProgress(context, displayMsg)
+                        }
                     }
                 }
             }
+            runtimeProgress = null
+            result.fold(
+                onSuccess = { installed ->
+                    runtimeCandidate = null
+                    snapshot = installed
+                    runtimeMessage = if (installed.status == LocalRuntimeStatus.VERIFIED) {
+                        "运行环境 v${installed.version} 安装并验签完成，正在启动…"
+                    } else installed.detail
+                    if (installed.status == LocalRuntimeStatus.VERIFIED) {
+                        willBootAfterInstall = true
+                        OplRuntimeForegroundService.transferFinished(context, runtimeWillBoot = true)
+                        transferStarted = false
+                        bootRuntimeAndOpenSession()
+                        if (session != null) showControlSheet = false
+                    }
+                },
+                onFailure = { err ->
+                    snapshot = withContext(Dispatchers.IO) { runtimeManager.refresh() }
+                    runtimeMessage = "在线下载安装失败：${err.message ?: err::class.java.simpleName}"
+                },
+            )
+        } finally {
+            runtimeProgress = null
+            if (transferStarted && !willBootAfterInstall) {
+                OplRuntimeForegroundService.transferFinished(context, runtimeWillBoot = false)
+            }
         }
-        runtimeProgress = null
-        result.fold(
-            onSuccess = { installed ->
-                runtimeCandidate = null
-                snapshot = installed
-                runtimeMessage = if (installed.status == LocalRuntimeStatus.VERIFIED) {
-                    "运行环境 v${installed.version} 安装并验签完成，正在启动…"
-                } else installed.detail
-                if (installed.status == LocalRuntimeStatus.VERIFIED) {
-                    bootRuntimeAndOpenSession()
-                    if (session != null) showControlSheet = false
-                }
-            },
-            onFailure = { err ->
-                snapshot = withContext(Dispatchers.IO) { runtimeManager.refresh() }
-                runtimeMessage = "在线下载安装失败：${err.message ?: err::class.java.simpleName}"
-            },
-        )
     }
 
     fun startAppUpdateDownload() {
         val release = appUpdateState.availableRelease ?: return
         if (appUpdateState.downloadProgress != null) return
         scope.launch {
-            appUpdateState = appUpdateState.copy(downloadProgress = 0f, statusText = "正在下载安装包…")
-            val apkResult = withContext(Dispatchers.IO) {
-                runCatching {
-                    appUpdater.downloadAndVerify(release) { done, total ->
-                        if (total > 0L) {
-                            appUpdateState = appUpdateState.copy(
-                                downloadProgress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f),
-                            )
+            appUpdateState = appUpdateState.copy(downloadProgress = 0f, statusText = "正在并行测速并下载安装包…")
+            OplRuntimeForegroundService.transferStarted(context, "正在下载安装包 v${release.version}…")
+            var currentSource = release.sourceLabel
+            var lastServiceNoticeMs = 0L
+            val apkResult = try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        appUpdater.downloadAndVerifyWithSource(
+                            release = release,
+                            onSourceChanged = { source ->
+                                currentSource = source
+                                val text = "正在下载安装包（$source）…"
+                                appUpdateState = appUpdateState.copy(statusText = text)
+                                OplRuntimeForegroundService.transferProgress(context, text)
+                            },
+                        ) { done, total ->
+                            if (total > 0L) {
+                                val pct = ((done * 100L) / total).coerceIn(0L, 100L)
+                                val text = "正在下载安装包：$pct%（$currentSource）"
+                                appUpdateState = appUpdateState.copy(
+                                    downloadProgress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f),
+                                    statusText = text,
+                                )
+                                val nowMs = android.os.SystemClock.elapsedRealtime()
+                                if (nowMs - lastServiceNoticeMs >= 2_000L || done == total) {
+                                    lastServiceNoticeMs = nowMs
+                                    OplRuntimeForegroundService.transferProgress(context, text)
+                                }
+                            }
                         }
                     }
                 }
+            } finally {
+                appUpdateState = appUpdateState.copy(downloadProgress = null)
+                OplRuntimeForegroundService.transferFinished(
+                    context,
+                    runtimeWillBoot = snapshot.status == LocalRuntimeStatus.RUNNING,
+                )
             }
-            appUpdateState = appUpdateState.copy(downloadProgress = null)
             apkResult.fold(
                 onSuccess = { apk ->
                     when (val launch = appUpdater.launchInstaller(apk)) {
@@ -363,10 +424,10 @@ internal fun OplAppShell(
         val unsubscribe = runtimeManager.addSnapshotListener { updated ->
             scope.launch(Dispatchers.Main.immediate) {
                 snapshot = updated
-                if (updated.status != LocalRuntimeStatus.RUNNING && !starting) {
+                if (updated.status != LocalRuntimeStatus.RUNNING && !starting && !latestTransferActive) {
                     session = null
                     OplRuntimeForegroundService.runtimeStopped(context)
-                } else if (session == null && !starting && !autoOpeningSession) {
+                } else if (session == null && !starting && !latestTransferActive && !autoOpeningSession) {
                     autoOpeningSession = true
                     try {
                         OplRuntimeForegroundService.runtimeStarted(context)
@@ -734,7 +795,7 @@ private fun MinimalRuntimeBootstrapScreen(
                         snapshot.status == LocalRuntimeStatus.VERIFIED ->
                             "已安装已验签运行环境 v${snapshot.version}，准备启动全屏工作台。"
                         snapshot.status == LocalRuntimeStatus.FAILED -> snapshot.detail
-                        else -> "首次使用将自动从 dl.medopl.com 下载已签名完整运行环境（内置 OPL App Core、Codex、原生 Antigravity、8 个官方能力包（7 个领域智能体 + 媒体目录）、rtk / uv / officecli），Zstd 压缩且支持断点续传，开箱即用。"
+                        else -> "首次使用将自动并发测速并从最快节点（dl.medopl.com 或 GitHub Releases）下载已签名完整运行环境（内置 OPL App Core、Codex、原生 Antigravity、8 个官方能力包（7 个领域智能体 + 媒体目录）、rtk / uv / officecli），Zstd 压缩、支持断点续传与慢速自动切源，开箱即用。"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -746,9 +807,9 @@ private fun MinimalRuntimeBootstrapScreen(
                 ) {
                     Text(
                         text = if (runtimeCandidate != null) {
-                            "加速通道：${runtimeCandidate.sourceLabel} · Zstd 流式验签 · 断点续传"
+                            "多源测速：${runtimeCandidate.sourceLabel} / GitHub 自动择优 · 慢速切换 · Zstd 流式验签"
                         } else {
-                            "通道策略：dl.medopl.com 边缘镜像优先 · GitHub Releases 自动回退"
+                            "通道策略：dl.medopl.com 与 GitHub Releases 并行测速择优 · 限速自动切源"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -30,6 +30,7 @@ class OplRuntimeForegroundService : Service() {
         Thread(task, "opl-app-runtime-service").apply { isDaemon = true }
     }
     @Volatile private var finishing = false
+    @Volatile private var transferActive = false
     @Volatile private var healthCheckStarted = false
     @Volatile private var consecutiveHealthFailures = 0
     @Volatile private var healthyTickCount = 0
@@ -47,9 +48,44 @@ class OplRuntimeForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopFromNotification(startId)
+            ACTION_TRANSFER_START -> {
+                finishing = false
+                explicitStopRequested = false
+                transferActive = true
+                consecutiveHealthFailures = 0
+                val text = intent.getStringExtra(EXTRA_TRANSFER_TEXT)?.takeIf { it.isNotBlank() }
+                    ?: "正在高速下载并保持后台传输…"
+                startForegroundNotification(text)
+                acquireLocks()
+            }
+            ACTION_TRANSFER_PROGRESS -> {
+                if (transferActive && !finishing) {
+                    val text = intent.getStringExtra(EXTRA_TRANSFER_TEXT)?.takeIf { it.isNotBlank() }
+                    if (text != null) updateNotification(text)
+                    renewWakeLockIfNeeded()
+                }
+            }
+            ACTION_TRANSFER_FINISH -> {
+                transferActive = false
+                val runtimeWillBoot = intent.getBooleanExtra(EXTRA_RUNTIME_WILL_BOOT, false)
+                val status = LocalRuntimeOwner.manager(this).snapshot().status
+                if (shouldFinishAfterTransfer(runtimeWillBoot, status)) {
+                    finishForegroundService(startId)
+                } else {
+                    acquireLocks()
+                    updateNotification(
+                        if (status == LocalRuntimeStatus.RUNNING) {
+                            resolveRunningNotificationText(lastRemoteNotificationText)
+                        } else {
+                            "正在启动 One Person Lab 内核…"
+                        },
+                    )
+                }
+            }
             ACTION_RUNNING -> {
                 finishing = false
                 explicitStopRequested = false
+                transferActive = false
                 consecutiveHealthFailures = 0
                 healthyTickCount = 0
                 acquireLocks()
@@ -59,8 +95,9 @@ class OplRuntimeForegroundService : Service() {
             ACTION_START, null -> {
                 finishing = false
                 explicitStopRequested = false
+                transferActive = false
                 lastRemoteNotificationText = null
-                startForegroundNotification()
+                startForegroundNotification("正在启动 One Person Lab 内核…")
             }
         }
         return START_NOT_STICKY
@@ -87,8 +124,7 @@ class OplRuntimeForegroundService : Service() {
         super.onDestroy()
     }
 
-    private fun startForegroundNotification() {
-        val initialText = "正在启动 One Person Lab 内核…"
+    private fun startForegroundNotification(initialText: String) {
         lastPostedNotificationText = initialText
         ServiceCompat.startForeground(
             this,
@@ -159,6 +195,11 @@ class OplRuntimeForegroundService : Service() {
 
     private fun checkRuntimeHealth() {
         if (finishing) return
+        if (shouldSkipHealthCheckDuringTransfer(transferActive)) {
+            consecutiveHealthFailures = 0
+            renewWakeLockIfNeeded()
+            return
+        }
         val manager = LocalRuntimeOwner.manager(this)
         val snapshot = runCatching { manager.health(publishFailure = false) }.getOrNull()
         if (snapshot?.status == LocalRuntimeStatus.RUNNING) {
@@ -259,6 +300,7 @@ class OplRuntimeForegroundService : Service() {
 
     private fun finishForegroundService(startId: Int) {
         finishing = true
+        transferActive = false
         lastRemoteNotificationText = null
         lastPostedNotificationText = null
         releaseLocks()
@@ -293,7 +335,17 @@ class OplRuntimeForegroundService : Service() {
         private const val ACTION_RUNNING = "cn.onepersonlab.opl.android.action.RUNTIME_RUNNING"
         private const val ACTION_STOP = "cn.onepersonlab.opl.android.action.RUNTIME_STOP"
         private const val ACTION_FINISH = "cn.onepersonlab.opl.android.action.RUNTIME_FINISH"
+        private const val ACTION_TRANSFER_START = "cn.onepersonlab.opl.android.action.TRANSFER_START"
+        private const val ACTION_TRANSFER_PROGRESS = "cn.onepersonlab.opl.android.action.TRANSFER_PROGRESS"
+        private const val ACTION_TRANSFER_FINISH = "cn.onepersonlab.opl.android.action.TRANSFER_FINISH"
+        private const val EXTRA_TRANSFER_TEXT = "cn.onepersonlab.opl.android.extra.TRANSFER_TEXT"
+        private const val EXTRA_RUNTIME_WILL_BOOT = "cn.onepersonlab.opl.android.extra.RUNTIME_WILL_BOOT"
         @Volatile private var explicitStopRequested = false
+
+        internal fun shouldSkipHealthCheckDuringTransfer(transferActive: Boolean): Boolean = transferActive
+
+        internal fun shouldFinishAfterTransfer(runtimeWillBoot: Boolean, status: LocalRuntimeStatus): Boolean =
+            !runtimeWillBoot && status != LocalRuntimeStatus.RUNNING
 
         internal fun shouldPostNotificationUpdate(previousText: String?, nextText: String): Boolean =
             previousText != nextText
@@ -336,6 +388,32 @@ class OplRuntimeForegroundService : Service() {
             return context.startService(
                 Intent(context, OplRuntimeForegroundService::class.java).setAction(ACTION_RUNNING),
             )
+        }
+
+        fun transferStarted(context: Context, message: String) {
+            explicitStopRequested = false
+            val intent = Intent(context, OplRuntimeForegroundService::class.java)
+                .setAction(ACTION_TRANSFER_START)
+                .putExtra(EXTRA_TRANSFER_TEXT, message)
+            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun transferProgress(context: Context, message: String) {
+            runCatching {
+                val intent = Intent(context, OplRuntimeForegroundService::class.java)
+                    .setAction(ACTION_TRANSFER_PROGRESS)
+                    .putExtra(EXTRA_TRANSFER_TEXT, message)
+                context.startService(intent)
+            }
+        }
+
+        fun transferFinished(context: Context, runtimeWillBoot: Boolean) {
+            runCatching {
+                val intent = Intent(context, OplRuntimeForegroundService::class.java)
+                    .setAction(ACTION_TRANSFER_FINISH)
+                    .putExtra(EXTRA_RUNTIME_WILL_BOOT, runtimeWillBoot)
+                context.startService(intent)
+            }
         }
 
         fun runtimeStopped(context: Context): Boolean {

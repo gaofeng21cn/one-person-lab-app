@@ -1,10 +1,19 @@
 package cn.onepersonlab.opl.android
 
+import cn.onepersonlab.opl.android.runtime.AdaptiveDownloadPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 
 class OplAppUpdaterTest {
     @Test
@@ -185,5 +194,154 @@ class OplAppUpdaterTest {
 
         val pinned = OplAppUpdater.selectPreferredCarrierCandidate(channelLagging, mirrorNewer, isChannelRollbackPin = true)
         assertEquals("android-v1.0.1-beta.4", pinned?.second?.tag)
+    }
+
+    private class TinyApkServer(
+        private val handler: (rangeHeader: String?, out: OutputStream) -> Unit,
+    ) : AutoCloseable {
+        private val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+        val port: Int get() = server.localPort
+        private val running = AtomicBoolean(true)
+
+        init {
+            Thread({
+                while (running.get()) {
+                    val socket = runCatching { server.accept() }.getOrNull() ?: break
+                    Thread({
+                        runCatching {
+                            socket.use { sock ->
+                                val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.ISO_8859_1))
+                                var range: String? = null
+                                var line = reader.readLine()
+                                while (!line.isNullOrEmpty()) {
+                                    if (line.startsWith("Range:", ignoreCase = true)) {
+                                        range = line.substringAfter(':').trim()
+                                    }
+                                    line = reader.readLine()
+                                }
+                                val out = sock.getOutputStream()
+                                handler(range, out)
+                                out.flush()
+                            }
+                        }
+                    }, "opl-apk-http-conn").apply {
+                        isDaemon = true
+                        start()
+                    }
+                }
+            }, "opl-apk-http-accept").apply {
+                isDaemon = true
+                start()
+            }
+        }
+
+        override fun close() {
+            running.set(false)
+            runCatching { server.close() }
+        }
+    }
+
+    private fun writeApkHttpHeader(
+        out: OutputStream,
+        status: Int,
+        contentLength: Long,
+        contentRange: String? = null,
+    ) {
+        val reason = if (status == 206) "Partial Content" else "OK"
+        val sb = StringBuilder()
+        sb.append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n")
+        sb.append("Content-Length: ").append(contentLength).append("\r\n")
+        if (contentRange != null) {
+            sb.append("Content-Range: ").append(contentRange).append("\r\n")
+        }
+        sb.append("Connection: close\r\n\r\n")
+        out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
+        out.flush()
+    }
+
+    @Test
+    fun apkUpdaterRanksFasterSourceAndSupportsMidTransferRangeSwitch() {
+        val totalSize = 768 * 1024
+        val payload = ByteArray(totalSize) { ((it * 17 + 3) and 0xFF).toByte() }
+        val expectedSha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+        val serverBRanges = mutableListOf<String>()
+
+        val serverSlowAfterBurst = TinyApkServer { range, out ->
+            if (range == "bytes=0-65535") {
+                writeApkHttpHeader(out, 206, 65536L, "bytes 0-65535/$totalSize")
+                out.write(payload, 0, 65536)
+                return@TinyApkServer
+            }
+            writeApkHttpHeader(out, 200, totalSize.toLong())
+            var off = 0
+            while (off < totalSize) {
+                val chunk = if (off < 128 * 1024) 65536 else 4096
+                val end = minOf(off + chunk, totalSize)
+                out.write(payload, off, end - off)
+                out.flush()
+                off = end
+                if (off > 128 * 1024) Thread.sleep(60)
+            }
+        }
+        val serverFast = TinyApkServer { range, out ->
+            if (range == "bytes=0-65535") {
+                Thread.sleep(50)
+                writeApkHttpHeader(out, 206, 65536L, "bytes 0-65535/$totalSize")
+                out.write(payload, 0, 65536)
+                return@TinyApkServer
+            }
+            val start = range?.let { Regex("^bytes=(\\d+)-$").matchEntire(it.trim()) }
+                ?.groupValues?.get(1)?.toInt() ?: 0
+            if (range != null) synchronized(serverBRanges) { serverBRanges.add(range) }
+            val len = totalSize - start
+            writeApkHttpHeader(out, 206, len.toLong(), "bytes $start-${totalSize - 1}/$totalSize")
+            out.write(payload, start, len)
+        }
+
+        val tmpDir = createTempDir(prefix = "opl-apk-adaptive-")
+        try {
+            val part = File(tmpDir, "OnePersonLab.apk.part")
+            val updater = OplAppUpdater(
+                context = object : android.content.ContextWrapper(null) {
+                    override fun getApplicationContext() = this
+                },
+                currentVersionName = "1.0.2",
+                currentVersionCode = 1_000_299L,
+                debugBuild = true,
+                apkUriProvider = { android.net.Uri.EMPTY },
+            )
+            val policy = AdaptiveDownloadPolicy(
+                probeBytes = 64L * 1024L,
+                probeEarlyFinishGraceMs = 300L,
+                probeEarlyFinishMinBps = 200_000L,
+                probeOverallBudgetMs = 2_000L,
+                sustainedSlowWindowMs = 250L,
+                slowSpeedThresholdBps = 200_000L,
+                minRemainingBytesForSwitch = 192L * 1024L,
+                minSwitchGainRatio = 1.5,
+                minAlternateSpeedBps = 300_000L,
+                reprobeCooldownMs = 1_000L,
+            )
+            val sources = mutableListOf<String>()
+            val actualSha = updater.downloadApkAcrossSources(
+                urls = listOf(
+                    "http://127.0.0.1:${serverSlowAfterBurst.port}/app.apk",
+                    "http://127.0.0.1:${serverFast.port}/app.apk",
+                ),
+                part = part,
+                sizeBytes = totalSize.toLong(),
+                allowResume = true,
+                policy = policy,
+                urlValidator = { url -> require(url.startsWith("http://127.0.0.1:")) },
+                onSourceChanged = { sources.add(it) },
+            )
+            assertEquals(expectedSha, actualSha)
+            assertTrue("Expected Range handover to fast server, got $serverBRanges", serverBRanges.isNotEmpty())
+            assertTrue(sources.any { it.contains("自动切源") })
+        } finally {
+            tmpDir.deleteRecursively()
+            serverSlowAfterBurst.close()
+            serverFast.close()
+        }
     }
 }

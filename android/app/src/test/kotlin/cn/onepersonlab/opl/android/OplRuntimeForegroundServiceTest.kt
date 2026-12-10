@@ -115,4 +115,29 @@ class OplRuntimeForegroundServiceTest {
             ),
         )
     }
+
+    @Test
+    fun protectsTransferLifecycleFromHealthCheckTermination() {
+        assertTrue(OplRuntimeForegroundService.shouldSkipHealthCheckDuringTransfer(transferActive = true))
+        assertFalse(OplRuntimeForegroundService.shouldSkipHealthCheckDuringTransfer(transferActive = false))
+
+        assertTrue(
+            OplRuntimeForegroundService.shouldFinishAfterTransfer(
+                runtimeWillBoot = false,
+                status = LocalRuntimeStatus.VERIFIED,
+            ),
+        )
+        assertFalse(
+            OplRuntimeForegroundService.shouldFinishAfterTransfer(
+                runtimeWillBoot = true,
+                status = LocalRuntimeStatus.VERIFIED,
+            ),
+        )
+        assertFalse(
+            OplRuntimeForegroundService.shouldFinishAfterTransfer(
+                runtimeWillBoot = false,
+                status = LocalRuntimeStatus.RUNNING,
+            ),
+        )
+    }
 }
