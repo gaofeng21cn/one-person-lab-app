@@ -19,6 +19,7 @@ on:
         options:
           - all
           - standard
+          - macos-standard
           - full
           - windows
           - linux
@@ -343,7 +344,7 @@ jobs:
   build-macos-standard:
     name: Build, sign, and notarize macOS Standard
     needs: [prepare]
-    if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'all' || inputs.targets == 'standard') }}
+    if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'macos-standard') }}
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_MACOS_RUNNER_LABELS || '["macos-15"]') }}
     environment: release-stable
     timeout-minutes: 60
@@ -580,7 +581,7 @@ jobs:
   vm-smoke-standard:
     name: Clean-VM smoke (Standard DMG)
     needs: [prepare, build-macos-standard]
-    if: ${{ (inputs.source_run_id || '') == '' && inputs.run_vm_smoke && (inputs.targets == 'all' || inputs.targets == 'standard') }}
+    if: ${{ (inputs.source_run_id || '') == '' && inputs.run_vm_smoke && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'macos-standard') }}
     runs-on: [self-hosted, macOS, ARM64, opl-cert-mac-tart]
     environment: release-stable
     timeout-minutes: 75
@@ -943,18 +944,15 @@ jobs:
           retention-days: 14
 
   publish-standard:
-    name: Publish Standard, Windows, and Linux assets to GitHub Release
-    needs: [prepare, build-macos-standard, vm-smoke-standard, build-windows, build-linux, build-wsl-base]
+    name: Publish macOS Standard release (Mac-first primary)
+    needs: [prepare, build-macos-standard, vm-smoke-standard]
     if: >-
       ${{ !cancelled()
         && needs.prepare.result == 'success'
         && inputs.publish_release != false
-        && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'windows' || inputs.targets == 'linux')
+        && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'macos-standard')
         && (needs['build-macos-standard'].result == 'success' || needs['build-macos-standard'].result == 'skipped')
-        && (needs['vm-smoke-standard'].result == 'success' || needs['vm-smoke-standard'].result == 'skipped')
-        && (needs['build-windows'].result == 'success' || needs['build-windows'].result == 'skipped')
-        && (needs['build-linux'].result == 'success' || needs['build-linux'].result == 'skipped')
-        && (needs['build-wsl-base'].result == 'success' || needs['build-wsl-base'].result == 'skipped') }}
+        && (needs['vm-smoke-standard'].result == 'success' || needs['vm-smoke-standard'].result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release-stable
@@ -986,17 +984,17 @@ jobs:
         if: ${{ (inputs.source_run_id || '') == '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: standard-*-${{ github.run_id }}
+          pattern: standard-macos-arm64-*-${{ github.run_id }}
           path: raw-artifacts
           merge-multiple: true
 
-      - name: Download pre-baked WSL2 base artifact if built
-        if: ${{ (inputs.source_run_id || '') == '' && needs['build-wsl-base'].result == 'success' }}
-        continue-on-error: true
+      - name: Download Clean-VM qualification summary
+        if: ${{ (inputs.source_run_id || '') == '' && needs['vm-smoke-standard'].result == 'success' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: opl-wsl-base-x64-${{ github.run_id }}
+          pattern: standard-vm-qualification-${{ github.run_id }}
           path: raw-artifacts
+          merge-multiple: true
 
       - name: Download prebuilt platform artifacts from verified source run
         if: ${{ (inputs.source_run_id || '') != '' }}
@@ -1006,8 +1004,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p raw-artifacts raw-artifacts-by-name
-          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern "standard-*-${SOURCE_RUN_ID}" --dir raw-artifacts-by-name
-          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "opl-wsl-base-x64-${SOURCE_RUN_ID}" --dir raw-artifacts-by-name/wsl-base 2>/dev/null || true
+          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern "standard-macos-arm64-*-${SOURCE_RUN_ID}" --dir raw-artifacts-by-name
+          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "standard-vm-qualification-${SOURCE_RUN_ID}" --dir raw-artifacts-by-name/vm-qualification 2>/dev/null || true
           for sub in raw-artifacts-by-name/*; do
             [ -d "$sub" ] && cp -a "$sub"/. raw-artifacts/
           done
@@ -1026,26 +1024,10 @@ jobs:
           tag='${{ needs.prepare.outputs.tag }}'
 
           if [ -f "raw-artifacts/One-Person-Lab-${version}-mac-arm64.dmg" ]; then
-            skip_linux_args=()
-            if [ "${{ needs['build-linux'].result }}" != 'success' ] && [ ! -f "raw-artifacts/One-Person-Lab-${version}-linux-x64.deb" ]; then
-              skip_linux_args=(--skip-linux-desktop-payload)
-            fi
             node --experimental-strip-types scripts/prepare-release-assets.ts \
               raw-artifacts release-upload \
-              "${skip_linux_args[@]}"
+              --skip-linux-desktop-payload
           fi
-          for pat in \
-            "One-Person-Lab-${version}-win-x64.exe" \
-            "One-Person-Lab-${version}-win-x64.exe.blockmap" \
-            "latest.yml" \
-            "One-Person-Lab-${version}-linux-x64.deb" \
-            "One-Person-Lab-${version}-linux-x64.AppImage" \
-            "One-Person-Lab-${version}-linux-x64.AppImage.blockmap" \
-            "latest-linux.yml" \
-            "opl-wsl-base-x64.tar.zst" \
-            "opl-wsl-base-x64.manifest.json"; do
-            if [ -f "raw-artifacts/${pat}" ]; then cp "raw-artifacts/${pat}" "release-upload/${pat}"; fi
-          done
           cp scripts/install-docker-webui.sh release-upload/install-docker-webui.sh
           cp scripts/install-docker-webui.ps1 release-upload/install-docker-webui.ps1
 
@@ -1195,10 +1177,177 @@ jobs:
           source: one-person-lab-app-standard
           release_tag: ${{ needs.prepare.outputs.tag }}
 
+  publish-homebrew-standard:
+    name: Update Homebrew Standard Cask
+    needs: [prepare, publish-standard]
+    if: >-
+      ${{ !cancelled()
+        && needs.prepare.result == 'success'
+        && inputs.publish_release != false
+        && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'macos-standard')
+        && needs['publish-standard'].result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release-stable
+    steps:
+      - name: Checkout App repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.executor_ref }}
+
+      - name: Setup Node.js and install App tooling
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install App tooling
+        run: npm ci --ignore-scripts
+
+      - name: Sync Homebrew Standard Cask immediately from published GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPL_HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.OPL_HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          tag='${{ needs.prepare.outputs.tag }}'
+          version='${{ needs.prepare.outputs.version }}'
+          updater_version='${{ needs.prepare.outputs.updater_version }}'
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets > release-assets.json
+          std_name="One-Person-Lab-${version}-mac-arm64.dmg"
+          std_sha="$(jq -er --arg n "$std_name" '.assets[] | select(.name == $n) | .digest' release-assets.json)"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern opl-app-component-manifest.json --clobber
+          node scripts/push-homebrew-cask.mjs \
+            --channel stable \
+            --package-kind app_standard \
+            --cask Casks/one-person-lab.rb \
+            --version "$version" \
+            --updater-version "$updater_version" \
+            --download-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${std_name}" \
+            --checksum-sha256 "${std_sha#sha256:}" \
+            --manifest-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/opl-app-component-manifest.json" \
+            --component-manifest opl-app-component-manifest.json
+
+  publish-cross-platform-standard:
+    name: Append Windows & Linux Standard and WSL2 base assets to GitHub Release
+    needs: [prepare, publish-standard, build-windows, build-linux, build-wsl-base]
+    if: >-
+      ${{ !cancelled()
+        && needs.prepare.result == 'success'
+        && inputs.publish_release != false
+        && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'windows' || inputs.targets == 'linux' || inputs.targets == 'wsl-base')
+        && (needs['publish-standard'].result == 'success'
+          || ((inputs.targets == 'windows' || inputs.targets == 'linux' || inputs.targets == 'wsl-base') && needs['publish-standard'].result == 'skipped'))
+        && ((inputs.source_run_id || '') != ''
+          || needs['build-windows'].result == 'success'
+          || needs['build-linux'].result == 'success'
+          || needs['build-wsl-base'].result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release-stable
+    steps:
+      - name: Download Windows x64 Standard artifact if built
+        if: ${{ (inputs.source_run_id || '') == '' && needs['build-windows'].result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: standard-windows-x64-${{ github.run_id }}
+          path: xplat-std-upload
+
+      - name: Download Linux x64 Standard artifact if built
+        if: ${{ (inputs.source_run_id || '') == '' && needs['build-linux'].result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: standard-linux-x64-${{ github.run_id }}
+          path: xplat-std-upload
+
+      - name: Download WSL2 base artifact if built
+        if: ${{ (inputs.source_run_id || '') == '' && needs['build-wsl-base'].result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: opl-wsl-base-x64-${{ github.run_id }}
+          path: xplat-std-upload
+
+      - name: Download prebuilt Windows, Linux, and WSL2 Standard artifacts from verified source run
+        if: ${{ (inputs.source_run_id || '') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p xplat-std-upload xplat-std-by-name
+          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "standard-windows-x64-${SOURCE_RUN_ID}" --dir xplat-std-by-name/windows 2>/dev/null || true
+          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "standard-linux-x64-${SOURCE_RUN_ID}" --dir xplat-std-by-name/linux 2>/dev/null || true
+          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "opl-wsl-base-x64-${SOURCE_RUN_ID}" --dir xplat-std-by-name/wsl-base 2>/dev/null || true
+          for sub in xplat-std-by-name/*; do
+            [ -d "$sub" ] && cp -a "$sub"/. xplat-std-upload/
+          done
+
+      - name: Upload Windows & Linux Standard and WSL2 base assets
+        env:
+          GH_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag='${{ needs.prepare.outputs.tag }}'
+          version='${{ needs.prepare.outputs.version }}'
+          mkdir -p release-append
+          for pat in \
+            "One-Person-Lab-${version}-win-x64.exe" \
+            "One-Person-Lab-${version}-win-x64.exe.blockmap" \
+            "latest.yml" \
+            "One-Person-Lab-${version}-linux-x64.deb" \
+            "One-Person-Lab-${version}-linux-x64.AppImage" \
+            "One-Person-Lab-${version}-linux-x64.AppImage.blockmap" \
+            "latest-linux.yml" \
+            "opl-wsl-base-x64.tar.zst" \
+            "opl-wsl-base-x64.manifest.json"; do
+            if [ -f "xplat-std-upload/${pat}" ]; then cp "xplat-std-upload/${pat}" "release-append/${pat}"; fi
+          done
+          test -n "$(ls -A release-append 2>/dev/null || true)"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" release-append/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" release-append/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --target '${{ needs.prepare.outputs.app_ref }}' \
+              --title "One Person Lab ${tag}" \
+              --notes "Cross-platform Standard and WSL2 base assets for ${tag}" \
+              --latest=false
+          fi
+
+      - name: Warm dl.medopl.com edge cache for Windows & Linux Standard assets (fail-open)
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set +e
+          dl="https://dl.medopl.com"
+          c=cu; c="${c}rl"
+          for file in release-append/*; do
+            [ -f "$file" ] || continue
+            name="$(basename "$file")"
+            "$c" -fsSI --max-time 25 -o /dev/null "${dl}/app-releases/${TAG}/${name}?warm=1" || true
+          done
+          exit 0
+
+      - name: Notify Edge Download Mirror Prewarm
+        if: success()
+        continue-on-error: true
+        uses: gaofeng21cn/opl-release/.github/actions/notify-dl-prewarm@v1
+        with:
+          prewarm_token: ${{ secrets.OPL_DL_PREWARM_TOKEN }}
+          source: one-person-lab-app-xplat-standard
+          release_tag: ${{ needs.prepare.outputs.tag }}
+
   build-full:
     name: Build, sign, and notarize macOS Full installer
-    needs: [prepare]
-    if: ${{ (inputs.source_run_id || '') == '' && (inputs.targets == 'all' || inputs.targets == 'full') }}
+    needs: [prepare, build-macos-standard, vm-smoke-standard]
+    if: >-
+      ${{ !cancelled()
+        && needs.prepare.result == 'success'
+        && (inputs.source_run_id || '') == ''
+        && (inputs.targets == 'full'
+          || (inputs.targets == 'all'
+            && needs['build-macos-standard'].result == 'success'
+            && (needs['vm-smoke-standard'].result == 'success' || needs['vm-smoke-standard'].result == 'skipped'))) }}
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_FULL_RUNNER_LABELS || '["macos-15"]') }}
     environment: release-stable
     timeout-minutes: 120
@@ -1295,12 +1444,14 @@ jobs:
           checkout_repo() {
             local org_repo="$1" dest="$2" ref="$3"
             : "${ref:?Missing resolved source ref for $org_repo}"
+            rm -rf "$dest"
             git init -q "$dest"
             git -C "$dest" remote add origin "https://github.com/${org_repo}.git"
             git -C "$dest" fetch --quiet --depth 1 origin "$ref"
             git -C "$dest" checkout -q FETCH_HEAD
           }
           checkout_mac_media() {
+            rm -rf mac-media-assets
             git init -q mac-media-assets
             git -C mac-media-assets remote add origin "https://github.com/${OPL_FAMILY_OWNER}/med-autocast-assets.git"
             git -C mac-media-assets config core.sparseCheckout true
@@ -1331,12 +1482,13 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: ${{ steps.full_inputs.outputs.bun_version }}
+          no-cache: ${{ runner.environment == 'self-hosted' }}
 
       - name: Setup uv and Go
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: '0.11.29'
-          enable-cache: true
+          enable-cache: ${{ runner.environment != 'self-hosted' }}
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -1360,35 +1512,38 @@ jobs:
 
           py_archive="$RUNNER_TEMP/opl-python.tar.gz"
           fetch_verified "$PYTHON_ARCHIVE_URL" "$PYTHON_ARCHIVE_SHA256" "$py_archive"
-          python_root="$UV_PYTHON_INSTALL_DIR/cpython-${EXPECTED_PYTHON_VERSION}-macos-aarch64-none"
+          uv_py_dir="${UV_PYTHON_INSTALL_DIR:-$RUNNER_TEMP/uv-python}"
+          python_root="$uv_py_dir/cpython-${EXPECTED_PYTHON_VERSION}-macos-aarch64-none"
           rm -rf "$python_root" && mkdir -p "$python_root"
           tar -xzf "$py_archive" --strip-components=1 -C "$python_root"
           toolchain_root="$RUNNER_TEMP/opl-python-toolchain"
+          rm -rf "$toolchain_root"
           uv venv --python "$python_root/bin/python3" "$toolchain_root"
           uv pip install --python "$toolchain_root/bin/python" --no-deps "uv==$EXPECTED_UV_VERSION"
-          export PATH="$toolchain_root/bin:$HOME/go/bin:$HOME/.local/bin:$PATH"
+          tool_bin_dir="$RUNNER_TEMP/opl-full-bin"
+          mkdir -p "$tool_bin_dir"
+          export PATH="$toolchain_root/bin:$tool_bin_dir:$PATH"
           echo "$toolchain_root/bin" >> "$GITHUB_PATH"
-          echo "$HOME/go/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$tool_bin_dir" >> "$GITHUB_PATH"
           echo "OPL_FULL_PYTHON_ROOT=$python_root" >> "$GITHUB_ENV"
           echo "OPL_FULL_PYTHON_BIN=$python_root/bin/python3" >> "$GITHUB_ENV"
           echo "OPL_FULL_UV_BIN=$toolchain_root/bin/uv" >> "$GITHUB_ENV"
           echo "OPL_FULL_BUN_BIN=$(command -v bun)" >> "$GITHUB_ENV"
 
-          mkdir -p "$HOME/.local/bin"
           if ! (command -v zstd >/dev/null 2>&1 && zstd --version | grep -F "v${zstd_version}" >/dev/null); then
             zstd_archive="$RUNNER_TEMP/zstd.tar.gz"
             fetch_verified "$zstd_url" "$zstd_sha256" "$zstd_archive"
             zstd_build="$RUNNER_TEMP/zstd-build" && rm -rf "$zstd_build" && mkdir -p "$zstd_build"
             tar -xzf "$zstd_archive" --strip-components=1 -C "$zstd_build"
             make -C "$zstd_build/programs" -j"$(sysctl -n hw.ncpu)" HAVE_PTHREAD=1 HAVE_ZLIB=0 HAVE_LZMA=0 HAVE_LZ4=0 zstd-release
-            install -m 0755 "$zstd_build/programs/zstd" "$HOME/.local/bin/zstd"
+            install -m 0755 "$zstd_build/programs/zstd" "$tool_bin_dir/zstd"
           fi
-          (cd MinerU-Ecosystem/cli/mineru-open-api && go install .)
+          (cd MinerU-Ecosystem/cli/mineru-open-api && GOBIN="$tool_bin_dir" go install .)
+          echo "OPL_FULL_MINERU_OPEN_API_BIN=$tool_bin_dir/mineru-open-api" >> "$GITHUB_ENV"
           officecli_url="https://github.com/iOfficeAI/OfficeCLI/releases/download/v${officecli_version}/officecli-mac-arm64"
-          fetch_verified "$officecli_url" "$officecli_sha256" "$HOME/.local/bin/officecli"
-          chmod +x "$HOME/.local/bin/officecli"
-          echo "OPL_FULL_OFFICECLI_BIN=$HOME/.local/bin/officecli" >> "$GITHUB_ENV"
+          fetch_verified "$officecli_url" "$officecli_sha256" "$tool_bin_dir/officecli"
+          chmod +x "$tool_bin_dir/officecli"
+          echo "OPL_FULL_OFFICECLI_BIN=$tool_bin_dir/officecli" >> "$GITHUB_ENV"
 
           deps_json="$RUNNER_TEMP/opl-full-deps/dependency-resolution.json"
           mkdir -p "$RUNNER_TEMP/opl-l0-tools"
@@ -1513,7 +1668,7 @@ jobs:
           export OPL_FULL_OFFICECLI_REF='${{ steps.full_inputs.outputs.officecli_ref }}'
           export OPL_FULL_MINERU_ROOT="$PWD/MinerU-Ecosystem"
           export OPL_FULL_MINERU_REF='${{ steps.full_inputs.outputs.mineru_ref }}'
-          export OPL_FULL_MINERU_OPEN_API_BIN="$HOME/go/bin/mineru-open-api"
+          export OPL_FULL_MINERU_OPEN_API_BIN="${OPL_FULL_MINERU_OPEN_API_BIN:-$HOME/go/bin/mineru-open-api}"
           export OPL_FULL_MINERU_DOCUMENT_EXTRACTOR_ROOT="$PWD/one-person-lab-app/assets/companion-skills/mineru-document-extractor"
 
           if [ -z "${OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE:-}" ]; then
@@ -1529,15 +1684,24 @@ jobs:
             fi
           fi
 
+          runtime_cache_dir="$PWD/.opl-full-runtime-cache"
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            runtime_cache_dir="$HOME/.opl-ci-cache/full-runtime-cache"
+          fi
+          mkdir -p "$runtime_cache_dir"
+
           npm --prefix one-person-lab-app run release:full -- \
             --version "$OPL_RELEASE_VERSION" \
             --updater-version "$OPL_UPDATER_VERSION" \
             --gui-root "$PWD/one-person-lab-app/${shell_root}" \
             --out-dir "$PWD/one-person-lab-app/dist/opl-full-release" \
-            --runtime-cache-dir "$PWD/.opl-full-runtime-cache" \
+            --runtime-cache-dir "$runtime_cache_dir" \
             --runtime-cache-mode readwrite
 
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$RUNNER_TEMP/opl-build.keychain-db"
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            node --experimental-strip-types one-person-lab-app/scripts/macos-release-keychain.ts activate
+          fi
           printf '%s\n' "$appleIdPassword" | xcrun notarytool store-credentials "$OPL_NOTARYTOOL_KEYCHAIN_PROFILE" \
             --apple-id "$appleId" --team-id "$teamId" --keychain "$RUNNER_TEMP/opl-build.keychain-db" --no-validate
           unset appleId appleIdPassword
@@ -1834,14 +1998,13 @@ jobs:
           release_tag: ${{ needs.prepare.outputs.tag }}
 
   publish-homebrew:
-    name: Update Homebrew Stable & Full Casks
-    needs: [prepare, publish-standard, publish-full]
+    name: Update Homebrew Full Cask (or manual sync)
+    needs: [prepare, publish-standard, publish-homebrew-standard, publish-full]
     if: >-
       ${{ !cancelled()
         && needs.prepare.result == 'success'
         && inputs.publish_release != false
         && (inputs.targets == 'homebrew'
-          || ((inputs.targets == 'all' || inputs.targets == 'standard') && needs['publish-standard'].result == 'success')
           || ((inputs.targets == 'all' || inputs.targets == 'full') && needs['publish-full'].result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1863,7 +2026,7 @@ jobs:
 
       - name: Sync Homebrew Casks from published GitHub Release
         env:
-          SYNC_STANDARD: ${{ inputs.targets == 'homebrew' || needs['publish-standard'].result == 'success' }}
+          SYNC_STANDARD: ${{ inputs.targets == 'homebrew' }}
           SYNC_FULL: ${{ inputs.targets == 'homebrew' || needs['publish-full'].result == 'success' }}
           GH_TOKEN: ${{ github.token }}
           OPL_HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.OPL_HOMEBREW_TAP_DEPLOY_KEY }}
@@ -1982,7 +2145,7 @@ jobs:
     secrets: inherit
 
   emit-stable-receipt:
-    if: ${{ always() && !cancelled() && inputs.publish_release != false && (inputs.targets == 'all' || inputs.targets == 'standard') }}
+    if: ${{ always() && !cancelled() && inputs.publish_release != false && (inputs.targets == 'all' || inputs.targets == 'standard' || inputs.targets == 'macos-standard') }}
     needs: [prepare, publish-standard]
     permissions:
       contents: read
@@ -2215,13 +2378,42 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.app_ref }}
 
+      - name: Restore cached WSL2 base rootfs
+        id: wsl-base-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/wsl-base
+          key: wsl-base-x64-v1-${{ hashFiles('scripts/build-wsl-base-image.sh') }}
+
       - name: Build WSL2 base rootfs archive
+        id: build-wsl-base
         run: |
           set -euo pipefail
+          archive="dist/wsl-base/opl-wsl-base-x64.tar.zst"
+          manifest="dist/wsl-base/opl-wsl-base-x64.manifest.json"
+          if [ -f "$archive" ] && [ -f "$manifest" ]; then
+            expected_sha="$(jq -er .sha256 "$manifest" 2>/dev/null || true)"
+            if [ -n "$expected_sha" ] && printf '%s  %s\n' "$expected_sha" "$archive" | sha256sum -c - >/dev/null 2>&1; then
+              echo "Reusing verified cached WSL2 base rootfs ($expected_sha)."
+              echo "rebuilt=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Cached WSL2 base rootfs failed checksum verification; rebuilding."
+            rm -rf dist/wsl-base
+          fi
           if ! command -v zstd >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd
           fi
           bash scripts/build-wsl-base-image.sh dist/wsl-base
+          echo "rebuilt=true" >> "$GITHUB_OUTPUT"
+
+      - name: Save cached WSL2 base rootfs
+        if: ${{ steps.build-wsl-base.outputs.rebuilt == 'true' && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/wsl-base
+          key: wsl-base-x64-v1-${{ hashFiles('scripts/build-wsl-base-image.sh') }}
 
       - name: Upload WSL2 base rootfs artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

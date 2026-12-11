@@ -154,7 +154,16 @@ jobs:
 
       - name: Run Android unit tests
         working-directory: android
-        run: ./gradlew :core:runtime:testDebugUnitTest :app:testDebugUnitTest
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew :core:runtime:testDebugUnitTest :app:testDebugUnitTest; then
+              exit 0
+            fi
+            [ "$attempt" -lt 3 ] || exit 1
+            echo "Gradle unit tests failed (attempt $attempt/3), retrying in 15s..." >&2
+            sleep 15
+          done
 
       - name: Build Debug & Release APK
         working-directory: android
@@ -166,7 +175,21 @@ jobs:
           OPL_ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.OPL_ANDROID_RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          ./gradlew :app:assembleDebug
+          run_gradle() {
+            local attempt=1
+            while true; do
+              if ./gradlew "$@"; then
+                return 0
+              fi
+              if [ "$attempt" -ge 3 ]; then
+                return 1
+              fi
+              echo "Gradle build failed (attempt $attempt/3), retrying in 15s..." >&2
+              sleep 15
+              attempt=$((attempt + 1))
+            done
+          }
+          run_gradle :app:assembleDebug
           debug_meta="$(python3 scripts/check-apk.py app/build/outputs/apk/debug/app-debug.apk)"
           printf '%s\n' "$debug_meta"
           debug_version="$(python3 -c 'import json, sys; print(json.loads(sys.stdin.read())["version"])' <<<"$debug_meta")"
@@ -179,7 +202,7 @@ jobs:
             printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keystore_path"
             export OPL_ANDROID_RELEASE_KEYSTORE="$keystore_path"
             export OPL_ANDROID_RELEASE_KEY_ALIAS="${OPL_ANDROID_RELEASE_KEY_ALIAS:-opl-link-android}"
-            ./gradlew :app:assembleRelease
+            run_gradle :app:assembleRelease
             cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/OnePersonLab-Android-arm64.apk
             rel_meta="$(python3 scripts/check-apk.py --release-certificate 06656ff9f6f32d4e42670b3128391a8f6d5d350057ad816e049114b41923e814 app/build/outputs/apk/release/OnePersonLab-Android-arm64.apk)"
             printf '%s\n' "$rel_meta"

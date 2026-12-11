@@ -48,14 +48,35 @@ runs:
       env:
         SHELL_ROOT: ${{ inputs.shell-root }}
         CACHE_MODE: ${{ inputs.mode }}
+        IDENTITY_KEY: ${{ steps.identity.outputs.key }}
+        RESTORE_CACHE_HIT: ${{ steps.restore.outputs.cache-hit || 'false' }}
       shell: bash
       working-directory: ${{ github.workspace }}
       run: |
         set -euo pipefail
         cache_dir="$RUNNER_TEMP/opl-desktop-renderer-cache"
         renderer_dir="$SHELL_ROOT/dist/desktop"
-        if [ "$CACHE_MODE" = restore ]; then
-          if [ '${{ steps.restore.outputs.cache-hit }}' = true ]; then
+        if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+          safe_key="$(printf '%s' "$IDENTITY_KEY" | tr '/:' '__')"
+          local_cache_root="$HOME/.opl-ci-cache/desktop-renderer"
+          local_cache="$local_cache_root/$safe_key"
+          if [ "$CACHE_MODE" = restore ]; then
+            if [ -f "$local_cache/renderer-cache.json" ]; then
+              rm -rf "$renderer_dir"
+              mkdir -p "$renderer_dir"
+              cp -R "$local_cache/." "$renderer_dir/"
+            fi
+          else
+            test -f "$renderer_dir/renderer-cache.json"
+            tmp_cache="$(mktemp -d "$RUNNER_TEMP/opl-local-renderer-save.XXXXXX")"
+            cp -R "$renderer_dir/." "$tmp_cache/"
+            mkdir -p "$local_cache_root"
+            rm -rf "$local_cache"
+            mv "$tmp_cache" "$local_cache"
+            ls -1dt "$local_cache_root"/* 2>/dev/null | tail -n +4 | xargs rm -rf || true
+          fi
+        elif [ "$CACHE_MODE" = restore ]; then
+          if [ "$RESTORE_CACHE_HIT" = true ]; then
             rm -rf "$renderer_dir"
             mkdir -p "$renderer_dir"
             cp -R "$cache_dir/." "$renderer_dir/"
