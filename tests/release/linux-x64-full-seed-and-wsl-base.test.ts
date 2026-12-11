@@ -88,9 +88,16 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
     (step: any) => step.name === 'Prepare normalized release assets, installer, and notes',
   );
   assert.ok(publishPrep);
-  assert.doesNotMatch(String(publishPrep.run), /inputs\.targets == 'standard' && '--skip-linux-desktop-payload'/);
-  assert.match(String(publishPrep.run), /linux-x64\.AppImage/);
-  assert.match(String(publishPrep.run), /latest-linux\.yml/);
+  assert.match(String(publishPrep.run), /--skip-linux-desktop-payload/);
+
+  const xplatStdUploadStep = workflow.jobs['publish-cross-platform-standard'].steps.find(
+    (step: any) => step.name === 'Upload Windows & Linux Standard and WSL2 base assets',
+  );
+  assert.ok(xplatStdUploadStep);
+  assert.match(String(xplatStdUploadStep.run), /linux-x64\.AppImage/);
+  assert.match(String(xplatStdUploadStep.run), /latest-linux\.yml/);
+  assert.match(String(xplatStdUploadStep.run), /opl-wsl-base-x64\.tar\.zst/);
+  assert.match(String(xplatStdUploadStep.run), /opl-wsl-base-x64\.manifest\.json/);
 
   for (const jobId of [
     'build-wsl-base',
@@ -127,6 +134,8 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
   assert.equal(workflow.on.workflow_dispatch.inputs.publish_release.default, true);
   for (const gatedJobId of [
     'publish-standard',
+    'publish-homebrew-standard',
+    'publish-cross-platform-standard',
     'publish-full',
     'publish-homebrew',
     'webui',
@@ -149,8 +158,6 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
   );
   assert.match(String(prepareWslBuildStep?.run), /OPL_WINDOWS_WSL_BASE_EMBED=0/);
   assert.match(String(prepareWslBuildStep?.run), /dl\.medopl\.com\/app-releases\/latest\/opl-wsl-base-x64\.tar\.zst/);
-  assert.match(String(publishPrep.run), /opl-wsl-base-x64\.tar\.zst/);
-  assert.match(String(publishPrep.run), /opl-wsl-base-x64\.manifest\.json/);
 
   const xplatUploadStep = workflow.jobs['publish-cross-platform-full'].steps.find(
     (step: any) => step.name === 'Upload Linux & Windows Full and WSL2 base assets without touching Standard feeds',
@@ -205,4 +212,30 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
     String(workflow.jobs['publish-cross-platform-full'].if),
     /inputs\.targets != 'all' && needs\['publish-standard'\]\.result == 'skipped'/,
   );
+
+  // Verify Mac-first decoupling, WSL2 recipe-hash cache, self-hosted hardening, and Android Maven mirror
+  assert.ok(workflow.on.workflow_dispatch.inputs.targets.options.includes('macos-standard'));
+  const wslBaseSteps = workflow.jobs['build-wsl-base'].steps as any[];
+  const wslRestore = wslBaseSteps.find((s) => s.name === 'Restore cached WSL2 base rootfs');
+  const wslSave = wslBaseSteps.find((s) => s.name === 'Save cached WSL2 base rootfs');
+  assert.match(String(wslRestore?.with?.key), /scripts\/build-wsl-base-image\.sh/);
+  assert.match(String(wslSave?.with?.key), /scripts\/build-wsl-base-image\.sh/);
+
+  const settingsGradle = fs.readFileSync(path.join(appRoot, 'android', 'settings.gradle.kts'), 'utf8');
+  assert.match(settingsGradle, /maven-central\.storage-download\.googleapis\.com[\s\S]*mavenCentral\(\)/);
+  const androidUnitTestStep = androidWorkflow.jobs['build-android'].steps.find(
+    (step: any) => step.name === 'Run Android unit tests',
+  );
+  assert.match(String(androidUnitTestStep?.run), /sleep 15/);
+  assert.match(String(buildApkStep?.run), /run_gradle :app:assembleRelease/);
+
+  const fullCheckoutStep = workflow.jobs['build-full'].steps.find(
+    (step: any) => step.name === 'Checkout frozen Full sibling repositories',
+  );
+  assert.match(String(fullCheckoutStep?.run), /rm -rf "\$dest"/);
+  const fullMaterializeStep = workflow.jobs['build-full'].steps.find(
+    (step: any) => step.name === 'Materialize Python, uv, zstd, OfficeCLI, MinerU, and domain payloads',
+  );
+  assert.match(String(fullMaterializeStep?.run), /RUNNER_TEMP\/opl-full-bin/);
+  assert.match(String(macFullStep?.run), /macos-release-keychain\.ts activate/);
 });

@@ -24,6 +24,7 @@ test('.opl-release.json lanes match actual flat workflow files and run-name patt
   const fullLane = config.lanes.find((l: any) => l.lane === 'stable-full');
   assert.match('OPL Stable Release 26.12.4 [targets:all]', new RegExp(stableLane.title_pattern));
   assert.match('OPL Stable Release 26.12.4 [targets:standard]', new RegExp(stableLane.title_pattern));
+  assert.match('OPL Stable Release 26.12.4 [targets:macos-standard]', new RegExp(stableLane.title_pattern));
   assert.match('OPL Stable Release 26.12.4 [targets:android]', new RegExp(stableLane.title_pattern));
   assert.match('OPL Stable Release 26.12.4 [targets:linux-full]', new RegExp(stableLane.title_pattern));
   assert.match('OPL Stable Release 26.12.4 [targets:windows-full]', new RegExp(stableLane.title_pattern));
@@ -73,6 +74,10 @@ test('release workflows unlock parallel WebUI/Android prebuilds, scoped concurre
   assert.match(String(stableWf.concurrency.group), /inputs\.targets/);
   assert.deepEqual(stableWf.jobs.webui.needs, ['prepare']);
   assert.deepEqual(stableWf.jobs['build-android-early'].needs, ['prepare']);
+  assert.deepEqual(stableWf.jobs['publish-standard'].needs, ['prepare', 'build-macos-standard', 'vm-smoke-standard']);
+  assert.deepEqual(stableWf.jobs['publish-homebrew-standard'].needs, ['prepare', 'publish-standard']);
+  assert.deepEqual(stableWf.jobs['publish-homebrew'].needs, ['prepare', 'publish-standard', 'publish-homebrew-standard', 'publish-full']);
+  assert.deepEqual(stableWf.jobs['build-full'].needs, ['prepare', 'build-macos-standard', 'vm-smoke-standard']);
   assert.deepEqual(stableWf.jobs.android.needs, ['prepare', 'publish-standard', 'build-android-early']);
   assert.match(String(stableWf.jobs.android.with.prebuilt_in_current_run), /build-android-early/);
   assert.ok(androidWf.on.workflow_call.inputs.prebuilt_in_current_run);

@@ -59,7 +59,7 @@ runs:
         version: "12.18.0"
 
     - name: Configure shared shell dependency cache directories
-      if: ${{ runner.environment == 'github-hosted' && inputs.install-dependencies == 'true' }}
+      if: ${{ inputs.install-dependencies == 'true' }}
       shell: bash
       run: |
         set -euo pipefail

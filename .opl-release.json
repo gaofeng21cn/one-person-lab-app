@@ -19,7 +19,7 @@
       "lane": "stable",
       "workflow": "release-stable.yml",
       "primary": false,
-      "title_pattern": "\\[targets:(all|standard|windows|linux|wsl-base|linux-full|windows-full|homebrew|webui|android)\\]",
+      "title_pattern": "\\[targets:(all|standard|macos-standard|windows|linux|wsl-base|linux-full|windows-full|homebrew|webui|android)\\]",
       "channel": {
         "kind": "github_release"
       }

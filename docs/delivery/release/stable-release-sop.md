@@ -18,7 +18,7 @@ OPL App 严格执行**“同源构建、同摘要晋升（Build Once, Promote Sa
 - **只查状态**：使用只读 `gh release view` / `gh run view`，不触发构建或资产写入。
 - **日常插件 / 前端快更（默认高频路径）**：在 `opl-studio` 走插件快更通道（`npm run dsh:plugins:bump` → Track 1/2 CI）；本机开发验证走 `npm run manual:plugins:apply`。
 - **每周 / 按需 `Canary → Stable` 同版本晋升与首装包自动刷新**：在 `opl-release` 由 `weekly-promote-stable.yml` 对目标 `<snapshot_id>` 完成净室 VM 首装登录与 7 域全页面 UI 走查后，原子更新 `channels/stable/manifest.json`；若本周框架或领域包相比当前 `Latest` 安装包发生实质演进，自动派发 `release-stable.yml` 重封装 `Standard` + `Full` 首装包（`oplShellFingerprint` 不变时存量客户端自动跳过整包重装，新用户直接下载最新基线）。
-- **低频桌面薄壳基线手动发版（`Standard` + `Full`）**：壳层大/中版本变更时手动派发 `release-stable.yml`，默认 `targets=all`，强制跑完净室 VM 首装登录 + 7 域全页面 UI 走查门禁后直发正式稳定版（若仅补全部分产物，传 `targets=standard|full|windows|linux|wsl-base|linux-full|windows-full|homebrew|webui|android` 与已分配的 `version`；纯快照刷新可传 `composition_run_id`）。
+- **低频桌面薄壳基线手动发版（`Standard` + `Full`）**：壳层大/中版本变更时手动派发 `release-stable.yml`（默认 `targets=all`，执行 **macOS 标准版先行、其余平台与 Full 离线包异步附加发布**：`build-macos-standard` 与 Clean-VM 冒烟通过后即由 `publish-standard` 与 `publish-homebrew-standard` 公开正式 Release 与 Homebrew Standard Cask，Windows/Linux Standard、`build-full` 离线包、Android 与 WebUI 各自独立追加；若仅需极速 macOS 热修，可单选 `targets=macos-standard`；若仅补全部分产物，传 `targets=standard|full|windows|linux|wsl-base|linux-full|windows-full|homebrew|webui|android` 与已分配的 `version`；纯快照刷新可传 `composition_run_id`）。
 - **按需壳层预发布（`release-nightly.yml`）**：每日定时已退役；仅在桌面壳层重构需跨机预验时手动 `workflow_dispatch`（若 `oplShellFingerprint` 与引导指纹未变且未传 `force_build=true`，直接回传 `stage=unchanged` 免构建）。
 - **独立 Docker WebUI**：使用 `release-webui.yml` 构建并推送多架构镜像（`linux/amd64`、`linux/arm64`），生成构建溯源 attestation。
 
@@ -48,8 +48,8 @@ OPL_APP_SHELL_ROOT=/Users/gaofeng/workspace/opl-studio npm run test:release
 ## 4. 公开资产与 Homebrew 同步
 
 - **GitHub Release 资产契约**：
-  - `publish-standard` 生成冻结安装器 `opl-install.sh`、`opl-app-component-manifest.json`（含 `shell_fingerprint`）、`opl-release-attestation.json`（含公证回执与组件清单 SHA-256），连同 macOS/Windows/Linux 安装包及 updater feed 上传；随后 `android` 作业追加已签名的 Android APK 与 ARM64 Zstd 运行时资产。
-  - `publish-full` 下载同 tag 的 `opl-release-attestation.json`，生成 `opl-release-manifest.json`（`schema: opl_public_release_manifest.v1`、`package_kind: opl_full_first_install_macos_arm64`）并连同 Full DMG 一并上传，兼容 `install.sh` 校验。
+  - `publish-standard`（Mac 先行主发布）生成冻结安装器 `opl-install.sh`、`opl-app-component-manifest.json`（含 `shell_fingerprint`）、`opl-release-attestation.json`（含公证回执与组件清单 SHA-256），连同 macOS Standard 安装包与 updater feed 率先创建正式 Release，并由 `publish-homebrew-standard` 立即同步 Homebrew Standard Cask；随后 `publish-cross-platform-standard` 独立追加 Windows/Linux Standard 与按配方哈希缓存复用的 `opl-wsl-base-x64.tar.zst`，`android` 作业追加已签名的 Android APK（启用 Google Maven Central 镜像与重试退避）与 ARM64 Zstd 运行时资产。
+  - `publish-full` 在 Clean-VM 冒烟后下载同 tag 的 `opl-release-attestation.json`，生成 `opl-release-manifest.json`（`schema: opl_public_release_manifest.v1`、`package_kind: opl_full_first_install_macos_arm64`）并连同 Full DMG 一并上传、刷新多端说明后触发 `publish-homebrew` 更新 Full Cask，兼容 `install.sh` 校验。
 - **Homebrew Cask 推送**：统一使用 `scripts/push-homebrew-cask.mjs`（npm 别名 `npm run release:homebrew:push`），读取已公开 GitHub Release 资产与组件清单渲染 Cask，避免手工改 Tap 导致版本或摘要漂移。
 - **集中发布回执**：`release-stable.yml` 与 `release-nightly.yml` 完成后调用 `gaofeng21cn/opl-release` 回执工具回传完成状态（含 Nightly 未发生壳层变更时的 `stage=unchanged`）。
 
@@ -57,7 +57,7 @@ OPL_APP_SHELL_ROOT=/Users/gaofeng/workspace/opl-studio npm run test:release
 
 | 平台／阶段 | 仓库变量（为空时回落托管 Runner） |
 | --- | --- |
-| macOS 构建／公证 | `OPL_MACOS_RELEASE_RUNNER`（托管 `macos-latest` 或 `opl-release-macos-arm64`） |
+| macOS 构建／公证 | `OPL_RELEASE_MACOS_RUNNER_LABELS` / `OPL_RELEASE_FULL_RUNNER_LABELS`（默认托管 `macos-15`，推荐设自托管 `["self-hosted","macOS","ARM64","opl-cert-mac-tart"]`） |
 | macOS Clean-VM | 固定使用自有 `opl-cert-mac-tart` |
 | Linux x64 / WebUI amd64 | `OPL_RELEASE_LINUX_X64_RUNNER_LABELS`（默认 `ubuntu-latest`） |
 | WebUI arm64 | `OPL_RELEASE_LINUX_ARM64_RUNNER_LABELS`（默认 `ubuntu-24.04-arm`） |
