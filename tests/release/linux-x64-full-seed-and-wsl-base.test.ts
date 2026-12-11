@@ -195,4 +195,14 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
     (step: any) => String(step.name).includes('verified source run'),
   );
   assert.ok(androidSourceStep, 'publish-android must support source_run_id promotion');
+
+  const publishReleaseStep = workflow.jobs['publish-standard'].steps.find(
+    (step: any) => step.name === 'Create or update GitHub Release and upload Standard manifests',
+  );
+  assert.ok(publishReleaseStep, 'publish-standard must define release publish step');
+  assert.match(String(publishReleaseStep.run), /edit_args=\(--draft=false --notes-file stable-notes\.md\)/);
+  assert.match(
+    String(workflow.jobs['publish-cross-platform-full'].if),
+    /inputs\.targets != 'all' && needs\['publish-standard'\]\.result == 'skipped'/,
+  );
 });

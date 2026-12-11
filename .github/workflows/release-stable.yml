@@ -1095,9 +1095,11 @@ jobs:
           version='${{ needs.prepare.outputs.version }}'
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" release-upload/* --repo "$GITHUB_REPOSITORY" --clobber
+            edit_args=(--draft=false --notes-file stable-notes.md)
             if [ '${{ inputs.mark_latest }}' = 'true' ]; then
-              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --latest
+              edit_args+=(--latest)
             fi
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" "${edit_args[@]}"
           else
             latest_flag='--latest=false'
             if [ '${{ inputs.mark_latest }}' = 'true' ]; then latest_flag='--latest=true'; fi
@@ -2832,7 +2834,7 @@ jobs:
         && needs.prepare.result == 'success'
         && inputs.publish_release != false
         && (inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'wsl-base' || inputs.targets == 'linux-full' || inputs.targets == 'windows-full')
-        && (needs['publish-standard'].result == 'success' || needs['publish-standard'].result == 'skipped')
+        && (needs['publish-standard'].result == 'success' || (inputs.targets != 'all' && needs['publish-standard'].result == 'skipped'))
         && (needs['build-wsl-base'].result == 'success' || needs['build-wsl-base'].result == 'skipped')
         && (needs['build-linux-full'].result == 'success' || needs['build-linux-full'].result == 'skipped')
         && (needs['build-windows-full'].result == 'success' || needs['build-windows-full'].result == 'skipped')

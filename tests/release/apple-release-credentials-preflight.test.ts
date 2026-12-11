@@ -594,7 +594,7 @@ test('Apple credential preflight fails closed on platform, Team ID, and notary r
   );
 });
 
-test('GitHub admission receipt requires canonical main and first-attempt workflow dispatch identity', () => {
+test('GitHub admission receipt requires canonical main and workflow dispatch identity (allowing reruns)', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-apple-credential-authority-'));
   assert.throws(
     () => verifyAppleReleaseCredentials({
@@ -603,8 +603,27 @@ test('GitHub admission receipt requires canonical main and first-attempt workflo
       platform: 'darwin',
       runner: successfulRunner().runner,
     }),
-    /first-attempt workflow_dispatch on canonical App main/,
+    /workflow_dispatch on canonical App main/,
   );
+  assert.throws(
+    () => verifyAppleReleaseCredentials({
+      outputPath: path.join(root, 'attempt-zero.json'),
+      env: { ...credentialEnv, GITHUB_RUN_ATTEMPT: '0' },
+      platform: 'darwin',
+      runner: successfulRunner().runner,
+    }),
+    /workflow_dispatch on canonical App main/,
+  );
+  const rerunReceipt = verifyAppleReleaseCredentials({
+    outputPath: path.join(root, 'rerun.json'),
+    env: { ...credentialEnv, GITHUB_RUN_ATTEMPT: '2' },
+    platform: 'darwin',
+    runner: successfulRunner().runner,
+  });
+  assert.equal(rerunReceipt.execution.environment, 'github_actions');
+  assert.equal(rerunReceipt.execution.admission_eligible, true);
+  assert.equal(rerunReceipt.execution.run_attempt, 2);
+
   const receipt = verifyAppleReleaseCredentials({
     outputPath: path.join(root, 'local.json'),
     env: Object.fromEntries(
