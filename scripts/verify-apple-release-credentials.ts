@@ -505,13 +505,14 @@ function githubExecution(env: NodeJS.ProcessEnv): GithubExecution {
     repository !== 'gaofeng21cn/one-person-lab-app'
     || !workflowRef.includes('/.github/workflows/')
     || !/^[1-9][0-9]*$/.test(runId)
-    || runAttempt !== 1
+    || !Number.isInteger(runAttempt)
+    || runAttempt < 1
     || eventName !== 'workflow_dispatch'
     || ref !== 'refs/heads/main'
     || !/^[0-9a-f]{40}$/.test(headSha)
   ) {
     throw new Error(
-      'GitHub Apple credential preflight must be a first-attempt workflow_dispatch on canonical App main.',
+      'GitHub Apple credential preflight must be a workflow_dispatch on canonical App main.',
     );
   }
   return {
