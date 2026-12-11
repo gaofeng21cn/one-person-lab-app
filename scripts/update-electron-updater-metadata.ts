@@ -15,6 +15,11 @@ type UpdaterMetadata = {
   oplShellFingerprint?: unknown;
 };
 
+export type UpdateArtifactMetadataOptions = {
+  upsert?: boolean;
+  shellFingerprint?: string;
+};
+
 export function isElectronUpdaterMetadataName(name: string) {
   const normalized = name.toLowerCase();
   const extension = normalized.endsWith('.yaml')
@@ -46,7 +51,11 @@ function artifactIdentity(artifactPath: string) {
   };
 }
 
-export function updateElectronUpdaterMetadataForArtifact(artifactPath: string, metadataDir: string) {
+export function updateElectronUpdaterMetadataForArtifact(
+  artifactPath: string,
+  metadataDir: string,
+  options: UpdateArtifactMetadataOptions = {},
+) {
   const identity = artifactIdentity(artifactPath);
   const metadataFiles = fs.readdirSync(metadataDir)
     .filter(isElectronUpdaterMetadataName)
@@ -74,7 +83,23 @@ export function updateElectronUpdaterMetadataForArtifact(artifactPath: string, m
       document.sha512 = identity.sha512;
       matched = true;
     }
+    if (!matched && options.upsert) {
+      if (!Array.isArray(document.files)) {
+        document.files = [];
+      }
+      (document.files as UpdaterFile[]).push({
+        url: identity.name,
+        sha512: identity.sha512,
+        size: identity.size,
+        ...(identity.blockMapSize !== undefined ? { blockMapSize: identity.blockMapSize } : {}),
+      });
+      matched = true;
+    }
     if (!matched) throw new Error(`${name} does not reference ${identity.name}.`);
+    const fingerprint = options.shellFingerprint?.trim();
+    if (fingerprint) {
+      document.oplShellFingerprint = fingerprint;
+    }
     fs.writeFileSync(filePath, stringifyYaml(document), 'utf8');
     updated.push(name);
   }
@@ -87,6 +112,8 @@ function main() {
     options: {
       artifact: { type: 'string' },
       'metadata-dir': { type: 'string' },
+      upsert: { type: 'boolean', default: false },
+      'shell-fingerprint': { type: 'string' },
     },
     strict: true,
   });
@@ -96,6 +123,10 @@ function main() {
   const result = updateElectronUpdaterMetadataForArtifact(
     path.resolve(values.artifact),
     path.resolve(values['metadata-dir']),
+    {
+      upsert: values.upsert,
+      ...(values['shell-fingerprint'] ? { shellFingerprint: values['shell-fingerprint'] } : {}),
+    },
   );
   process.stdout.write(`${JSON.stringify(result)}\n`);
 }

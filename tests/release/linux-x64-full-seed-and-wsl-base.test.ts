@@ -195,7 +195,10 @@ test('release-stable.yml exposes Linux AppImage OTA assets and modular wsl-base 
   assert.match(String(xplatSourceStep.run), /full-linux-x64-\$\{SOURCE_RUN_ID\}/);
   assert.match(String(xplatSourceStep.run), /full-windows-x64-\$\{SOURCE_RUN_ID\}/);
 
-  assert.match(String(androidJob.if), /inputs\.publish_release == false/);
+  const buildAndroidEarlyJob = workflow.jobs['build-android-early'];
+  assert.doesNotMatch(String(buildAndroidEarlyJob.if), /publish_release/);
+  assert.match(String(androidJob.if), /inputs\.targets == 'android'/);
+  assert.match(String(androidJob.if), /inputs\.publish_release != false/);
   assert.equal(androidJob.with.source_run_id, "${{ inputs.source_run_id || '' }}");
   assert.ok(androidWorkflow.on.workflow_call.inputs.source_run_id);
   const androidSourceStep = androidWorkflow.jobs['publish-android'].steps.find(

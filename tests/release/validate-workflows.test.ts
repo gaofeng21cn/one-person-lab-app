@@ -80,6 +80,8 @@ test('release workflows unlock parallel WebUI/Android prebuilds, scoped concurre
   assert.deepEqual(stableWf.jobs['build-full'].needs, ['prepare', 'build-macos-standard', 'vm-smoke-standard']);
   assert.deepEqual(stableWf.jobs.android.needs, ['prepare', 'publish-standard', 'build-android-early']);
   assert.match(String(stableWf.jobs.android.with.prebuilt_in_current_run), /build-android-early/);
+  assert.doesNotMatch(String(stableWf.jobs['build-android-early'].if), /publish_release/);
+  assert.match(String(stableWf.jobs.android.if), /inputs\.publish_release != false/);
   assert.ok(androidWf.on.workflow_call.inputs.prebuilt_in_current_run);
   assert.match(String(androidWf.concurrency.group), /inputs\.version/);
 
@@ -113,6 +115,11 @@ test('release workflows split Standard DMG from updater zip, slim smoke download
   const nightlyWf = parseYaml(fs.readFileSync(path.join(appRoot, '.github/workflows/release-nightly.yml'), 'utf8')) as any;
 
   const macStdSteps = stableWf.jobs['build-macos-standard'].steps as any[];
+  const buildMacStdStep = macStdSteps.find((s) => s.name === 'Build, notarize, staple, and verify macOS Standard bundle');
+  assert.match(String(buildMacStdStep?.run), /--mac zip --arm64 --prepackaged/);
+  assert.match(String(buildMacStdStep?.run), /--upsert/);
+  const installToolingStep = macStdSteps.find((s) => s.name === 'Install App tooling and resolve Standard dependencies');
+  assert.match(String(installToolingStep?.run), /scripts\/fetch-fleet-bridge-embedded\.ts/);
   const dmgUpload = macStdSteps.find((s) => s.name === 'Upload macOS Standard DMG artifacts');
   const updaterUpload = macStdSteps.find((s) => s.name === 'Upload macOS Standard updater artifacts');
   assert.ok(dmgUpload && updaterUpload);
@@ -157,6 +164,8 @@ test('release workflows split Standard DMG from updater zip, slim smoke download
   for (const [wfLabel, job, stepName, expectedLevel] of [
     ['stable:build-windows', stableWf.jobs['build-windows'], 'Upload Windows artifacts', 0],
     ['stable:build-linux', stableWf.jobs['build-linux'], 'Upload Linux AppImage & DEB artifacts', 0],
+    ['stable:vm-smoke-standard', stableWf.jobs['vm-smoke-standard'], 'Upload Standard clean-VM & UI Walkthrough logs', 0],
+    ['stable:vm-smoke-full', stableWf.jobs['vm-smoke-full'], 'Upload Full clean-VM smoke logs', 0],
     ['stable:build-full', stableWf.jobs['build-full'], 'Upload Full DMG artifacts', 0],
     ['stable:build-wsl-base', stableWf.jobs['build-wsl-base'], 'Upload WSL2 base rootfs artifact', 0],
     ['stable:build-linux-full:seed', stableWf.jobs['build-linux-full'], 'Upload shared linux-x64 Full offline seed', 0],
