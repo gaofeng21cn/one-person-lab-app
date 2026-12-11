@@ -9,6 +9,7 @@
     "scripts/generate-release-notes.ts",
     "scripts/generate-frozen-universal-installer.ts",
     "scripts/update-electron-updater-metadata.ts",
+    "scripts/fetch-fleet-bridge-embedded.ts",
     "scripts/validate-webui-runtime-image.ts",
     "scripts/validate-windows-updater-assets.ts",
     "scripts/verify-apple-release-credentials.ts",

@@ -130,3 +130,42 @@ test('fails closed when updater metadata does not reference the finalized DMG', 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('upserts finalized DMG into zip-only metadata while preserving ZIP as primary updater target', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-updater-upsert-dmg-'));
+  try {
+    const zipName = 'One-Person-Lab-26.12.9-mac-arm64.zip';
+    const dmgName = 'One-Person-Lab-26.12.9-mac-arm64.dmg';
+    const dmgPath = path.join(root, dmgName);
+    const blockmapPath = `${dmgPath}.blockmap`;
+    const shellFp = `sha256:${'a'.repeat(64)}`;
+    fs.writeFileSync(dmgPath, 'final-stapled-dmg-bytes\n');
+    fs.writeFileSync(blockmapPath, 'dmg-blockmap-bytes\n');
+    fs.writeFileSync(path.join(root, 'latest-mac.yml'), [
+      'version: 26.12.900',
+      'files:',
+      `  - url: ${zipName}`,
+      '    sha512: zip-sha',
+      '    size: 120',
+      `path: ${zipName}`,
+      'sha512: zip-sha',
+      '',
+    ].join('\n'));
+
+    updateElectronUpdaterMetadataForArtifact(dmgPath, root, {
+      upsert: true,
+      shellFingerprint: shellFp,
+    });
+    const metadata = parseYaml(fs.readFileSync(path.join(root, 'latest-mac.yml'), 'utf8'));
+    assert.equal(metadata.path, zipName);
+    assert.equal(metadata.sha512, 'zip-sha');
+    assert.equal(metadata.oplShellFingerprint, shellFp);
+    assert.equal(metadata.files[0].url, zipName);
+    assert.equal(metadata.files[1].url, dmgName);
+    assert.equal(metadata.files[1].size, fs.statSync(dmgPath).size);
+    assert.equal(metadata.files[1].blockMapSize, fs.statSync(blockmapPath).size);
+    assert.equal(metadata.files[1].sha512, crypto.createHash('sha512').update(fs.readFileSync(dmgPath)).digest('base64'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

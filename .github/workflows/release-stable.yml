@@ -406,14 +406,18 @@ jobs:
           echo "OPL_RELEASE_DEPENDENCY_MANIFEST=$GITHUB_WORKSPACE/standard-dependency-resolution/qualification-input-manifest.json" >> "$GITHUB_ENV"
           if [ -z "${OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE:-}" ]; then
             mkdir -p fleet-bridge-mac
-            if gh release download --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
-              --pattern "OPL-Fleet-Bridge-Embedded.tar.zst" \
-              --pattern "OPL-Fleet-Bridge-Embedded.manifest.json" \
-              --dir fleet-bridge-mac --clobber 2>/dev/null; then
-              if [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst" ] && [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json" ]; then
-                export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst"
-                export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json"
-              fi
+            fleet_cache_dir=""
+            if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+              fleet_cache_dir="$HOME/.opl-ci-cache/fleet-bridge"
+            fi
+            node --experimental-strip-types scripts/fetch-fleet-bridge-embedded.ts \
+              --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
+              --platform darwin \
+              --output-dir fleet-bridge-mac \
+              --cache-dir "$fleet_cache_dir" || true
+            if [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst" ] && [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json" ]; then
+              export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst"
+              export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json"
             fi
           fi
           OPL_RELEASE_DEPENDENCY_MANIFEST="$GITHUB_WORKSPACE/standard-dependency-resolution/qualification-input-manifest.json" \
@@ -513,25 +517,27 @@ jobs:
             xcrun stapler staple "$app_path"
             xcrun stapler validate "$app_path"
           fi
-          if [ -f "$zip_path" ]; then
-            bak="$(mktemp -d "$RUNNER_TEMP/opl-yml-bak.XXXXXX")"
-            cp "${shell_root}/out"/latest*.yml "$bak/"
-            rm -f "$zip_path" "${zip_path}.blockmap"
-            (
-              cd "$shell_root"
-              OPL_DESKTOP_RELEASE_IDENTITY=stable node node_modules/electron-builder/cli.js \
-                --config '${{ needs.prepare.outputs.builder_config }}' \
-                --mac zip --arm64 --prepackaged "out/mac-arm64/One Person Lab.app" \
-                --publish=never --config.mac.notarize=false \
-                --config.extraMetadata.version="$OPL_UPDATER_VERSION" \
-                --config.extraMetadata.oplReleaseVersion="$OPL_RELEASE_VERSION" \
-                --config.extraMetadata.oplShellFingerprint="$OPL_SHELL_FINGERPRINT"
-            )
-            cp "$bak"/latest*.yml "${shell_root}/out/"
-            rm -rf "$bak"
-            node --experimental-strip-types scripts/update-electron-updater-metadata.ts --artifact "$zip_path" --metadata-dir "${shell_root}/out"
+          rm -f "$zip_path" "${zip_path}.blockmap" "${shell_root}/out"/latest*.yml
+          (
+            cd "$shell_root"
+            OPL_DESKTOP_RELEASE_IDENTITY=stable node node_modules/electron-builder/cli.js \
+              --config '${{ needs.prepare.outputs.builder_config }}' \
+              --mac zip --arm64 --prepackaged "out/mac-arm64/One Person Lab.app" \
+              --publish=never --config.mac.notarize=false \
+              --config.extraMetadata.version="$OPL_UPDATER_VERSION" \
+              --config.extraMetadata.oplReleaseVersion="$OPL_RELEASE_VERSION" \
+              --config.extraMetadata.oplShellFingerprint="$OPL_SHELL_FINGERPRINT"
+          )
+          if [ ! -f "${shell_root}/out/latest-mac.yml" ] && [ -f "${shell_root}/out/latest-arm64-mac.yml" ]; then
+            cp "${shell_root}/out/latest-arm64-mac.yml" "${shell_root}/out/latest-mac.yml"
           fi
-          node --experimental-strip-types scripts/update-electron-updater-metadata.ts --artifact "$dmg" --metadata-dir "${shell_root}/out"
+          test -f "${shell_root}/out/latest-mac.yml"
+          test -f "$dmg"
+          cp "${shell_root}/out/latest-mac.yml" "${shell_root}/out/latest-arm64-mac.yml"
+          node --experimental-strip-types scripts/update-electron-updater-metadata.ts \
+            --artifact "$zip_path" --metadata-dir "${shell_root}/out" --shell-fingerprint "$OPL_SHELL_FINGERPRINT"
+          node --experimental-strip-types scripts/update-electron-updater-metadata.ts \
+            --artifact "$dmg" --metadata-dir "${shell_root}/out" --upsert --shell-fingerprint "$OPL_SHELL_FINGERPRINT"
 
           node "${shell_root}/scripts/validate-desktop-package.mjs" --distribution --write-receipt --identity stable --version "$OPL_RELEASE_VERSION"
           OPL_DESKTOP_RELEASE_IDENTITY=stable \
@@ -751,16 +757,30 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Pack Standard clean-VM smoke logs
+        if: ${{ always() }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if [ ! -d artifacts/opl-first-run-vm ]; then
+            exit 0
+          fi
+          rm -f "$RUNNER_TEMP"/opl-standard-vm-smoke.tar.*
+          if command -v zstd >/dev/null 2>&1; then
+            tar --exclude='codex-npm-cache' --exclude='codex-package-tarballs' -cf - -C artifacts opl-first-run-vm \
+              | zstd -T0 -9 -q -o "$RUNNER_TEMP/opl-standard-vm-smoke.tar.zst"
+          else
+            tar --exclude='codex-npm-cache' --exclude='codex-package-tarballs' -czf "$RUNNER_TEMP/opl-standard-vm-smoke.tar.gz" -C artifacts opl-first-run-vm
+          fi
+
       - name: Upload Standard clean-VM & UI Walkthrough logs
         if: ${{ always() }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opl-standard-vm-smoke-${{ github.run_id }}
-          path: |
-            artifacts/opl-first-run-vm
-            !artifacts/opl-first-run-vm/codex-npm-cache
-            !artifacts/opl-first-run-vm/codex-package-tarballs
+          path: ${{ runner.temp }}/opl-standard-vm-smoke.tar.*
+          compression-level: 0
           if-no-files-found: warn
           retention-days: 14
 
@@ -1673,14 +1693,18 @@ jobs:
 
           if [ -z "${OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE:-}" ]; then
             mkdir -p "$RUNNER_TEMP/fleet-bridge-mac"
-            if gh release download --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
-              --pattern "OPL-Fleet-Bridge-Embedded.tar.zst" \
-              --pattern "OPL-Fleet-Bridge-Embedded.manifest.json" \
-              --dir "$RUNNER_TEMP/fleet-bridge-mac" --clobber 2>/dev/null; then
-              if [ -f "$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst" ] && [ -f "$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json" ]; then
-                export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst"
-                export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json"
-              fi
+            fleet_cache_dir=""
+            if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+              fleet_cache_dir="$HOME/.opl-ci-cache/fleet-bridge"
+            fi
+            node --experimental-strip-types one-person-lab-app/scripts/fetch-fleet-bridge-embedded.ts \
+              --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
+              --platform darwin \
+              --output-dir "$RUNNER_TEMP/fleet-bridge-mac" \
+              --cache-dir "$fleet_cache_dir" || true
+            if [ -f "$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst" ] && [ -f "$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json" ]; then
+              export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst"
+              export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json"
             fi
           fi
 
@@ -1837,16 +1861,30 @@ jobs:
           shot_count="$(find artifacts/opl-first-run-vm/ui-walkthrough-atlas/screenshots -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
           [ "$shot_count" -ge 7 ]
 
+      - name: Pack Full clean-VM smoke logs
+        if: ${{ always() }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if [ ! -d artifacts/opl-first-run-vm ]; then
+            exit 0
+          fi
+          rm -f "$RUNNER_TEMP"/opl-full-vm-smoke.tar.*
+          if command -v zstd >/dev/null 2>&1; then
+            tar --exclude='codex-npm-cache' --exclude='codex-package-tarballs' -cf - -C artifacts opl-first-run-vm \
+              | zstd -T0 -9 -q -o "$RUNNER_TEMP/opl-full-vm-smoke.tar.zst"
+          else
+            tar --exclude='codex-npm-cache' --exclude='codex-package-tarballs' -czf "$RUNNER_TEMP/opl-full-vm-smoke.tar.gz" -C artifacts opl-first-run-vm
+          fi
+
       - name: Upload Full clean-VM smoke logs
         if: ${{ always() }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opl-full-vm-smoke-${{ github.run_id }}
-          path: |
-            artifacts/opl-first-run-vm
-            !artifacts/opl-first-run-vm/codex-npm-cache
-            !artifacts/opl-first-run-vm/codex-package-tarballs
+          path: ${{ runner.temp }}/opl-full-vm-smoke.tar.*
+          compression-level: 0
           if-no-files-found: warn
           retention-days: 14
 
@@ -2096,8 +2134,7 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success'
         && (inputs.source_run_id || '') == ''
-        && inputs.targets == 'all'
-        && inputs.publish_release != false }}
+        && inputs.targets == 'all' }}
     permissions:
       contents: write
     uses: ./.github/workflows/release-android.yml
@@ -2124,8 +2161,8 @@ jobs:
         && (needs['build-android-early'].result == 'success' || needs['build-android-early'].result == 'skipped')
         && (inputs.targets == 'android'
           || (inputs.targets == 'all'
-            && (needs['publish-standard'].result == 'success'
-              || (inputs.publish_release == false && needs['publish-standard'].result == 'skipped')))) }}
+            && inputs.publish_release != false
+            && needs['publish-standard'].result == 'success')) }}
     permissions:
       contents: write
     uses: ./.github/workflows/release-android.yml
