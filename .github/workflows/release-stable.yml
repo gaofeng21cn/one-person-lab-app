@@ -1158,6 +1158,14 @@ jobs:
               --repo "$GITHUB_REPOSITORY" --clobber
           fi
 
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" > desktop-release-api.json
+          node scripts/generate-release-manifest.mjs \
+            --dir release-upload \
+            --release-json desktop-release-api.json \
+            --version "$tag" \
+            --out release-upload/opl-desktop-downloads.json
+          gh release upload "$tag" release-upload/opl-desktop-downloads.json --repo "$GITHUB_REPOSITORY" --clobber
+
       - name: Warm dl.medopl.com edge cache for Standard release (fail-open)
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
@@ -1171,6 +1179,7 @@ jobs:
             printf 'GET\t%s/feeds/one-person-lab-app/releases.atom\n' "$dl"
             printf 'GET\t%s/feeds/one-person-lab-app/expanded_assets/%s\n' "$dl" "$TAG"
             printf 'GET\t%s/install/app.sh\n' "$dl"
+            printf 'GET\t%s/desktop/latest.json\n' "$dl"
             printf 'GET\t%s/install/opl/%s.sh\n' "$dl" "$FW_SHA"
             printf 'HEAD\t%s/framework-archive/%s.tar.gz?warm=1\n' "$dl" "$FW_SHA"
             for file in release-upload/*; do
@@ -1334,6 +1343,30 @@ jobs:
               --latest=false
           fi
 
+      - name: Checkout manifest generator for cross-platform Standard
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.executor_ref }}
+          path: desktop-manifest-app
+          sparse-checkout: |
+            package.json
+            contracts
+            scripts
+
+      - name: Refresh opl-desktop-downloads.json for Windows & Linux Standard
+        env:
+          GH_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag='${{ needs.prepare.outputs.tag }}'
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" > desktop-release-api.json
+          node desktop-manifest-app/scripts/generate-release-manifest.mjs \
+            --dir release-append \
+            --release-json desktop-release-api.json \
+            --version "$tag" \
+            --out release-append/opl-desktop-downloads.json
+          gh release upload "$tag" release-append/opl-desktop-downloads.json --repo "$GITHUB_REPOSITORY" --clobber
+
       - name: Warm dl.medopl.com edge cache for Windows & Linux Standard assets (fail-open)
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
@@ -1346,6 +1379,7 @@ jobs:
             name="$(basename "$file")"
             "$c" -fsSI --max-time 25 -o /dev/null "${dl}/app-releases/${TAG}/${name}?warm=1" || true
           done
+          "$c" -fsSL --max-time 15 -o /dev/null "${dl}/desktop/latest.json" || true
           exit 0
 
       - name: Notify Edge Download Mirror Prewarm
@@ -2003,6 +2037,22 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+
+      - name: Refresh opl-desktop-downloads.json for macOS Full
+        env:
+          GH_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag='${{ needs.prepare.outputs.tag }}'
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" > desktop-release-api.json
+          node note-refresh-app/scripts/generate-release-manifest.mjs \
+            --dir full-upload \
+            --release-json desktop-release-api.json \
+            --version "$tag" \
+            --out full-upload/opl-desktop-downloads.json
+          gh release upload "$tag" full-upload/opl-desktop-downloads.json --repo "$GITHUB_REPOSITORY" --clobber
+          mirror_origin="$(node -p "JSON.parse(require('fs').readFileSync('note-refresh-app/contracts/app-five-platform-packaging-ssot.json','utf8')).shared_product_soul.mirror_first_origin")"
+          curl -fsSL --max-time 15 -o /dev/null "${mirror_origin}/desktop/latest.json" || true
 
       - name: Refresh unified Release Notes with Full installer scope and sizes
         continue-on-error: true
@@ -3144,6 +3194,30 @@ jobs:
               --latest=false
           fi
 
+      - name: Checkout manifest generator for cross-platform Full
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.executor_ref }}
+          path: desktop-manifest-app
+          sparse-checkout: |
+            package.json
+            contracts
+            scripts
+
+      - name: Refresh opl-desktop-downloads.json for Linux & Windows Full
+        env:
+          GH_TOKEN: ${{ secrets.OPL_GITHUB_RELEASE_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag='${{ needs.prepare.outputs.tag }}'
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" > desktop-release-api.json
+          node desktop-manifest-app/scripts/generate-release-manifest.mjs \
+            --dir release-append \
+            --release-json desktop-release-api.json \
+            --version "$tag" \
+            --out release-append/opl-desktop-downloads.json
+          gh release upload "$tag" release-append/opl-desktop-downloads.json --repo "$GITHUB_REPOSITORY" --clobber
+
       - name: Warm dl.medopl.com edge cache for cross-platform Full assets (fail-open)
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
@@ -3156,6 +3230,7 @@ jobs:
             name="$(basename "$file")"
             "$c" -fsSI --max-time 25 -o /dev/null "${dl}/app-releases/${TAG}/${name}?warm=1" || true
           done
+          "$c" -fsSL --max-time 15 -o /dev/null "${dl}/desktop/latest.json" || true
           exit 0
 
       - name: Notify Edge Download Mirror Prewarm
