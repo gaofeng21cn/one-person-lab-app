@@ -344,4 +344,55 @@ class OplAppUpdaterTest {
             serverFast.close()
         }
     }
+
+    @Test
+    fun protectsInFlightDownloadFromConcurrentSweepAndMovesAtomically() {
+        val tmpDir = createTempDir(prefix = "opl-apk-singleflight-")
+        try {
+            val target = File(tmpDir, "v1.0.3-OnePersonLab-Android-arm64.apk")
+            val part = File(tmpDir, "v1.0.3-OnePersonLab-Android-arm64.apk.part")
+            val stale = File(tmpDir, "v1.0.1-OnePersonLab-Android-arm64.apk.part").apply { writeText("stale") }
+            target.writeText("previous-verified-apk")
+
+            val enteredFirst = java.util.concurrent.CountDownLatch(1)
+            val releaseFirst = java.util.concurrent.CountDownLatch(1)
+            val secondStartedBody = AtomicBoolean(false)
+
+            val worker1 = Thread {
+                OplAppUpdater.withSingleFlightDownload(target, part) {
+                    part.writeText("in-flight-bytes")
+                    enteredFirst.countDown()
+                    releaseFirst.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    OplAppUpdater.moveVerifiedDownloadAtomically(part, target)
+                }
+            }
+            val worker2 = Thread {
+                enteredFirst.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                OplAppUpdater.withSingleFlightDownload(target, part) {
+                    secondStartedBody.set(true)
+                }
+            }
+            worker1.start()
+            assertTrue(enteredFirst.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            worker2.start()
+            Thread.sleep(60)
+            // Second flight for same target must block on single-flight lock!
+            assertFalse(secondStartedBody.get())
+
+            // Concurrent cleanupUpdatesDirectory (e.g., cleanupCache()) must delete stale file but preserve active part & target!
+            OplAppUpdater.cleanupUpdatesDirectory(tmpDir)
+            assertFalse(stale.exists())
+            assertTrue(part.isFile)
+            assertTrue(target.isFile)
+
+            releaseFirst.countDown()
+            worker1.join(5_000)
+            worker2.join(5_000)
+            assertTrue(secondStartedBody.get())
+            assertFalse(part.exists())
+            assertEquals("in-flight-bytes", target.readText())
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
 }

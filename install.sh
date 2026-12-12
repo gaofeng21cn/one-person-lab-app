@@ -559,8 +559,19 @@ install_linux_desktop() {
     appimage_dir="${OPL_LINUX_APPIMAGE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/one-person-lab}"
     mkdir -p "$appimage_dir" || return 1
     executable="$appimage_dir/$target_appimage_name"
-    cp -f "$package_path" "$executable" || return 1
-    chmod 0755 "$executable" || return 1
+    local staged_executable="$executable.new.$$"
+    cp -f "$package_path" "$staged_executable" || {
+      rm -f "$staged_executable"
+      return 1
+    }
+    chmod 0755 "$staged_executable" || {
+      rm -f "$staged_executable"
+      return 1
+    }
+    mv -f "$staged_executable" "$executable" || {
+      rm -f "$staged_executable"
+      return 1
+    }
     local_bin="$HOME/.local/bin"
     if mkdir -p "$local_bin" 2>/dev/null && [ -w "$local_bin" ]; then
       ln -sfn "$executable" "$local_bin/one-person-lab" || true

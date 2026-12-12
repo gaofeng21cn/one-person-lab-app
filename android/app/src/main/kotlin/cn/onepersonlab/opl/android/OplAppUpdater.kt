@@ -128,13 +128,7 @@ class OplAppUpdater(
     private val appContext = context.applicationContext
 
     fun cleanupCache() {
-        val dir = updatesDir()
-        if (!dir.isDirectory) return
-        dir.listFiles().orEmpty().forEach { file ->
-            if (file.isFile && (file.name.endsWith(".part") || file.name.endsWith(".apk"))) {
-                file.delete()
-            }
-        }
+        cleanupUpdatesDirectory(updatesDir())
     }
 
     fun checkForUpdate(channel: OplUpdateChannel): OplAppUpdateCheckResult =
@@ -411,37 +405,34 @@ class OplAppUpdater(
         val safeTag = release.tag.replace(Regex("[^A-Za-z0-9._-]"), "_")
         val target = File(dir, "$safeTag-${release.assetName}")
         val part = File(dir, "$safeTag-${release.assetName}.part")
-        dir.listFiles().orEmpty().forEach { file ->
-            if (file.isFile && file.name != part.name && file.name != target.name) {
-                file.delete()
+        return withSingleFlightDownload(target, part) {
+            cleanupUpdatesDirectory(dir, keepNames = setOf(part.name, target.name))
+            val expectedSha = release.expectedSha256
+            if (expectedSha == null) {
+                part.delete()
             }
-        }
-        val expectedSha = release.expectedSha256
-        if (expectedSha == null) {
-            part.delete()
-        }
-        val urls = listOfNotNull(release.downloadUrl, release.fallbackDownloadUrl).distinct()
-        val resolvedSha = downloadApkAcrossSources(
-            urls = urls,
-            part = part,
-            sizeBytes = release.sizeBytes,
-            allowResume = expectedSha != null,
-            policy = AdaptiveDownloadPolicy(),
-            urlValidator = ::requireAllowlistedHttpsUrl,
-            onSourceChanged = onSourceChanged,
-            onProgress = onProgress,
-        )
-        try {
-            expectedSha?.let { expected ->
-                require(resolvedSha.equals(expected, ignoreCase = true)) { "更新包 SHA-256 校验失败。" }
+            val urls = listOfNotNull(release.downloadUrl, release.fallbackDownloadUrl).distinct()
+            val resolvedSha = downloadApkAcrossSources(
+                urls = urls,
+                part = part,
+                sizeBytes = release.sizeBytes,
+                allowResume = expectedSha != null,
+                policy = AdaptiveDownloadPolicy(),
+                urlValidator = ::requireAllowlistedHttpsUrl,
+                onSourceChanged = onSourceChanged,
+                onProgress = onProgress,
+            )
+            try {
+                expectedSha?.let { expected ->
+                    require(resolvedSha.equals(expected, ignoreCase = true)) { "更新包 SHA-256 校验失败。" }
+                }
+                verifyDownloadedApkArchive(part)
+                moveVerifiedDownloadAtomically(part, target)
+                target
+            } catch (error: Throwable) {
+                part.delete()
+                throw error
             }
-            verifyDownloadedApkArchive(part)
-            if (target.exists()) target.delete()
-            check(part.renameTo(target)) { "保存已验证的安装包失败。" }
-            return target
-        } catch (error: Throwable) {
-            part.delete()
-            throw error
         }
     }
 
@@ -839,6 +830,9 @@ class OplAppUpdater(
         private const val MAX_API_BYTES = 2 * 1024 * 1024
         private const val MAX_WEB_BYTES = 256 * 1024
         private const val MAX_APK_BYTES = 256L * 1024 * 1024
+        private val downloadFlightLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+        private val protectedDownloadPaths = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        private val cacheSweepLock = Any()
         internal val ALLOWED_GITHUB_HOSTS = setOf(
             "api.github.com",
             "github.com",
@@ -846,6 +840,53 @@ class OplAppUpdater(
             "release-assets.githubusercontent.com",
             "dl.medopl.com",
         )
+
+        internal fun <T> withSingleFlightDownload(target: File, part: File, block: () -> T): T {
+            val targetKey = target.canonicalFile.absolutePath
+            val partKey = part.canonicalFile.absolutePath
+            val mutex = downloadFlightLocks.computeIfAbsent(targetKey) { Any() }
+            return synchronized(mutex) {
+                protectedDownloadPaths.add(targetKey)
+                protectedDownloadPaths.add(partKey)
+                try {
+                    block()
+                } finally {
+                    protectedDownloadPaths.remove(partKey)
+                    protectedDownloadPaths.remove(targetKey)
+                }
+            }
+        }
+
+        internal fun cleanupUpdatesDirectory(dir: File, keepNames: Set<String> = emptySet()) {
+            synchronized(cacheSweepLock) {
+                if (!dir.isDirectory) return
+                dir.listFiles().orEmpty().forEach { file ->
+                    if (!file.isFile) return@forEach
+                    val isManaged = keepNames.isNotEmpty() || file.name.endsWith(".part") || file.name.endsWith(".apk")
+                    if (!isManaged || file.name in keepNames) return@forEach
+                    val canonicalPath = runCatching { file.canonicalFile.absolutePath }.getOrDefault(file.absolutePath)
+                    if (canonicalPath in protectedDownloadPaths) return@forEach
+                    file.delete()
+                }
+            }
+        }
+
+        internal fun moveVerifiedDownloadAtomically(part: File, target: File) {
+            try {
+                java.nio.file.Files.move(
+                    part.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(
+                    part.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+        }
 
         internal fun formatVersion(semVer: OplSemVer): String =
             "${semVer.major}.${semVer.minor}.${semVer.patch}" +

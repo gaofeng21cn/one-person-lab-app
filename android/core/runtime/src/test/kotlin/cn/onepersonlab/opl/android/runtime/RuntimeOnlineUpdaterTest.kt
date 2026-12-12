@@ -470,4 +470,48 @@ class RuntimeOnlineUpdaterTest {
             serverB.close()
         }
     }
+
+    @Test
+    fun singleFlightPartLockProtectsActiveRuntimePartFromConcurrentCleanup() {
+        val staging = createTempDir(prefix = "opl-runtime-singleflight-")
+        try {
+            val activePart = File(staging, "opl-runtime-active.tar.zst.part")
+            val otherKeep = "opl-runtime-other.tar.zst.part"
+            val stalePart = File(staging, "opl-runtime-stale.tar.zst.part").apply { writeText("stale") }
+            val entered = java.util.concurrent.CountDownLatch(1)
+            val proceed = java.util.concurrent.CountDownLatch(1)
+            val secondEntered = AtomicBoolean(false)
+
+            val t1 = Thread {
+                RuntimeOnlineUpdater.withSingleFlightPartLock(activePart) {
+                    activePart.writeText("partial-runtime")
+                    entered.countDown()
+                    proceed.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                }
+            }
+            val t2 = Thread {
+                entered.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                RuntimeOnlineUpdater.withSingleFlightPartLock(activePart) {
+                    secondEntered.set(true)
+                }
+            }
+            t1.start()
+            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            t2.start()
+            Thread.sleep(50)
+            assertFalse(secondEntered.get())
+
+            // Another concurrent download sweeping for otherKeep must NOT delete activePart!
+            RuntimeOnlineUpdater.cleanupStalePartFiles(staging, keepName = otherKeep)
+            assertFalse(stalePart.exists())
+            assertTrue(activePart.isFile)
+
+            proceed.countDown()
+            t1.join(5_000)
+            t2.join(5_000)
+            assertTrue(secondEntered.get())
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
 }

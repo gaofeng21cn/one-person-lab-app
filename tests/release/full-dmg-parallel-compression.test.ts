@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { createFullDmgImage } from '../../scripts/build-full-first-install-package/archive-output.ts';
+import { createFullDmgImage, createTarZst } from '../../scripts/build-full-first-install-package/archive-output.ts';
 
 test('ULMO uses all available compression tasks and cleans its intermediate image on success and failure', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-parallel-ulmo-'));
@@ -50,6 +50,28 @@ __OPL_TEST_NODE_EOF__
   } finally {
     if (previous.PATH === undefined) delete process.env.PATH; else process.env.PATH = previous.PATH;
     if (previous.fail === undefined) delete process.env.OPL_TEST_CONVERT_FAIL; else process.env.OPL_TEST_CONVERT_FAIL = previous.fail;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Regression (SM-060b): createTarZst stages via sibling temp file with fsync and preserves existing archive on failure', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-tar-zst-atomic-'));
+  try {
+    const src = path.join(root, 'src');
+    fs.mkdirSync(src);
+    fs.writeFileSync(path.join(src, 'hello.txt'), 'deterministic payload\n');
+    const archive = path.join(root, 'out', 'seed.tar.zst');
+    createTarZst(archive, src, ['hello.txt']);
+    assert.equal(fs.existsSync(archive), true);
+    const baselineBytes = fs.readFileSync(archive);
+    assert.ok(baselineBytes.length > 0);
+    assert.deepEqual(fs.readdirSync(path.join(root, 'out')), ['seed.tar.zst']);
+
+    // Failure during tar (missing entry) must NOT destroy or truncate the existing valid archive!
+    assert.throws(() => createTarZst(archive, src, ['nonexistent-entry.txt']));
+    assert.deepEqual(fs.readFileSync(archive), baselineBytes);
+    assert.deepEqual(fs.readdirSync(path.join(root, 'out')), ['seed.tar.zst']);
+  } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

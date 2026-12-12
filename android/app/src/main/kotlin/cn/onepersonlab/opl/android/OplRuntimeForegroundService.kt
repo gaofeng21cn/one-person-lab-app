@@ -34,6 +34,8 @@ class OplRuntimeForegroundService : Service() {
     @Volatile private var healthCheckStarted = false
     @Volatile private var consecutiveHealthFailures = 0
     @Volatile private var healthyTickCount = 0
+    @Volatile private var activeGeneration: Long = 0L
+    @Volatile private var latestStartId: Int = 0
     @Volatile private var lastRemoteNotificationText: String? = null
     @Volatile private var lastPostedNotificationText: String? = null
     @Volatile private var lastWakeLockAcquiredElapsedMs: Long = 0L
@@ -46,9 +48,13 @@ class OplRuntimeForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (startId > 0) {
+            latestStartId = startId
+        }
         when (intent?.action) {
             ACTION_STOP -> stopFromNotification(startId)
             ACTION_TRANSFER_START -> {
+                activeGeneration = nextSessionGeneration()
                 finishing = false
                 explicitStopRequested = false
                 transferActive = true
@@ -70,7 +76,7 @@ class OplRuntimeForegroundService : Service() {
                 val runtimeWillBoot = intent.getBooleanExtra(EXTRA_RUNTIME_WILL_BOOT, false)
                 val status = LocalRuntimeOwner.manager(this).snapshot().status
                 if (shouldFinishAfterTransfer(runtimeWillBoot, status)) {
-                    finishForegroundService(startId)
+                    finishForegroundService(startId, activeGeneration)
                 } else {
                     acquireLocks()
                     updateNotification(
@@ -83,6 +89,7 @@ class OplRuntimeForegroundService : Service() {
                 }
             }
             ACTION_RUNNING -> {
+                activeGeneration = nextSessionGeneration()
                 finishing = false
                 explicitStopRequested = false
                 transferActive = false
@@ -91,11 +98,13 @@ class OplRuntimeForegroundService : Service() {
                 acquireLocks()
                 updateNotification(resolveRunningNotificationText(lastRemoteNotificationText))
             }
-            ACTION_FINISH -> finishForegroundService(startId)
+            ACTION_FINISH -> finishForegroundService(startId, activeGeneration)
             ACTION_START, null -> {
+                activeGeneration = nextSessionGeneration()
                 finishing = false
                 explicitStopRequested = false
                 transferActive = false
+                consecutiveHealthFailures = 0
                 lastRemoteNotificationText = null
                 startForegroundNotification("正在启动 One Person Lab 内核…")
             }
@@ -106,17 +115,23 @@ class OplRuntimeForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onTimeout(startId: Int, foregroundServiceType: Int) {
+        val timeoutGen = activeGeneration
         releaseLocks()
         stopRuntimeSynchronously()
-        finishForegroundService(startId)
+        finishForegroundService(startId, timeoutGen)
     }
 
     override fun onDestroy() {
+        val destroyGen = activeGeneration
         worker.shutdownNow()
         releaseLocks()
         val snapshot = LocalRuntimeOwner.manager(this).snapshot()
-        if (shouldStopRuntimeOnDestroy(finishing, explicitStopRequested, snapshot.status)) {
-            Thread({ stopRuntimeSynchronously() }, "opl-app-runtime-cleanup").apply {
+        if (shouldStopRuntimeOnDestroy(finishing, explicitStopRequested, snapshot.status, destroyGen, currentSessionGeneration())) {
+            Thread({
+                if (shouldHonorAsyncFinish(destroyGen, currentSessionGeneration())) {
+                    stopRuntimeSynchronously()
+                }
+            }, "opl-app-runtime-cleanup").apply {
                 isDaemon = true
                 start()
             }
@@ -186,14 +201,18 @@ class OplRuntimeForegroundService : Service() {
     }
 
     private fun stopFromNotification(startId: Int) {
+        val expectedGen = activeGeneration
         worker.execute {
+            if (!shouldHonorAsyncFinish(expectedGen, activeGeneration)) return@execute
             stopRuntimeSynchronously()
             runCatching { LocalRuntimeOwner.manager(this).refresh() }
-            runOnUiThread { finishForegroundService(startId) }
+            runOnUiThread { finishForegroundService(startId, expectedGen) }
         }
     }
 
     private fun checkRuntimeHealth() {
+        val expectedGen = activeGeneration
+        val expectedStartId = latestStartId
         if (finishing) return
         if (shouldSkipHealthCheckDuringTransfer(transferActive)) {
             consecutiveHealthFailures = 0
@@ -202,6 +221,7 @@ class OplRuntimeForegroundService : Service() {
         }
         val manager = LocalRuntimeOwner.manager(this)
         val snapshot = runCatching { manager.health(publishFailure = false) }.getOrNull()
+        if (!shouldHonorAsyncFinish(expectedGen, activeGeneration)) return
         if (snapshot?.status == LocalRuntimeStatus.RUNNING) {
             consecutiveHealthFailures = 0
             renewWakeLockIfNeeded()
@@ -224,9 +244,18 @@ class OplRuntimeForegroundService : Service() {
                     reconciled.reasonCode == "account_required" -> "本机内核运行中 · 等待登录 OPL 账号"
                     else -> "本机内核运行中 · 正在保持远控连线…"
                 }
-                lastRemoteNotificationText = notificationText
+                if (shouldHonorAsyncFinish(expectedGen, activeGeneration)) {
+                    lastRemoteNotificationText = notificationText
+                }
             }
-            updateNotification(notificationText)
+            if (shouldHonorAsyncFinish(expectedGen, activeGeneration)) {
+                updateNotification(notificationText)
+            }
+            return
+        }
+        if (finishing || shouldSkipHealthCheckDuringTransfer(transferActive) ||
+            !shouldHonorAsyncFinish(expectedGen, activeGeneration)
+        ) {
             return
         }
         val failures = ++consecutiveHealthFailures
@@ -234,10 +263,11 @@ class OplRuntimeForegroundService : Service() {
             updateNotification("本机内核响应较慢，正在重试健康检查（$failures/3）…")
             return
         }
+        if (!shouldHonorAsyncFinish(expectedGen, activeGeneration)) return
         runCatching { manager.health(publishFailure = true) }
         stopRuntimeSynchronously()
         runCatching { manager.refresh() }
-        runOnUiThread { finishForegroundService(0) }
+        runOnUiThread { finishForegroundService(expectedStartId, expectedGen) }
     }
 
     private fun stopRuntimeSynchronously() {
@@ -298,14 +328,16 @@ class OplRuntimeForegroundService : Service() {
         wifiLock = null
     }
 
-    private fun finishForegroundService(startId: Int) {
+    private fun finishForegroundService(startId: Int, expectedGeneration: Long? = null) {
+        if (!shouldHonorAsyncFinish(expectedGeneration, activeGeneration)) return
         finishing = true
         transferActive = false
         lastRemoteNotificationText = null
         lastPostedNotificationText = null
         releaseLocks()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        if (startId > 0) stopSelfResult(startId) else stopSelf()
+        val targetStartId = resolveStopStartId(startId, latestStartId)
+        if (targetStartId > 0) stopSelfResult(targetStartId) else stopSelf()
     }
 
     private fun runOnUiThread(action: () -> Unit) {
@@ -340,7 +372,18 @@ class OplRuntimeForegroundService : Service() {
         private const val ACTION_TRANSFER_FINISH = "cn.onepersonlab.opl.android.action.TRANSFER_FINISH"
         private const val EXTRA_TRANSFER_TEXT = "cn.onepersonlab.opl.android.extra.TRANSFER_TEXT"
         private const val EXTRA_RUNTIME_WILL_BOOT = "cn.onepersonlab.opl.android.extra.RUNTIME_WILL_BOOT"
+        private val sessionGenerationSequence = java.util.concurrent.atomic.AtomicLong(0L)
         @Volatile private var explicitStopRequested = false
+
+        internal fun nextSessionGeneration(): Long = sessionGenerationSequence.incrementAndGet()
+
+        internal fun currentSessionGeneration(): Long = sessionGenerationSequence.get()
+
+        internal fun shouldHonorAsyncFinish(expectedGeneration: Long?, activeGeneration: Long): Boolean =
+            expectedGeneration == null || (expectedGeneration > 0L && expectedGeneration == activeGeneration)
+
+        internal fun resolveStopStartId(explicitStartId: Int, latestStartId: Int): Int =
+            if (explicitStartId > 0) explicitStartId else latestStartId
 
         internal fun shouldSkipHealthCheckDuringTransfer(transferActive: Boolean): Boolean = transferActive
 
@@ -372,7 +415,11 @@ class OplRuntimeForegroundService : Service() {
             finishing: Boolean,
             explicitStopRequested: Boolean,
             status: LocalRuntimeStatus,
-        ): Boolean = !finishing && !explicitStopRequested && status == LocalRuntimeStatus.RUNNING
+            serviceGeneration: Long = 1L,
+            latestProcessGeneration: Long = serviceGeneration,
+        ): Boolean = !finishing && !explicitStopRequested &&
+            status == LocalRuntimeStatus.RUNNING &&
+            shouldHonorAsyncFinish(serviceGeneration, latestProcessGeneration)
 
         internal fun resolveRunningNotificationText(lastRemoteText: String?): String =
             lastRemoteText ?: "本机内核正在运行（支持全屏工作台与跨设备远控）"

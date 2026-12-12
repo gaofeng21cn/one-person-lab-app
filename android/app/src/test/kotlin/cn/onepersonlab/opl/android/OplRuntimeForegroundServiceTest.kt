@@ -140,4 +140,41 @@ class OplRuntimeForegroundServiceTest {
             ),
         )
     }
+
+    @Test
+    fun fencesStaleAsyncSessionFinishCallbacksAgainstNewerGeneration() {
+        val gen1 = OplRuntimeForegroundService.nextSessionGeneration()
+        val gen2 = OplRuntimeForegroundService.nextSessionGeneration()
+        assertTrue(gen2 > gen1)
+
+        // Matching generation is honored; stale generation from older session is rejected (SM-050).
+        assertTrue(OplRuntimeForegroundService.shouldHonorAsyncFinish(gen2, gen2))
+        assertFalse(OplRuntimeForegroundService.shouldHonorAsyncFinish(gen1, gen2))
+        assertFalse(OplRuntimeForegroundService.shouldHonorAsyncFinish(0L, gen2))
+        assertTrue(OplRuntimeForegroundService.shouldHonorAsyncFinish(null, gen2))
+
+        // onDestroy from superseded generation must NOT kill runtime started by gen2.
+        assertFalse(
+            OplRuntimeForegroundService.shouldStopRuntimeOnDestroy(
+                finishing = false,
+                explicitStopRequested = false,
+                status = LocalRuntimeStatus.RUNNING,
+                serviceGeneration = gen1,
+                latestProcessGeneration = gen2,
+            ),
+        )
+        assertTrue(
+            OplRuntimeForegroundService.shouldStopRuntimeOnDestroy(
+                finishing = false,
+                explicitStopRequested = false,
+                status = LocalRuntimeStatus.RUNNING,
+                serviceGeneration = gen2,
+                latestProcessGeneration = gen2,
+            ),
+        )
+
+        // Explicit startId takes precedence; startId == 0 falls back to latestStartId for stopSelfResult.
+        assertEquals(7, OplRuntimeForegroundService.resolveStopStartId(0, 7))
+        assertEquals(5, OplRuntimeForegroundService.resolveStopStartId(5, 7))
+    }
 }

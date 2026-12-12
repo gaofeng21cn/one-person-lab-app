@@ -46,19 +46,36 @@ class RuntimeInstallStore(private val directory: File) {
             }
             AndroidRuntimeArtifactVerifier.verifyAndExtract(manifest, signature, archive, File(staging, "rootfs"))
             Files.deleteIfExists(archive.toPath())
-            File(staging, "manifest.json").writeBytes(manifest)
-            File(staging, "manifest.json.sig").writeBytes(signature)
+            writeDurableBytes(File(staging, "manifest.json"), manifest)
+            writeDurableBytes(File(staging, "manifest.json.sig"), signature)
 
             // Keep the serving directory intact until the complete new copy has its own pointer.
             Files.move(staging.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            val priorPreviousName = readPointer(PREVIOUS_POINTER)
+            val shouldRecordPrevious = previousActiveName != null &&
+                previousActiveName != target.name &&
+                !previousActiveName.startsWith("$version@")
             try {
-                writePointer(ACTIVE_POINTER, target.name)
-                if (previousActiveName != null && previousActiveName != target.name &&
-                    !previousActiveName.startsWith("$version@")
-                ) {
-                    writePointer(PREVIOUS_POINTER, previousActiveName)
+                if (shouldRecordPrevious) {
+                    writePointer(PREVIOUS_POINTER, previousActiveName!!)
                 }
+                beforeActivePointerSwitchHook?.invoke(target.name)
+                writePointer(ACTIVE_POINTER, target.name)
             } catch (error: Throwable) {
+                runCatching {
+                    if (previousActiveName != null) {
+                        writePointer(ACTIVE_POINTER, previousActiveName)
+                    } else {
+                        Files.deleteIfExists(File(directory, ACTIVE_POINTER).toPath())
+                    }
+                }
+                runCatching {
+                    if (priorPreviousName != null) {
+                        writePointer(PREVIOUS_POINTER, priorPreviousName)
+                    } else {
+                        Files.deleteIfExists(File(directory, PREVIOUS_POINTER).toPath())
+                    }
+                }
                 deleteRuntimeTree(target.toPath())
                 throw error
             }
@@ -183,6 +200,13 @@ class RuntimeInstallStore(private val directory: File) {
         return InstalledRuntime(parsed, rootfs)
     }
 
+    private fun writeDurableBytes(file: File, bytes: ByteArray) {
+        FileOutputStream(file).use { output ->
+            output.write(bytes)
+            output.fd.sync()
+        }
+    }
+
     private fun writePointer(pointerName: String, version: String) {
         val temporary = File(directory, ".active-${UUID.randomUUID()}")
         try {
@@ -196,6 +220,9 @@ class RuntimeInstallStore(private val directory: File) {
             Files.deleteIfExists(temporary.toPath())
         }
     }
+
+    @Volatile
+    internal var beforeActivePointerSwitchHook: ((String) -> Unit)? = null
 
     private fun moveOrCopyBounded(source: File, target: File, expectedBytes: Long) {
         require(!Files.isSymbolicLink(source.toPath())) { "Runtime artifact cannot be a symbolic link" }

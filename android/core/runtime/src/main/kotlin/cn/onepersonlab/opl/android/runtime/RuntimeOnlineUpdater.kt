@@ -366,37 +366,39 @@ object RuntimeOnlineUpdater {
         val stagingDir = File(cacheDir, "runtime-download").apply { mkdirs() }
         val ext = if (candidate.manifest.artifactName.endsWith(".tar.zst")) ".tar.zst" else ".tar.gz"
         val partFile = File(stagingDir, "opl-runtime-${candidate.manifest.artifactSha256}$ext.part")
-        cleanupStalePartFiles(stagingDir, partFile.name)
+        return withSingleFlightPartLock(partFile) {
+            cleanupStalePartFiles(stagingDir, partFile.name)
 
-        val expectedBytes = candidate.manifest.artifactBytes
-        if (partFile.isFile && partFile.length() > expectedBytes) {
-            partFile.delete()
-        }
-        val activeSourceLabel = downloadArchiveWithRouting(
-            rawUrls = listOfNotNull(candidate.archiveUrl, candidate.fallbackArchiveUrl).distinct(),
-            partFile = partFile,
-            expectedBytes = expectedBytes,
-            initialSourceLabel = candidate.sourceLabel,
-            policy = AdaptiveDownloadPolicy(),
-            urlValidator = ::isAllowlistedUrl,
-            onProgress = onProgress,
-        )
+            val expectedBytes = candidate.manifest.artifactBytes
+            if (partFile.isFile && partFile.length() > expectedBytes) {
+                partFile.delete()
+            }
+            val activeSourceLabel = downloadArchiveWithRouting(
+                rawUrls = listOfNotNull(candidate.archiveUrl, candidate.fallbackArchiveUrl).distinct(),
+                partFile = partFile,
+                expectedBytes = expectedBytes,
+                initialSourceLabel = candidate.sourceLabel,
+                policy = AdaptiveDownloadPolicy(),
+                urlValidator = ::isAllowlistedUrl,
+                onProgress = onProgress,
+            )
 
-        onProgress(
-            RuntimeDownloadProgress(
-                stage = "verifying",
-                downloadedBytes = expectedBytes,
-                totalBytes = expectedBytes,
-                bytesPerSecond = 0L,
-                resumed = false,
-                sourceLabel = activeSourceLabel,
-            ),
-        )
-        return try {
-            manager.install(candidate.manifestBytes, candidate.signatureBytes, partFile, moveSource = true)
-        } catch (error: Throwable) {
-            partFile.delete()
-            throw error
+            onProgress(
+                RuntimeDownloadProgress(
+                    stage = "verifying",
+                    downloadedBytes = expectedBytes,
+                    totalBytes = expectedBytes,
+                    bytesPerSecond = 0L,
+                    resumed = false,
+                    sourceLabel = activeSourceLabel,
+                ),
+            )
+            try {
+                manager.install(candidate.manifestBytes, candidate.signatureBytes, partFile, moveSource = true)
+            } catch (error: Throwable) {
+                partFile.delete()
+                throw error
+            }
         }
     }
 
@@ -511,9 +513,29 @@ object RuntimeOnlineUpdater {
         throw (lastError ?: IOException("下载运行环境失败"))
     }
 
-    private fun cleanupStalePartFiles(stagingDir: File, keepName: String) {
-        stagingDir.listFiles().orEmpty().forEach { file ->
-            if (file.isFile && file.name != keepName) {
+    private val runtimePartFlightLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private val activeRuntimePartPaths = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val stagingCleanupLock = Any()
+
+    internal fun <T> withSingleFlightPartLock(partFile: File, block: () -> T): T {
+        val partKey = runCatching { partFile.canonicalFile.absolutePath }.getOrDefault(partFile.absolutePath)
+        val mutex = runtimePartFlightLocks.computeIfAbsent(partKey) { Any() }
+        return synchronized(mutex) {
+            activeRuntimePartPaths.add(partKey)
+            try {
+                block()
+            } finally {
+                activeRuntimePartPaths.remove(partKey)
+            }
+        }
+    }
+
+    internal fun cleanupStalePartFiles(stagingDir: File, keepName: String) {
+        synchronized(stagingCleanupLock) {
+            stagingDir.listFiles().orEmpty().forEach { file ->
+                if (!file.isFile || file.name == keepName) return@forEach
+                val canonicalPath = runCatching { file.canonicalFile.absolutePath }.getOrDefault(file.absolutePath)
+                if (canonicalPath in activeRuntimePartPaths) return@forEach
                 file.delete()
             }
         }

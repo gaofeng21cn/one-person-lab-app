@@ -91,23 +91,35 @@ export function withVerifiedPinnedArchive(input, consume) {
   }
 }
 
+function fsyncFile(filePath: string) {
+  const fd = fs.openSync(filePath, 'r+');
+  try {
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 export function createTarZst(archivePath, cwd, entries = ['.']) {
   fs.mkdirSync(path.dirname(archivePath), { recursive: true });
-  fs.rmSync(archivePath, { force: true });
-  const tarPath = `${archivePath}.tar`;
-  fs.rmSync(tarPath, { force: true });
+  const suffix = `${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}`;
+  const tarPath = `${archivePath}.${suffix}.tar`;
+  const tmpArchivePath = `${archivePath}.${suffix}.tmp`;
   try {
     run('tar', ['-cf', tarPath, '-C', cwd, ...entries], {
       env: { ...process.env, COPYFILE_DISABLE: '1' },
     });
     const zstdPath = findExecutable('zstd');
     if (zstdPath) {
-      run(zstdPath, ['-q', '-T0', '-f', tarPath, '-o', archivePath]);
+      run(zstdPath, ['-q', '-T0', '-f', tarPath, '-o', tmpArchivePath]);
     } else {
-      fs.writeFileSync(archivePath, zlib.zstdCompressSync(fs.readFileSync(tarPath)));
+      fs.writeFileSync(tmpArchivePath, zlib.zstdCompressSync(fs.readFileSync(tarPath)));
     }
+    fsyncFile(tmpArchivePath);
+    fs.renameSync(tmpArchivePath, archivePath);
   } finally {
     fs.rmSync(tarPath, { force: true });
+    fs.rmSync(tmpArchivePath, { force: true });
   }
 }
 
