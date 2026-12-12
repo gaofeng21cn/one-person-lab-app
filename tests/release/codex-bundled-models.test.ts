@@ -19,14 +19,14 @@ test('bundled refresh adds new official models, removes stale entries and exclud
   const configuredDefault = before.codex.auto_model_policy.configured_default.model;
   const next = projectBundledCodexModels(source, parseBundledCodexModels({ models: [
     row('codex-future', 'Future Official'),
-    row(configuredDefault, 'GPT-6.2-Astra'),
+    row(configuredDefault, 'GPT-6.3-Astra'),
     row('internal-preview', 'Internal Preview', 'hide'),
   ] }));
   const defaultAgyModel = before.agy?.default_model || 'gemini-4-neon';
   const defaultAgyEffort = before.agy?.default_reasoning_effort || 'xhigh';
   assert.deepEqual(next.codex.auto_model_policy.frontier_model_preference_order, [configuredDefault, 'codex-future']);
   assert.deepEqual(next.gui.home.codex_model_display_options.visible_models, [
-    { id: configuredDefault, label_zh: '6.2 Astra', label_en: '6.2 Astra' },
+    { id: configuredDefault, label_zh: '6.3 Astra', label_en: '6.3 Astra' },
     { id: 'codex-future', label_zh: 'Future Official', label_en: 'Future Official' },
   ]);
   assert.deepEqual(next.codex.auto_model_policy.configured_default, before.codex.auto_model_policy.configured_default);
@@ -41,7 +41,7 @@ test('bundled refresh adds new official models, removes stale entries and exclud
 
 test('bundled refresh does not silently replace an App default removed or hidden upstream', () => {
   const configuredDefault = profile().codex.auto_model_policy.configured_default.model;
-  for (const models of [[row('another', 'Another')], [row(configuredDefault, 'GPT-6.2-Astra', 'hide')]]) {
+  for (const models of [[row('another', 'Another')], [row(configuredDefault, 'GPT-6.3-Astra', 'hide')]]) {
     assert.throws(() => projectBundledCodexModels(profile(), models), /review the default policy explicitly/);
   }
 });

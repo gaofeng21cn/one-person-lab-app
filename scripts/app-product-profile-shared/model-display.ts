@@ -7,6 +7,7 @@ export const expectedReasoningLabels = {
   xhigh: { zh: '超高', en: 'Extra high' },
   max: { zh: '最高', en: 'Maximum' },
   ultra: { zh: '极高', en: 'Ultra' },
+  persistent: { zh: '持久', en: 'Persistent' },
 };
 
 export type GuiLike = NonNullable<ProductProfileLike['gui']>;

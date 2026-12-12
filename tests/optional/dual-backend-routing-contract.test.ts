@@ -58,14 +58,14 @@ test('app product profile enforces dual-backend model routing without exposing b
 test("projectBundledCodexModels keeps static visible_models purely Codex while preserving gemini-4-neon xhigh override", () => {
   const profile = readAppProductProfile();
   const projected = projectBundledCodexModels(profile as unknown as Record<string, any>, [
-    { slug: "gpt-6.2-astra", display_name: "GPT-6.2 Astra", visibility: "list" },
+    { slug: "gpt-6.3-astra", display_name: "GPT-6.3 Astra", visibility: "list" },
     { slug: "gpt-6.2-sol", display_name: "GPT-6.2 Sol", visibility: "list" },
   ]);
 
   const visibleIds = projected.gui.home.codex_model_display_options.visible_models.map((item: { id: string }) => item.id);
-  assert.deepEqual(visibleIds, ["gpt-6.2-astra", "gpt-6.2-sol"]);
+  assert.deepEqual(visibleIds, ["gpt-6.3-astra", "gpt-6.2-sol"]);
   assert.deepEqual(projected.codex.auto_model_policy.frontier_model_preference_order, [
-    "gpt-6.2-astra",
+    "gpt-6.3-astra",
     "gpt-6.2-sol",
   ]);
   assert.equal(
