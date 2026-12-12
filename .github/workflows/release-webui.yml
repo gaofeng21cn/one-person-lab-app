@@ -214,6 +214,7 @@ jobs:
           trap cleanup_frozen_seed EXIT
           docker build \
             --platform "linux/${{ matrix.architecture }}" \
+            --build-arg "OPL_APP_VERSION=${{ needs.prepare.outputs.version }}" \
             --build-arg "OPL_FRAMEWORK_REF=${{ needs.prepare.outputs.framework_ref }}" \
             --build-arg "OPL_APP_REF=${{ needs.prepare.outputs.app_ref }}" \
             --build-arg "OPL_SOURCE_REVISION=${{ needs.prepare.outputs.shell_ref }}" \
