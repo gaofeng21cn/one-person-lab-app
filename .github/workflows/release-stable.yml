@@ -837,14 +837,13 @@ jobs:
           node -e "require('node:fs').appendFileSync(process.env.GITHUB_ENV, 'OPL_RELEASE_DEPENDENCY_MANIFEST=' + process.argv[1] + '\n')" "$manifest_path"
           if [ -z "${OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE:-}" ]; then
             mkdir -p fleet-bridge-win
-            if gh release download --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
-              --pattern "OPL-Fleet-Bridge-Windows-Embedded.zip" \
-              --pattern "OPL-Fleet-Bridge-Windows-Embedded.manifest.json" \
-              --dir fleet-bridge-win --clobber 2>/dev/null; then
-              if [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip" ] && [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json" ]; then
-                export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip"
-                export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json"
-              fi
+            node --experimental-strip-types scripts/fetch-fleet-bridge-embedded.ts \
+              --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
+              --platform win32 \
+              --output-dir fleet-bridge-win || true
+            if [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip" ] && [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json" ]; then
+              export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip"
+              export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json"
             fi
           fi
           OPL_RELEASE_DEPENDENCY_MANIFEST="$manifest_path" \
@@ -3042,14 +3041,13 @@ jobs:
           node -e "require('node:fs').appendFileSync(process.env.GITHUB_ENV, 'OPL_RELEASE_DEPENDENCY_MANIFEST=' + process.argv[1] + '\n')" "$manifest_path"
           if [ -z "${OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE:-}" ]; then
             mkdir -p fleet-bridge-win
-            if gh release download --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
-              --pattern "OPL-Fleet-Bridge-Windows-Embedded.zip" \
-              --pattern "OPL-Fleet-Bridge-Windows-Embedded.manifest.json" \
-              --dir fleet-bridge-win --clobber 2>/dev/null; then
-              if [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip" ] && [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json" ]; then
-                export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip"
-                export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json"
-              fi
+            node --experimental-strip-types scripts/fetch-fleet-bridge-embedded.ts \
+              --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
+              --platform win32 \
+              --output-dir fleet-bridge-win || true
+            if [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip" ] && [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json" ]; then
+              export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip"
+              export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json"
             fi
           fi
           OPL_RELEASE_DEPENDENCY_MANIFEST="$manifest_path" \

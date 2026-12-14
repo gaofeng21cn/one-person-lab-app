@@ -11,6 +11,8 @@ import {
   type FetchExecFn,
 } from '../../scripts/fetch-fleet-bridge-embedded.ts';
 
+const appRoot = path.resolve(import.meta.dirname, '../..');
+
 function buildFixturePair(dir: string, platform: 'darwin' | 'win32', content = 'embedded-bridge-archive', build = '42') {
   fs.mkdirSync(dir, { recursive: true });
   const { archiveName, manifestName } = fleetBridgeAssetNames(platform);
@@ -169,4 +171,63 @@ test('pruneCachedTags removes oldest tags beyond retention limit and fails open 
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('fetchFleetBridgeEmbedded dynamically discovers latest release from edge mirror and verifies self-describing manifest', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-fb-mirror-open-'));
+  try {
+    const stage = path.join(root, 'stage');
+    const fixture = buildFixturePair(stage, 'darwin', 'slim-dynamic-embedded-bytes', '1020300');
+    const mirrorOrigin = ['https:', '', 'dl.medopl.com'].join('/');
+
+    const result = fetchFleetBridgeEmbedded({
+      repo: 'gaofeng21cn/opl-fleet-bridge',
+      platform: 'darwin',
+      outputDir: path.join(root, 'out'),
+      mirrorOrigin,
+      execFn: (cmd, args) => {
+        assert.equal(cmd, 'curl');
+        assert.ok(args.includes('--http1.1'));
+        const outIdx = args.indexOf('-o');
+        if (outIdx === -1) {
+          return {
+            status: 0,
+            stdout: JSON.stringify({ tag_name: 'v1.2.3', draft: false }),
+            stderr: '',
+          };
+        }
+        const dest = args[outIdx + 1]!;
+        if (dest.endsWith('.manifest.json')) {
+          fs.copyFileSync(path.join(stage, fixture.manifestName), dest);
+        } else {
+          fs.copyFileSync(path.join(stage, fixture.archiveName), dest);
+        }
+        return { status: 0, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(result.status, 'downloaded');
+    assert.equal(result.tag, 'v1.2.3');
+    assert.equal(result.sha256, fixture.sha256);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Fleet Bridge integration stays open and lock-free across contracts, workflows, and install.sh', () => {
+  assert.equal(
+    fs.existsSync(path.join(appRoot, 'contracts', 'fleet-bridge-embedded-lock.json')),
+    false,
+    'one-person-lab-app must not maintain a static cross-repo Fleet Bridge lockfile',
+  );
+  for (const wf of ['release-stable.yml', 'release-nightly.yml']) {
+    const wfText = fs.readFileSync(path.join(appRoot, '.github', 'workflows', wf), 'utf8');
+    assert.doesNotMatch(wfText, /--lock-file/);
+    assert.match(wfText, /scripts\/fetch-fleet-bridge-embedded\.ts/);
+  }
+  const installerText = fs.readFileSync(path.join(appRoot, 'install.sh'), 'utf8');
+  const fnBlock = /install_fleet_bridge\(\)\s*\([\s\S]*?\n\)/.exec(installerText)?.[0] ?? '';
+  assert.ok(fnBlock.length > 0, 'install_fleet_bridge() must exist in install.sh');
+  assert.match(fnBlock, /download_release_record latest/);
+  assert.doesNotMatch(fnBlock, /local version='v\d+\.\d+\.\d+'/);
+  assert.doesNotMatch(fnBlock, /local sha256='[0-9a-f]{64}'/);
 });

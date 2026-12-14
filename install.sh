@@ -934,7 +934,7 @@ download_release_record() {
     }
     api_path="repos/$OPL_APP_RELEASE_REPO/releases/tags/$selector"
   fi
-  if [ "$OPL_APP_RELEASE_REPO" = "gaofeng21cn/one-person-lab-app" ] \
+  if { [ "$OPL_APP_RELEASE_REPO" = "gaofeng21cn/one-person-lab-app" ] || [ "$OPL_APP_RELEASE_REPO" = "gaofeng21cn/opl-fleet-bridge" ]; } \
     && [ "${OPL_DISABLE_MIRROR:-0}" != "1" ] \
     && [ -n "${OPL_MIRROR_BASE_URL%/}" ]; then
     if curl --connect-timeout 8 --max-time 30 -fsSL \
@@ -1947,28 +1947,36 @@ copy_app_from_dmg() {
 }
 
 install_fleet_bridge() (
-  local version='v1.0.0'
-  local sha256='7cb78830eb51646ba34426d9b6de91bf862a1bce725e86e23e6f90cf39d02386'
   local base="$STABLE_MACOS_WORK_DIR/fleet-bridge"
   local mount_dir="$base/mount"
+  local record_path="$base/fleet-bridge-release.json"
   local dmg="$base/OPL-Fleet-Bridge.dmg"
   local bundle="$mount_dir/OPL Fleet Bridge.app"
   local developer='anchor apple generic and certificate leaf[subject.OU] = "SVVC4TA784" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
   local identifier='identifier "io.github.gaofeng21cn.opl-fleet-bridge"'
-  local mounted=0
+  local mounted=0 version='' sha256='' expected_size='' github_bridge_url='' mirror_bridge_url=''
 
-  local github_bridge_url="https://github.com/gaofeng21cn/opl-fleet-bridge/releases/download/$version/OPL-Fleet-Bridge.dmg"
-  local mirror_bridge_url=''
   trap 'if [ "$mounted" = 1 ]; then hdiutil detach "$mount_dir" >/dev/null 2>&1 || true; fi' EXIT
   mkdir -p "$mount_dir" || return 1
+  OPL_APP_RELEASE_REPO='gaofeng21cn/opl-fleet-bridge' download_release_record latest "$record_path" || return 1
+  [ "$(release_record_value "$record_path" draft)" = 'false' ] || return 1
+  version=$(release_record_value "$record_path" tag_name) || return 1
+  validate_release_tag "$version" || return 1
+  resolve_release_asset "$record_path" 'OPL-Fleet-Bridge.dmg' || return 1
+  sha256="$RELEASE_ASSET_SHA256"
+  expected_size="$RELEASE_ASSET_SIZE_BYTES"
+  github_bridge_url="https://github.com/gaofeng21cn/opl-fleet-bridge/releases/download/$version/OPL-Fleet-Bridge.dmg"
+  [ "$RELEASE_ASSET_URL" = "$github_bridge_url" ] || return 1
+
   if ! (mirror_bridge_url=$(mirror_url_for_release_asset "$github_bridge_url") \
-    && curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-      --connect-timeout 10 --max-time 120 "$mirror_bridge_url" -o "$dmg" 2>/dev/null); then
+    && curl --http1.1 --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+      --connect-timeout 10 --max-time 180 "$mirror_bridge_url" -o "$dmg" 2>/dev/null); then
     rm -f "$dmg"
-    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-      --connect-timeout 10 --max-time 120 "$github_bridge_url" -o "$dmg" || return 1
+    curl --http1.1 --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+      --connect-timeout 10 --max-time 180 "$github_bridge_url" -o "$dmg" || return 1
   fi
-  printf '%s  %s\n' "$sha256" "$dmg" | /usr/bin/shasum -a 256 -c --status || return 1
+  verify_file_sha256 "$dmg" "$sha256" 'OPL Fleet Bridge DMG' || return 1
+  verify_file_size "$dmg" "$expected_size" 'OPL Fleet Bridge DMG' || return 1
   /usr/bin/codesign --verify --strict -R "=$developer" "$dmg" || return 1
   hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "$dmg" >/dev/null || return 1
   mounted=1

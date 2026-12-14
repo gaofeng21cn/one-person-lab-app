@@ -32,6 +32,8 @@ export type FetchFleetBridgeOptions = {
   platform: FleetBridgePlatform;
   outputDir: string;
   cacheDir?: string;
+  tag?: string;
+  mirrorOrigin?: string;
   maxCachedTags?: number;
   execFn?: FetchExecFn;
 };
@@ -43,6 +45,7 @@ export type FetchFleetBridgeResult =
 
 const EMBEDDED_SCHEMA = 'opl_fleet_bridge_embedded_bundle.v1';
 const SHA256_PATTERN = /^(?:sha256:)?[0-9a-f]{64}$/i;
+const DEFAULT_MIRROR_ORIGIN = ['https:', '', 'dl.medopl.com'].join('/');
 
 export function fleetBridgeAssetNames(platform: FleetBridgePlatform): FleetBridgeAssetNames {
   if (platform === 'darwin') {
@@ -68,7 +71,10 @@ export function sanitizeTagSegment(tag: string): string {
   return trimmed.replace(/[^A-Za-z0-9._-]+/g, '_');
 }
 
-export function verifyFleetBridgeArchivePair(archivePath: string, manifestPath: string): string {
+export function verifyFleetBridgeArchivePair(
+  archivePath: string,
+  manifestPath: string,
+): string {
   for (const file of [archivePath, manifestPath]) {
     const stat = fs.lstatSync(file, { throwIfNoEntry: false });
     if (!stat?.isFile() || stat.size === 0) {
@@ -179,23 +185,86 @@ function populateTagCache(
   }
 }
 
+function tryResolveLatestTagFromMirror(
+  mirrorOrigin: string,
+  repo: string,
+  execFn: FetchExecFn,
+): string {
+  const cleanMirror = mirrorOrigin.trim().replace(/\/+$/, '');
+  if (!cleanMirror) return '';
+  const url = `${cleanMirror}/github-api/repos/${repo}/releases/latest`;
+  const res = execFn(
+    'curl',
+    ['--http1.1', '-fsSL', '--connect-timeout', '8', '--max-time', '20', '-H', 'Accept: application/vnd.github+json', url],
+    { encoding: 'utf8' },
+  );
+  if (res.error || res.status !== 0 || !res.stdout) return '';
+  try {
+    const record = JSON.parse(res.stdout) as { tag_name?: unknown; draft?: unknown };
+    if (record?.draft === false && typeof record.tag_name === 'string' && record.tag_name.trim()) {
+      return record.tag_name.trim();
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+function tryDownloadFromEdgeMirror(
+  mirrorOrigin: string,
+  tag: string,
+  names: FleetBridgeAssetNames,
+  outputDir: string,
+  execFn: FetchExecFn,
+): boolean {
+  const cleanMirror = mirrorOrigin.trim().replace(/\/+$/, '');
+  if (!cleanMirror) return false;
+  for (const name of [names.manifestName, names.archiveName]) {
+    const url = `${cleanMirror}/fleet-bridge-releases/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
+    const dest = path.join(outputDir, name);
+    const res = execFn(
+      'curl',
+      ['--http1.1', '-fsSL', '--connect-timeout', '10', '--max-time', '180', '--retry', '2', '--retry-delay', '1', url, '-o', dest],
+      { encoding: 'utf8' },
+    );
+    if (res.error || res.status !== 0 || !fs.existsSync(dest)) {
+      fs.rmSync(path.join(outputDir, names.manifestName), { force: true });
+      fs.rmSync(path.join(outputDir, names.archiveName), { force: true });
+      return false;
+    }
+  }
+  return true;
+}
+
 export function fetchFleetBridgeEmbedded(options: FetchFleetBridgeOptions): FetchFleetBridgeResult {
+  const usingCustomExec = Boolean(options.execFn);
   const execFn = options.execFn ?? defaultExec;
   const names = fleetBridgeAssetNames(options.platform);
   const outputDir = path.resolve(options.outputDir);
   const cacheDir = options.cacheDir?.trim() ? path.resolve(options.cacheDir.trim()) : '';
   const maxCachedTags = options.maxCachedTags ?? 2;
 
-  const viewRes = execFn(
-    'gh',
-    ['release', 'view', '--repo', options.repo, '--json', 'tagName', '--jq', '.tagName'],
-    { encoding: 'utf8' },
-  );
-  const tag = (viewRes.stdout ?? '').trim();
-  if (viewRes.error || viewRes.status !== 0 || !tag) {
-    const detail = (viewRes.stderr || viewRes.error?.message || `exit ${viewRes.status}`).trim();
-    console.error(`Warning: failed to resolve latest release tag for ${options.repo}: ${detail}`);
-    return { status: 'unavailable', reason: detail || 'release_lookup_failed' };
+  const mirrorOrigin = options.mirrorOrigin !== undefined
+    ? options.mirrorOrigin
+    : (!usingCustomExec && options.repo.toLowerCase() === 'gaofeng21cn/opl-fleet-bridge' ? DEFAULT_MIRROR_ORIGIN : '');
+  const mirrorEnabled = Boolean(mirrorOrigin && process.env.OPL_DISABLE_MIRROR !== '1');
+
+  let tag = options.tag?.trim() || '';
+  if (!tag && mirrorEnabled) {
+    tag = tryResolveLatestTagFromMirror(mirrorOrigin, options.repo, execFn);
+  }
+  if (!tag) {
+    const viewRes = execFn(
+      'gh',
+      ['release', 'view', '--repo', options.repo, '--json', 'tagName', '--jq', '.tagName'],
+      { encoding: 'utf8' },
+    );
+    tag = (viewRes.stdout ?? '').trim();
+    if (viewRes.error || viewRes.status !== 0 || !tag) {
+      const detail = (viewRes.stderr || viewRes.error?.message || `exit ${viewRes.status}`).trim();
+      console.error(`Warning: failed to resolve latest release tag for ${options.repo}: ${detail}`);
+      return { status: 'unavailable', reason: detail || 'release_lookup_failed' };
+    }
   }
 
   let safeTag: string;
@@ -233,28 +302,35 @@ export function fetchFleetBridgeEmbedded(options: FetchFleetBridgeOptions): Fetc
   }
 
   fs.mkdirSync(outputDir, { recursive: true });
-  const downloadRes = execFn(
-    'gh',
-    [
-      'release',
-      'download',
-      tag,
-      '--repo',
-      options.repo,
-      '--pattern',
-      names.archiveName,
-      '--pattern',
-      names.manifestName,
-      '--dir',
-      outputDir,
-      '--clobber',
-    ],
-    { encoding: 'utf8' },
-  );
-  if (downloadRes.error || downloadRes.status !== 0) {
-    const detail = (downloadRes.stderr || downloadRes.error?.message || `exit ${downloadRes.status}`).trim();
-    console.error(`Warning: failed to download Fleet Bridge assets for ${options.repo}@${tag}: ${detail}`);
-    return { status: 'unavailable', reason: detail || 'release_download_failed' };
+  let downloadedViaMirror = false;
+  if (mirrorEnabled) {
+    downloadedViaMirror = tryDownloadFromEdgeMirror(mirrorOrigin, tag, names, outputDir, execFn);
+  }
+
+  if (!downloadedViaMirror) {
+    const downloadRes = execFn(
+      'gh',
+      [
+        'release',
+        'download',
+        tag,
+        '--repo',
+        options.repo,
+        '--pattern',
+        names.archiveName,
+        '--pattern',
+        names.manifestName,
+        '--dir',
+        outputDir,
+        '--clobber',
+      ],
+      { encoding: 'utf8' },
+    );
+    if (downloadRes.error || downloadRes.status !== 0) {
+      const detail = (downloadRes.stderr || downloadRes.error?.message || `exit ${downloadRes.status}`).trim();
+      console.error(`Warning: failed to download Fleet Bridge assets for ${options.repo}@${tag}: ${detail}`);
+      return { status: 'unavailable', reason: detail || 'release_download_failed' };
+    }
   }
 
   const outArchive = path.join(outputDir, names.archiveName);
@@ -299,11 +375,12 @@ function main() {
       platform: { type: 'string' },
       'output-dir': { type: 'string' },
       'cache-dir': { type: 'string' },
+      tag: { type: 'string' },
     },
     strict: true,
   });
   if (!values.repo || !values.platform || !values['output-dir']) {
-    throw new Error('Pass --repo <owner/repo> --platform <darwin|win32> --output-dir <dir>.');
+    throw new Error('Pass --repo <owner/repo> --platform <darwin|win32> --output-dir <dir> [--tag <tag>].');
   }
   if (values.platform !== 'darwin' && values.platform !== 'win32') {
     throw new Error(`Unsupported platform ${values.platform}; expected darwin or win32.`);
@@ -313,6 +390,7 @@ function main() {
     platform: values.platform,
     outputDir: values['output-dir'],
     ...(values['cache-dir'] ? { cacheDir: values['cache-dir'] } : {}),
+    ...(values.tag ? { tag: values.tag } : {}),
   });
   process.stdout.write(`${JSON.stringify(result)}\n`);
 }
