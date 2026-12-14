@@ -413,7 +413,6 @@ jobs:
             node --experimental-strip-types scripts/fetch-fleet-bridge-embedded.ts \
               --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
               --platform darwin \
-              --lock-file contracts/fleet-bridge-embedded-lock.json \
               --output-dir fleet-bridge-mac \
               --cache-dir "$fleet_cache_dir" || true
             if [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst" ] && [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json" ]; then
@@ -841,7 +840,6 @@ jobs:
             node --experimental-strip-types scripts/fetch-fleet-bridge-embedded.ts \
               --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
               --platform win32 \
-              --lock-file contracts/fleet-bridge-embedded-lock.json \
               --output-dir fleet-bridge-win || true
             if [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip" ] && [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json" ]; then
               export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip"
@@ -1735,7 +1733,6 @@ jobs:
             node --experimental-strip-types one-person-lab-app/scripts/fetch-fleet-bridge-embedded.ts \
               --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
               --platform darwin \
-              --lock-file one-person-lab-app/contracts/fleet-bridge-embedded-lock.json \
               --output-dir "$RUNNER_TEMP/fleet-bridge-mac" \
               --cache-dir "$fleet_cache_dir" || true
             if [ -f "$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst" ] && [ -f "$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json" ]; then
@@ -3047,7 +3044,6 @@ jobs:
             node --experimental-strip-types scripts/fetch-fleet-bridge-embedded.ts \
               --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
               --platform win32 \
-              --lock-file contracts/fleet-bridge-embedded-lock.json \
               --output-dir fleet-bridge-win || true
             if [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip" ] && [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json" ]; then
               export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip"

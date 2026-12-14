@@ -224,7 +224,6 @@ jobs:
             node --experimental-strip-types scripts/fetch-fleet-bridge-embedded.ts \
               --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
               --platform darwin \
-              --lock-file contracts/fleet-bridge-embedded-lock.json \
               --output-dir fleet-bridge-mac \
               --cache-dir "$fleet_cache_dir" || true
             if [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst" ] && [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json" ]; then
