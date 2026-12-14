@@ -203,6 +203,7 @@ jobs:
 
       - name: Resolve Nightly build dependencies and prepare Standard payload
         env:
+          GH_TOKEN: ${{ github.token }}
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
           OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
@@ -214,6 +215,23 @@ jobs:
             --dependency codex-cli --platform darwin --arch arm64 --output standard-dependency-resolution
           export OPL_RELEASE_DEPENDENCY_MANIFEST="$PWD/standard-dependency-resolution/qualification-input-manifest.json"
           echo "OPL_RELEASE_DEPENDENCY_MANIFEST=$OPL_RELEASE_DEPENDENCY_MANIFEST" >> "$GITHUB_ENV"
+          if [ -z "${OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE:-}" ]; then
+            mkdir -p fleet-bridge-mac
+            fleet_cache_dir=""
+            if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+              fleet_cache_dir="$HOME/.opl-ci-cache/fleet-bridge"
+            fi
+            node --experimental-strip-types scripts/fetch-fleet-bridge-embedded.ts \
+              --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
+              --platform darwin \
+              --lock-file contracts/fleet-bridge-embedded-lock.json \
+              --output-dir fleet-bridge-mac \
+              --cache-dir "$fleet_cache_dir" || true
+            if [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst" ] && [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json" ]; then
+              export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst"
+              export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json"
+            fi
+          fi
           node --experimental-strip-types scripts/prepare-standard-release-payload.ts
 
       - name: Restore desktop renderer cache

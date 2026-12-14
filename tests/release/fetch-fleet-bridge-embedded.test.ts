@@ -8,8 +8,11 @@ import {
   fetchFleetBridgeEmbedded,
   fleetBridgeAssetNames,
   pruneCachedTags,
+  readFleetBridgeEmbeddedLock,
   type FetchExecFn,
 } from '../../scripts/fetch-fleet-bridge-embedded.ts';
+
+const appRoot = path.resolve(import.meta.dirname, '../..');
 
 function buildFixturePair(dir: string, platform: 'darwin' | 'win32', content = 'embedded-bridge-archive', build = '42') {
   fs.mkdirSync(dir, { recursive: true });
@@ -166,6 +169,97 @@ test('pruneCachedTags removes oldest tags beyond retention limit and fails open 
       execFn: () => ({ status: 1, stdout: '', stderr: 'network timeout' }),
     });
     assert.equal(unavailable.status, 'unavailable');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('contracts/fleet-bridge-embedded-lock.json pins v1.2.2 (build 1020200, 7.34 MiB macOS) and stays synced with install.sh', () => {
+  const lockPath = path.join(appRoot, 'contracts', 'fleet-bridge-embedded-lock.json');
+  const lock = readFleetBridgeEmbeddedLock(lockPath);
+  assert.equal(lock.tag, 'v1.2.2');
+  assert.equal(lock.version, '1.2.2');
+  assert.equal(lock.build, '1020200');
+  assert.equal(lock.platforms.darwin.size_bytes, 7_699_431);
+  assert.equal(lock.platforms.darwin.sha256, 'd01d52456e6123ceef585dab0c7ef785876741c472e6787d3131cde8b7da91d9');
+  assert.equal(lock.platforms.win32.size_bytes, 68_332_420);
+  assert.equal(lock.platforms.win32.sha256, '4ce36d79ed83df44e5b1db62a2fbe9de2f5bc5936c9003e16d915211c0cd3a14');
+
+  const installerText = fs.readFileSync(path.join(appRoot, 'install.sh'), 'utf8');
+  const fnBlock = /install_fleet_bridge\(\)\s*\([\s\S]{0,400}/.exec(installerText)?.[0] ?? '';
+  assert.match(fnBlock, new RegExp(`local version='${lock.tag}'`));
+  assert.match(fnBlock, new RegExp(`local sha256='${lock.standalone_macos_dmg?.sha256}'`));
+});
+
+test('fetchFleetBridgeEmbedded enforces lockFile tag, size_bytes, build, and sha256 without mutable release view', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-fb-lock-test-'));
+  try {
+    const stage = path.join(root, 'stage');
+    const fixture = buildFixturePair(stage, 'darwin', 'pinned-v1.2.2-slim-bytes', '1020200');
+    const lockFile = path.join(root, 'lock.json');
+    fs.writeFileSync(
+      lockFile,
+      JSON.stringify({
+        schema: 'opl_fleet_bridge_embedded_lock.v1',
+        repository: 'gaofeng21cn/opl-fleet-bridge',
+        tag: 'v1.2.2',
+        version: '1.2.2',
+        build: '1020200',
+        platforms: {
+          darwin: {
+            arch: 'arm64',
+            archive_name: fixture.archiveName,
+            manifest_name: fixture.manifestName,
+            size_bytes: fixture.bytes.length,
+            sha256: fixture.sha256,
+          },
+          win32: {
+            arch: 'x64',
+            archive_name: 'OPL-Fleet-Bridge-Windows-Embedded.zip',
+            manifest_name: 'OPL-Fleet-Bridge-Windows-Embedded.manifest.json',
+            size_bytes: 12,
+            sha256: '4ce36d79ed83df44e5b1db62a2fbe9de2f5bc5936c9003e16d915211c0cd3a14',
+          },
+        },
+      }),
+    );
+
+    const seenArgs: string[][] = [];
+    const okResult = fetchFleetBridgeEmbedded({
+      repo: 'gaofeng21cn/opl-fleet-bridge',
+      platform: 'darwin',
+      outputDir: path.join(root, 'out-ok'),
+      lockFile,
+      execFn: (_cmd, args) => {
+        seenArgs.push(args);
+        if (args[0] === 'release' && args[1] === 'view') {
+          throw new Error('lockFile mode must not query mutable latest release');
+        }
+        const dirIdx = args.indexOf('--dir');
+        buildFixturePair(args[dirIdx + 1]!, 'darwin', 'pinned-v1.2.2-slim-bytes', '1020200');
+        return { status: 0, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(okResult.status, 'downloaded');
+    assert.equal(okResult.tag, 'v1.2.2');
+    assert.equal(okResult.sha256, fixture.sha256);
+    assert.equal(seenArgs.length, 1);
+    assert.equal(seenArgs[0]![2], 'v1.2.2');
+
+    // Drift in downloaded bytes vs lockFile must fail closed.
+    const driftResult = fetchFleetBridgeEmbedded({
+      repo: 'gaofeng21cn/opl-fleet-bridge',
+      platform: 'darwin',
+      outputDir: path.join(root, 'out-drift'),
+      lockFile,
+      execFn: (_cmd, args) => {
+        const dirIdx = args.indexOf('--dir');
+        buildFixturePair(args[dirIdx + 1]!, 'darwin', 'unexpected-tampered-bytes', '1020200');
+        return { status: 0, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(driftResult.status, 'unavailable');
+    assert.match(driftResult.reason, /mismatch against lock/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

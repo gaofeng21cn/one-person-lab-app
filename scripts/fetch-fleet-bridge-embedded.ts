@@ -27,11 +27,45 @@ export type FetchExecFn = (
   options?: { encoding: 'utf8' },
 ) => FetchExecResult;
 
+export type FleetBridgePlatformLock = {
+  arch: string;
+  archive_name: string;
+  manifest_name: string;
+  size_bytes: number;
+  sha256: string;
+};
+
+export type FleetBridgeEmbeddedLock = {
+  schema: 'opl_fleet_bridge_embedded_lock.v1';
+  repository: string;
+  tag: string;
+  version: string;
+  build: string;
+  standalone_macos_dmg?: {
+    asset: string;
+    size_bytes: number;
+    sha256: string;
+  };
+  platforms: Record<FleetBridgePlatform, FleetBridgePlatformLock>;
+};
+
+export type FleetBridgePinExpectation = {
+  expectedSha256?: string;
+  expectedSizeBytes?: number;
+  expectedBuild?: string;
+};
+
 export type FetchFleetBridgeOptions = {
   repo: string;
   platform: FleetBridgePlatform;
   outputDir: string;
   cacheDir?: string;
+  lockFile?: string;
+  tag?: string;
+  expectedSha256?: string;
+  expectedSizeBytes?: number;
+  expectedBuild?: string;
+  mirrorOrigin?: string;
   maxCachedTags?: number;
   execFn?: FetchExecFn;
 };
@@ -42,7 +76,9 @@ export type FetchFleetBridgeResult =
   | { status: 'unavailable'; reason: string };
 
 const EMBEDDED_SCHEMA = 'opl_fleet_bridge_embedded_bundle.v1';
+const LOCK_SCHEMA = 'opl_fleet_bridge_embedded_lock.v1';
 const SHA256_PATTERN = /^(?:sha256:)?[0-9a-f]{64}$/i;
+const DEFAULT_MIRROR_ORIGIN = ['https:', '', 'dl.medopl.com'].join('/');
 
 export function fleetBridgeAssetNames(platform: FleetBridgePlatform): FleetBridgeAssetNames {
   if (platform === 'darwin') {
@@ -68,7 +104,43 @@ export function sanitizeTagSegment(tag: string): string {
   return trimmed.replace(/[^A-Za-z0-9._-]+/g, '_');
 }
 
-export function verifyFleetBridgeArchivePair(archivePath: string, manifestPath: string): string {
+export function readFleetBridgeEmbeddedLock(lockFilePath: string): FleetBridgeEmbeddedLock {
+  const resolved = path.resolve(lockFilePath);
+  const raw = JSON.parse(fs.readFileSync(resolved, 'utf8')) as FleetBridgeEmbeddedLock;
+  if (raw?.schema !== LOCK_SCHEMA) {
+    throw new Error(`Invalid Fleet Bridge lock schema in ${resolved} (expected ${LOCK_SCHEMA})`);
+  }
+  if (typeof raw.repository !== 'string' || !raw.repository.includes('/')) {
+    throw new Error(`Invalid Fleet Bridge lock repository in ${resolved}`);
+  }
+  if (typeof raw.tag !== 'string' || !/^v\d+\.\d+\.\d+$/.test(raw.tag)) {
+    throw new Error(`Invalid Fleet Bridge lock tag in ${resolved}`);
+  }
+  if (typeof raw.build !== 'string' || !/^\d+$/.test(raw.build)) {
+    throw new Error(`Invalid Fleet Bridge lock build in ${resolved}`);
+  }
+  for (const plat of ['darwin', 'win32'] as const) {
+    const entry = raw.platforms?.[plat];
+    if (
+      !entry
+      || typeof entry.archive_name !== 'string'
+      || typeof entry.manifest_name !== 'string'
+      || !Number.isSafeInteger(entry.size_bytes)
+      || entry.size_bytes <= 0
+      || typeof entry.sha256 !== 'string'
+      || !SHA256_PATTERN.test(entry.sha256)
+    ) {
+      throw new Error(`Invalid Fleet Bridge lock platform "${plat}" entry in ${resolved}`);
+    }
+  }
+  return raw;
+}
+
+export function verifyFleetBridgeArchivePair(
+  archivePath: string,
+  manifestPath: string,
+  pin?: FleetBridgePinExpectation,
+): string {
   for (const file of [archivePath, manifestPath]) {
     const stat = fs.lstatSync(file, { throwIfNoEntry: false });
     if (!stat?.isFile() || stat.size === 0) {
@@ -93,7 +165,23 @@ export function verifyFleetBridgeArchivePair(archivePath: string, manifestPath: 
   if (!/^\d+$/.test(String(record.build)) || !Number.isSafeInteger(size) || size !== actualSize) {
     throw new Error(`Fleet Bridge manifest build or byte size mismatch: ${manifestPath}`);
   }
+  if (pin?.expectedBuild && String(record.build) !== pin.expectedBuild) {
+    throw new Error(
+      `Fleet Bridge build mismatch against lock: expected ${pin.expectedBuild}, got ${String(record.build)}`,
+    );
+  }
+  if (pin?.expectedSizeBytes !== undefined && actualSize !== pin.expectedSizeBytes) {
+    throw new Error(
+      `Fleet Bridge size mismatch against lock: expected ${pin.expectedSizeBytes}, got ${actualSize}`,
+    );
+  }
   const expected = sha256.toLowerCase().replace(/^sha256:/, '');
+  if (pin?.expectedSha256) {
+    const lockedSha = pin.expectedSha256.toLowerCase().replace(/^sha256:/, '');
+    if (expected !== lockedSha) {
+      throw new Error(`Fleet Bridge manifest SHA-256 mismatch against lock: expected ${lockedSha}, got ${expected}`);
+    }
+  }
   const actual = crypto.createHash('sha256').update(fs.readFileSync(archivePath)).digest('hex');
   if (actual !== expected) {
     throw new Error(`Fleet Bridge archive SHA-256 mismatch: expected ${expected}, got ${actual}.`);
@@ -179,23 +267,79 @@ function populateTagCache(
   }
 }
 
+function tryDownloadFromEdgeMirror(
+  mirrorOrigin: string,
+  tag: string,
+  names: FleetBridgeAssetNames,
+  outputDir: string,
+  execFn: FetchExecFn,
+): boolean {
+  const cleanMirror = mirrorOrigin.trim().replace(/\/+$/, '');
+  if (!cleanMirror) return false;
+  for (const name of [names.manifestName, names.archiveName]) {
+    const url = `${cleanMirror}/fleet-bridge-releases/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
+    const dest = path.join(outputDir, name);
+    const res = execFn(
+      'curl',
+      ['--http1.1', '-fsSL', '--connect-timeout', '10', '--max-time', '180', '--retry', '2', '--retry-delay', '1', url, '-o', dest],
+      { encoding: 'utf8' },
+    );
+    if (res.error || res.status !== 0 || !fs.existsSync(dest)) {
+      fs.rmSync(path.join(outputDir, names.manifestName), { force: true });
+      fs.rmSync(path.join(outputDir, names.archiveName), { force: true });
+      return false;
+    }
+  }
+  return true;
+}
+
 export function fetchFleetBridgeEmbedded(options: FetchFleetBridgeOptions): FetchFleetBridgeResult {
+  const usingCustomExec = Boolean(options.execFn);
   const execFn = options.execFn ?? defaultExec;
-  const names = fleetBridgeAssetNames(options.platform);
+  let names = fleetBridgeAssetNames(options.platform);
   const outputDir = path.resolve(options.outputDir);
   const cacheDir = options.cacheDir?.trim() ? path.resolve(options.cacheDir.trim()) : '';
   const maxCachedTags = options.maxCachedTags ?? 2;
 
-  const viewRes = execFn(
-    'gh',
-    ['release', 'view', '--repo', options.repo, '--json', 'tagName', '--jq', '.tagName'],
-    { encoding: 'utf8' },
-  );
-  const tag = (viewRes.stdout ?? '').trim();
-  if (viewRes.error || viewRes.status !== 0 || !tag) {
-    const detail = (viewRes.stderr || viewRes.error?.message || `exit ${viewRes.status}`).trim();
-    console.error(`Warning: failed to resolve latest release tag for ${options.repo}: ${detail}`);
-    return { status: 'unavailable', reason: detail || 'release_lookup_failed' };
+  let pinnedTag = options.tag?.trim() || '';
+  const pin: FleetBridgePinExpectation = {
+    expectedSha256: options.expectedSha256?.trim() || undefined,
+    expectedSizeBytes: options.expectedSizeBytes,
+    expectedBuild: options.expectedBuild?.trim() || undefined,
+  };
+
+  if (options.lockFile?.trim()) {
+    try {
+      const lock = readFleetBridgeEmbeddedLock(options.lockFile.trim());
+      const platEntry = lock.platforms[options.platform];
+      names = {
+        archiveName: platEntry.archive_name,
+        manifestName: platEntry.manifest_name,
+      };
+      pinnedTag = pinnedTag || lock.tag;
+      pin.expectedSha256 = pin.expectedSha256 ?? platEntry.sha256;
+      pin.expectedSizeBytes = pin.expectedSizeBytes ?? platEntry.size_bytes;
+      pin.expectedBuild = pin.expectedBuild ?? lock.build;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`Warning: failed to load Fleet Bridge lock file ${options.lockFile}: ${reason}`);
+      return { status: 'unavailable', reason };
+    }
+  }
+
+  let tag = pinnedTag;
+  if (!tag) {
+    const viewRes = execFn(
+      'gh',
+      ['release', 'view', '--repo', options.repo, '--json', 'tagName', '--jq', '.tagName'],
+      { encoding: 'utf8' },
+    );
+    tag = (viewRes.stdout ?? '').trim();
+    if (viewRes.error || viewRes.status !== 0 || !tag) {
+      const detail = (viewRes.stderr || viewRes.error?.message || `exit ${viewRes.status}`).trim();
+      console.error(`Warning: failed to resolve latest release tag for ${options.repo}: ${detail}`);
+      return { status: 'unavailable', reason: detail || 'release_lookup_failed' };
+    }
   }
 
   let safeTag: string;
@@ -213,7 +357,7 @@ export function fetchFleetBridgeEmbedded(options: FetchFleetBridgeOptions): Fetc
     const cachedManifest = path.join(cachedDir, names.manifestName);
     if (fs.existsSync(cachedArchive) && fs.existsSync(cachedManifest)) {
       try {
-        const sha256 = verifyFleetBridgeArchivePair(cachedArchive, cachedManifest);
+        const sha256 = verifyFleetBridgeArchivePair(cachedArchive, cachedManifest, pin);
         const copied = copyPairAtomically(cachedArchive, cachedManifest, outputDir, names);
         const now = new Date();
         fs.utimesSync(cachedDir, now, now);
@@ -233,35 +377,46 @@ export function fetchFleetBridgeEmbedded(options: FetchFleetBridgeOptions): Fetc
   }
 
   fs.mkdirSync(outputDir, { recursive: true });
-  const downloadRes = execFn(
-    'gh',
-    [
-      'release',
-      'download',
-      tag,
-      '--repo',
-      options.repo,
-      '--pattern',
-      names.archiveName,
-      '--pattern',
-      names.manifestName,
-      '--dir',
-      outputDir,
-      '--clobber',
-    ],
-    { encoding: 'utf8' },
-  );
-  if (downloadRes.error || downloadRes.status !== 0) {
-    const detail = (downloadRes.stderr || downloadRes.error?.message || `exit ${downloadRes.status}`).trim();
-    console.error(`Warning: failed to download Fleet Bridge assets for ${options.repo}@${tag}: ${detail}`);
-    return { status: 'unavailable', reason: detail || 'release_download_failed' };
+  const mirrorOrigin = options.mirrorOrigin !== undefined
+    ? options.mirrorOrigin
+    : (!usingCustomExec && options.repo.toLowerCase() === 'gaofeng21cn/opl-fleet-bridge' ? DEFAULT_MIRROR_ORIGIN : '');
+
+  let downloadedViaMirror = false;
+  if (mirrorOrigin && process.env.OPL_DISABLE_MIRROR !== '1') {
+    downloadedViaMirror = tryDownloadFromEdgeMirror(mirrorOrigin, tag, names, outputDir, execFn);
+  }
+
+  if (!downloadedViaMirror) {
+    const downloadRes = execFn(
+      'gh',
+      [
+        'release',
+        'download',
+        tag,
+        '--repo',
+        options.repo,
+        '--pattern',
+        names.archiveName,
+        '--pattern',
+        names.manifestName,
+        '--dir',
+        outputDir,
+        '--clobber',
+      ],
+      { encoding: 'utf8' },
+    );
+    if (downloadRes.error || downloadRes.status !== 0) {
+      const detail = (downloadRes.stderr || downloadRes.error?.message || `exit ${downloadRes.status}`).trim();
+      console.error(`Warning: failed to download Fleet Bridge assets for ${options.repo}@${tag}: ${detail}`);
+      return { status: 'unavailable', reason: detail || 'release_download_failed' };
+    }
   }
 
   const outArchive = path.join(outputDir, names.archiveName);
   const outManifest = path.join(outputDir, names.manifestName);
   let sha256: string;
   try {
-    sha256 = verifyFleetBridgeArchivePair(outArchive, outManifest);
+    sha256 = verifyFleetBridgeArchivePair(outArchive, outManifest, pin);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     console.error(`Warning: downloaded Fleet Bridge assets failed verification for ${tag}: ${detail}`);
@@ -299,11 +454,13 @@ function main() {
       platform: { type: 'string' },
       'output-dir': { type: 'string' },
       'cache-dir': { type: 'string' },
+      'lock-file': { type: 'string' },
+      tag: { type: 'string' },
     },
     strict: true,
   });
   if (!values.repo || !values.platform || !values['output-dir']) {
-    throw new Error('Pass --repo <owner/repo> --platform <darwin|win32> --output-dir <dir>.');
+    throw new Error('Pass --repo <owner/repo> --platform <darwin|win32> --output-dir <dir> [--lock-file <path>].');
   }
   if (values.platform !== 'darwin' && values.platform !== 'win32') {
     throw new Error(`Unsupported platform ${values.platform}; expected darwin or win32.`);
@@ -313,6 +470,8 @@ function main() {
     platform: values.platform,
     outputDir: values['output-dir'],
     ...(values['cache-dir'] ? { cacheDir: values['cache-dir'] } : {}),
+    ...(values['lock-file'] ? { lockFile: values['lock-file'] } : {}),
+    ...(values.tag ? { tag: values.tag } : {}),
   });
   process.stdout.write(`${JSON.stringify(result)}\n`);
 }

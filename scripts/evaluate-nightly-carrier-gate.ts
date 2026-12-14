@@ -12,6 +12,7 @@ const sha256Pattern = /^sha256:[0-9a-f]{64}$/;
 const BOOTSTRAP_INPUT_FILES = [
   'install.sh',
   'contracts/app-product-profile.json',
+  'contracts/fleet-bridge-embedded-lock.json',
   'scripts/prepare-standard-release-payload.ts',
   'scripts/studio-official-profile-resources.ts',
 ];
