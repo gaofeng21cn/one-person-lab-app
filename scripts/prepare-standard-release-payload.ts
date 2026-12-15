@@ -18,6 +18,7 @@ const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const runtimeRoot = path.join(appRoot, 'packaged-runtimes', 'opl-full-runtime');
 const appInstallerPath = path.join(appRoot, 'install.sh');
 const frameworkShaPattern = /^[0-9a-f]{40}$/;
+const openFrameworkAliases = new Set(['main', 'open', 'latest']);
 const frameworkInstallerDefault =
   'OPL_INSTALL_SCRIPT_URL=${OPL_INSTALL_SCRIPT_URL:-https://raw.githubusercontent.com/gaofeng21cn/one-person-lab/main/install.sh}';
 const strictModeAnchor = 'set -euo pipefail\n';
@@ -26,10 +27,12 @@ export type StandardFrameworkBootstrapPin = {
   frameworkRef: string;
   installerUrl: string;
   archiveUrl: string;
+  compositionMode?: 'open';
 };
 
 export type StudioStandardBootstrapManifest = {
   schema: 'opl_studio_standard_framework_bootstrap.v1';
+  composition_mode: 'open';
   framework_ref: string;
   installer_url: string;
   archive_url: string;
@@ -48,21 +51,38 @@ export function resolveStandardFrameworkBootstrapPin(
     throw new Error('OPL_STANDARD_PAYLOAD_RELEASE_BOUND must be true or false.');
   }
 
-  const frameworkRef = env.OPL_STANDARD_PAYLOAD_FRAMEWORK_REF?.trim() ?? '';
-  if (!frameworkRef) {
-    if (releaseBound === 'true') {
-      throw new Error('Release-bound Standard payload requires an exact OPL_STANDARD_PAYLOAD_FRAMEWORK_REF.');
+  const rawRef = env.OPL_STANDARD_PAYLOAD_FRAMEWORK_REF?.trim() ?? '';
+  const owner = oplFamilyOwner(env);
+  if (!rawRef) {
+    if (releaseBound !== 'true') {
+      return null;
     }
-    return null;
+    return {
+      frameworkRef: 'main',
+      installerUrl: `https://raw.githubusercontent.com/${owner}/one-person-lab/main/install.sh`,
+      archiveUrl: `https://github.com/${owner}/one-person-lab/archive/refs/heads/main.tar.gz`,
+      compositionMode: 'open',
+    };
   }
-  if (!frameworkShaPattern.test(frameworkRef)) {
-    throw new Error('OPL_STANDARD_PAYLOAD_FRAMEWORK_REF must be an exact lowercase 40-character Framework SHA.');
+  if (openFrameworkAliases.has(rawRef)) {
+    return {
+      frameworkRef: 'main',
+      installerUrl: `https://raw.githubusercontent.com/${owner}/one-person-lab/main/install.sh`,
+      archiveUrl: `https://github.com/${owner}/one-person-lab/archive/refs/heads/main.tar.gz`,
+      compositionMode: 'open',
+    };
+  }
+  if (!frameworkShaPattern.test(rawRef)) {
+    throw new Error(
+      'OPL_STANDARD_PAYLOAD_FRAMEWORK_REF must be main/open/latest or an exact lowercase 40-character Framework SHA.',
+    );
   }
 
   return {
-    frameworkRef,
-    installerUrl: `https://raw.githubusercontent.com/${oplFamilyOwner(env)}/one-person-lab/${frameworkRef}/install.sh`,
-    archiveUrl: `https://github.com/${oplFamilyOwner(env)}/one-person-lab/archive/${frameworkRef}.tar.gz`,
+    frameworkRef: rawRef,
+    installerUrl: `https://raw.githubusercontent.com/${owner}/one-person-lab/${rawRef}/install.sh`,
+    archiveUrl: `https://github.com/${owner}/one-person-lab/archive/${rawRef}.tar.gz`,
+    compositionMode: 'open',
   };
 }
 
@@ -78,15 +98,41 @@ export function materializePinnedStandardBootstrapInstaller(
   source: string,
   pin: StandardFrameworkBootstrapPin,
 ): string {
+  const owner = oplFamilyOwner();
+  if (openFrameworkAliases.has(pin.frameworkRef)) {
+    const expectedInstallerUrl = `https://raw.githubusercontent.com/${owner}/one-person-lab/main/install.sh`;
+    const expectedArchiveUrl = `https://github.com/${owner}/one-person-lab/archive/refs/heads/main.tar.gz`;
+    if (pin.installerUrl !== expectedInstallerUrl || pin.archiveUrl !== expectedArchiveUrl) {
+      throw new Error('Open Standard bootstrap installer and archive URLs must target canonical main endpoints.');
+    }
+    let materialized = replaceUnique(
+      source,
+      frameworkInstallerDefault,
+      `OPL_INSTALL_SCRIPT_URL=\${OPL_INSTALL_SCRIPT_URL:-${expectedInstallerUrl}}`,
+      'Canonical Framework installer default',
+    );
+    const strictModePrelude = [
+      strictModeAnchor.trimEnd(),
+      'OPL_INSTALL_BRANCH=${OPL_INSTALL_BRANCH:-main}',
+      'OPL_INSTALL_SOURCE_MODE=${OPL_INSTALL_SOURCE_MODE:-archive}',
+      'export OPL_INSTALL_BRANCH OPL_INSTALL_SOURCE_MODE',
+      '',
+    ].join('\n');
+    materialized = replaceUnique(materialized, strictModeAnchor, strictModePrelude, 'Strict-mode anchor');
+    return materialized;
+  }
+
   if (!frameworkShaPattern.test(pin.frameworkRef)) {
-    throw new Error('Standard bootstrap pin must use an exact lowercase 40-character Framework SHA.');
+    throw new Error(
+      'Standard bootstrap ref must be main/open/latest or an exact lowercase 40-character Framework SHA.',
+    );
   }
   const expectedInstallerUrl =
-    `https://raw.githubusercontent.com/${oplFamilyOwner()}/one-person-lab/${pin.frameworkRef}/install.sh`;
+    `https://raw.githubusercontent.com/${owner}/one-person-lab/${pin.frameworkRef}/install.sh`;
   const expectedArchiveUrl =
-    `https://github.com/${oplFamilyOwner()}/one-person-lab/archive/${pin.frameworkRef}.tar.gz`;
+    `https://github.com/${owner}/one-person-lab/archive/${pin.frameworkRef}.tar.gz`;
   if (pin.installerUrl !== expectedInstallerUrl || pin.archiveUrl !== expectedArchiveUrl) {
-    throw new Error('Standard bootstrap installer and archive URLs must bind the same exact Framework SHA.');
+    throw new Error('Standard bootstrap installer and archive URLs must bind the same Framework ref.');
   }
 
   let materialized = replaceUnique(
@@ -107,15 +153,17 @@ export function materializePinnedStandardBootstrapInstaller(
   materialized = replaceUnique(materialized, strictModeAnchor, strictModePrelude, 'Strict-mode anchor');
 
   if (materialized.includes(frameworkInstallerDefault)) {
-    throw new Error('Pinned Standard bootstrap retained the mutable Framework main installer default.');
+    throw new Error('Explicit SHA Standard bootstrap retained the mutable Framework main installer default.');
   }
   for (const required of [pin.frameworkRef, pin.installerUrl, pin.archiveUrl]) {
     if (!materialized.includes(required)) {
-      throw new Error(`Pinned Standard bootstrap omitted exact Framework identity: ${required}`);
+      throw new Error(`Standard bootstrap omitted Framework seed identity: ${required}`);
     }
   }
   return materialized;
 }
+
+export const materializeOpenStandardBootstrapInstaller = materializePinnedStandardBootstrapInstaller;
 
 function sha256Bytes(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
@@ -140,9 +188,13 @@ export function materializeStudioStandardBootstrapPayload(input: {
   fs.mkdirSync(path.dirname(installerPath), { recursive: true });
   fs.writeFileSync(installerPath, installerPayload, { mode: 0o755 });
   fs.chmodSync(installerPath, 0o755);
+  const normalizedRef = openFrameworkAliases.has(input.frameworkPin.frameworkRef)
+    ? 'main'
+    : input.frameworkPin.frameworkRef;
   const manifest: StudioStandardBootstrapManifest = {
     schema: 'opl_studio_standard_framework_bootstrap.v1',
-    framework_ref: input.frameworkPin.frameworkRef,
+    composition_mode: 'open',
+    framework_ref: normalizedRef,
     installer_url: input.frameworkPin.installerUrl,
     archive_url: input.frameworkPin.archiveUrl,
     installer_path: 'resources/opl-framework-bootstrap/opl-install.sh',
@@ -183,8 +235,15 @@ export function prepareStandardReleasePayload(env: NodeJS.ProcessEnv = process.e
     ? prepareFleetBridgePayload(shellPaths.shellRoot, env)
     : null;
   if (resolveShellAdapterIdentity(shellPaths.contract) === 'opl-studio') {
-    if (!frameworkPin) throw new Error('Studio Standard packaging requires an exact Framework bootstrap ref.');
-    const manifest = materializeStudioStandardBootstrapPayload({ targetRoot: shellPaths.shellRoot, frameworkPin });
+    const effectivePin = frameworkPin ?? resolveStandardFrameworkBootstrapPin({
+      ...env,
+      OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true',
+      OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: 'main',
+    })!;
+    const manifest = materializeStudioStandardBootstrapPayload({
+      targetRoot: shellPaths.shellRoot,
+      frameworkPin: effectivePin,
+    });
     const profileSync = syncAppProductProfileToShell(shellPaths.shellRoot);
     assertAppRootBoundary({ phase: 'after Studio standard payload preparation' });
     return {
@@ -218,6 +277,7 @@ export function prepareStandardReleasePayload(env: NodeJS.ProcessEnv = process.e
     fleet_bridge_payload: fleetBridgePayload,
     framework_bootstrap: frameworkPin
       ? {
+          composition_mode: 'open',
           framework_ref: frameworkPin.frameworkRef,
           installer_url: frameworkPin.installerUrl,
           archive_url: frameworkPin.archiveUrl,
@@ -276,18 +336,18 @@ function main(): void {
     return;
   }
   if (positionals.length !== 1 || positionals[0] !== 'studio') {
-    throw new Error('Usage: prepare-standard-release-payload.ts [--verify-macos-app <app> | studio --target-root <path> --framework-ref <sha>]');
+    throw new Error('Usage: prepare-standard-release-payload.ts [--verify-macos-app <app> | studio --target-root <path> [--framework-ref <sha|main>]]');
   }
   const targetRoot = values['target-root']?.trim();
-  const frameworkRef = values['framework-ref']?.trim();
-  if (!targetRoot || !frameworkRef) {
-    throw new Error('Studio Standard bootstrap requires --target-root and --framework-ref.');
+  const frameworkRef = values['framework-ref']?.trim() || 'main';
+  if (!targetRoot) {
+    throw new Error('Studio Standard bootstrap requires --target-root.');
   }
   const frameworkPin = resolveStandardFrameworkBootstrapPin({
     OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true',
     OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: frameworkRef,
   });
-  if (!frameworkPin) throw new Error('Studio Standard bootstrap requires an exact Framework SHA.');
+  if (!frameworkPin) throw new Error('Studio Standard bootstrap could not resolve Framework configuration.');
   console.log(JSON.stringify(materializeStudioStandardBootstrapPayload({ targetRoot, frameworkPin }), null, 2));
 }
 
