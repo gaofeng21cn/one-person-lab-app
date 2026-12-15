@@ -394,7 +394,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: main
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
         run: |
           set -euo pipefail
@@ -824,7 +824,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: main
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
         run: |
           set -euo pipefail
@@ -921,7 +921,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: main
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
         run: |
           set -euo pipefail
@@ -2832,7 +2832,7 @@ jobs:
         if: ${{ inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'linux-full' }}
         env:
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: main
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
           OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
@@ -3028,7 +3028,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: main
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
         run: |
           set -euo pipefail

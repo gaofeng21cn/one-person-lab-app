@@ -205,7 +205,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
-          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_STANDARD_PAYLOAD_FRAMEWORK_REF: main
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
         run: |
           set -euo pipefail
