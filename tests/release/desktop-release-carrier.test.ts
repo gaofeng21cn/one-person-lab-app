@@ -135,9 +135,31 @@ test('App desktop release kernel fails closed on carrier identity or toolchain d
     writeJson(manifestPath, manifest);
     const packagePath = path.join(fixture.root, paths.package_manifest);
     const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
+
+    // Compatible same-major upgrades (e.g. Electron 45.2.3 -> 45.6.1) compose openly without cross-repo locks.
+    writeJson(packagePath, {
+      ...pkg,
+      devDependencies: { ...pkg.devDependencies, electron: '45.6.1' },
+    });
+    const upgraded = resolveFixture(fixture);
+    assert.equal(upgraded.toolchain.electron, '45.6.1');
+
+    // Downgrades below the admitted floor, floating ranges, and unadmitted major jumps still fail closed.
     writeJson(packagePath, {
       ...pkg,
       devDependencies: { ...pkg.devDependencies, 'electron-builder': '26.8.1' },
+    });
+    assert.throws(() => resolveFixture(fixture), /toolchain drifted from its App-admitted profile/);
+
+    writeJson(packagePath, {
+      ...pkg,
+      devDependencies: { ...pkg.devDependencies, electron: '^45.6.1' },
+    });
+    assert.throws(() => resolveFixture(fixture), /toolchain drifted from its App-admitted profile/);
+
+    writeJson(packagePath, {
+      ...pkg,
+      devDependencies: { ...pkg.devDependencies, electron: '46.0.0' },
     });
     assert.throws(() => resolveFixture(fixture), /toolchain drifted from its App-admitted profile/);
   } finally {

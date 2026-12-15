@@ -144,6 +144,27 @@ function dependencyVersion(pkg: PackageManifest, name: string): string {
   return pkg.dependencies?.[name] ?? pkg.devDependencies?.[name] ?? '';
 }
 
+type ExactSemver = { major: number; minor: number; patch: number };
+
+function parseExactSemver(version: string): ExactSemver | null {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version.trim());
+  if (!match) return null;
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+  };
+}
+
+function satisfiesSameMajorFloor(actual: string, floor: string): boolean {
+  const parsedActual = parseExactSemver(actual);
+  const parsedFloor = parseExactSemver(floor);
+  if (!parsedActual || !parsedFloor) return false;
+  if (parsedActual.major !== parsedFloor.major) return false;
+  if (parsedActual.minor !== parsedFloor.minor) return parsedActual.minor > parsedFloor.minor;
+  return parsedActual.patch >= parsedFloor.patch;
+}
+
 function validateKernel(value: unknown): DesktopReleaseKernelContract {
   const kernel = value as DesktopReleaseKernelContract;
   invariant(kernel?.schema === 'opl_app_desktop_release_kernel.v1', 'Desktop release kernel schema is invalid.');
@@ -154,12 +175,14 @@ function validateKernel(value: unknown): DesktopReleaseKernelContract {
     'Desktop release carrier manifest seam is invalid.',
   );
   invariant(kernel.toolchain_profile_selector === 'carrier_id', 'Desktop release toolchain profiles must be selected by carrier id.');
+  const studioProfile = kernel.toolchain_profiles?.['opl-studio'];
   invariant(
-    kernel.toolchain_profiles['opl-studio']?.electron === '45.2.3'
-      && kernel.toolchain_profiles['opl-studio'].electron_builder === '26.18.0'
-      && kernel.toolchain_profiles['opl-studio'].electron_updater === '6.8.11'
+    studioProfile
+      && satisfiesSameMajorFloor(studioProfile.electron, '45.2.3')
+      && satisfiesSameMajorFloor(studioProfile.electron_builder, '26.18.0')
+      && satisfiesSameMajorFloor(studioProfile.electron_updater, '6.8.11')
       && JSON.stringify(Object.keys(kernel.toolchain_profiles).sort()) === JSON.stringify(['opl-studio']),
-    'Desktop release toolchain profiles must use the App-owned exact carrier versions.',
+    'Desktop release toolchain profiles must declare valid App-owned carrier SemVer floors.',
   );
   invariant(
     JSON.stringify(kernel.macos?.targets) === JSON.stringify(['dmg', 'zip'])
@@ -243,10 +266,15 @@ export function resolveDesktopReleaseCarrier(options: {
       && builder.publish.provider === kernel.updater.provider,
     'electron-builder publish target does not match the App-admitted carrier feed.',
   );
+  const resolvedToolchain: DesktopReleaseToolchain = {
+    electron: dependencyVersion(pkg, 'electron'),
+    electron_builder: dependencyVersion(pkg, 'electron-builder'),
+    electron_updater: dependencyVersion(pkg, 'electron-updater'),
+  };
   invariant(
-    dependencyVersion(pkg, 'electron') === toolchain.electron
-      && dependencyVersion(pkg, 'electron-builder') === toolchain.electron_builder
-      && dependencyVersion(pkg, 'electron-updater') === toolchain.electron_updater,
+    satisfiesSameMajorFloor(resolvedToolchain.electron, toolchain.electron)
+      && satisfiesSameMajorFloor(resolvedToolchain.electron_builder, toolchain.electron_builder)
+      && satisfiesSameMajorFloor(resolvedToolchain.electron_updater, toolchain.electron_updater),
     'Desktop release carrier Electron toolchain drifted from its App-admitted profile.',
   );
   const targets = normalizedTargets(builder.mac?.target);
@@ -276,7 +304,7 @@ export function resolveDesktopReleaseCarrier(options: {
     packageVersion: pkg.version,
     artifactNameTemplate: manifest.artifact_name_template,
     commands: Object.freeze({ ...manifest.commands }),
-    toolchain: Object.freeze({ ...toolchain }),
+    toolchain: Object.freeze(resolvedToolchain),
     macos: Object.freeze({ ...kernel.macos, targets: Object.freeze([...kernel.macos.targets]) }),
     updater: Object.freeze({ ...kernel.updater, metadata: Object.freeze([...kernel.updater.metadata]) }),
     stageOrder: Object.freeze([...kernel.stage_order]),
