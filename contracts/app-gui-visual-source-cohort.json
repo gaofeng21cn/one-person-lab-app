@@ -6,7 +6,7 @@
   "machine_boundary": "Pins the DSH shell components, theme, icons and primitives reused by Studio. OPL adapters supply product data and actions; DSH gains no Codex, Framework, credential or release authority.",
   "upstream": {
     "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
-    "commit": "841f76d3c51966375ebed9b25512ebce4ac02079",
+    "commit": "181d6850adc0aee018af2e4d66def7f42f23e3be",
     "default_branch_at_review": "master",
     "license": "MIT",
     "license_source_path": "LICENSE",
