@@ -1126,8 +1126,11 @@ jobs:
               --output release-upload/opl-app-component-manifest.json
             cm_sha="$(shasum -a 256 release-upload/opl-app-component-manifest.json | awk '{print "sha256:"$1}')"
             cm_size="$(wc -c < release-upload/opl-app-component-manifest.json | tr -d ' ')"
-            node --input-type=module - <<'NODE'
+            CM_SHA="$cm_sha" CM_SIZE="$cm_size" node --input-type=module - <<'NODE'
           import fs from 'node:fs';
+          if (!process.env.CM_SHA || !Number.isFinite(Number(process.env.CM_SIZE)) || Number(process.env.CM_SIZE) <= 0) {
+            throw new Error('Missing CM_SHA or CM_SIZE while generating opl-release-attestation.json');
+          }
           const readIf = (p) => fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null;
           const cleanVmQualification = readIf('raw-artifacts/standard-clean-vm-qualification.json');
           const att = {
@@ -1151,7 +1154,7 @@ jobs:
           };
           fs.writeFileSync('release-upload/opl-release-attestation.json', `${JSON.stringify(att, null, 2)}\n`);
           NODE
-            CM_SHA="$cm_sha" CM_SIZE="$cm_size" gh release upload "$tag" \
+            gh release upload "$tag" \
               release-upload/opl-app-component-manifest.json \
               release-upload/opl-release-attestation.json \
               --repo "$GITHUB_REPOSITORY" --clobber
@@ -1968,8 +1971,11 @@ jobs:
           dmg_size="$(wc -c < "$dmg" | tr -d ' ')"
           rm -f full-upload/opl-release-attestation.json
 
-          node --input-type=module - <<'NODE'
+          DMG_SHA="$dmg_sha" DMG_SIZE="$dmg_size" ATT_SHA="$att_sha" node --input-type=module - <<'NODE'
           import fs from 'node:fs';
+          if (!process.env.DMG_SHA || !Number.isFinite(Number(process.env.DMG_SIZE)) || Number(process.env.DMG_SIZE) <= 0 || !process.env.ATT_SHA) {
+            throw new Error('Missing DMG_SHA, DMG_SIZE, or ATT_SHA while generating opl-release-manifest.json');
+          }
           const version = '${{ needs.prepare.outputs.version }}';
           const dmgName = `One-Person-Lab-Full-${version}-mac-arm64.dmg`;
           const manifest = {
@@ -1989,7 +1995,7 @@ jobs:
           };
           fs.writeFileSync('full-upload/opl-release-manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);
           NODE
-          GH_TOKEN="$GH_TOKEN" DMG_SHA="$dmg_sha" DMG_SIZE="$dmg_size" ATT_SHA="$att_sha" \
+          GH_TOKEN="$GH_TOKEN" \
             gh release upload "$tag" "$dmg" full-upload/opl-release-manifest.json \
             --repo "$GITHUB_REPOSITORY" --clobber
 
