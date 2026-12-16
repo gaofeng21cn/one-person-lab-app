@@ -1456,6 +1456,7 @@ jobs:
           qual_manifest="$RUNNER_TEMP/opl-full-deps/qualification-input-manifest.json"
           deps_json="$RUNNER_TEMP/opl-full-deps/dependency-resolution.json"
           {
+            echo "OPL_SETUP_NODE_BIN_DIR=$(dirname "$(command -v node)")"
             echo "OPL_RELEASE_DEPENDENCY_MANIFEST=$qual_manifest"
             echo "OPL_FULL_RESOLVED_INPUT_MANIFEST=$full_manifest"
             echo "bun_version=$(jq -er .toolchain.bun.version "$full_manifest")"
@@ -1575,9 +1576,10 @@ jobs:
           uv pip install --python "$toolchain_root/bin/python" --no-deps "uv==$EXPECTED_UV_VERSION"
           tool_bin_dir="$RUNNER_TEMP/opl-full-bin"
           mkdir -p "$tool_bin_dir"
-          export PATH="$toolchain_root/bin:$tool_bin_dir:$PATH"
+          export PATH="${OPL_SETUP_NODE_BIN_DIR}:$toolchain_root/bin:$tool_bin_dir:$PATH"
           echo "$toolchain_root/bin" >> "$GITHUB_PATH"
           echo "$tool_bin_dir" >> "$GITHUB_PATH"
+          echo "$OPL_SETUP_NODE_BIN_DIR" >> "$GITHUB_PATH"
           echo "OPL_FULL_PYTHON_ROOT=$python_root" >> "$GITHUB_ENV"
           echo "OPL_FULL_PYTHON_BIN=$python_root/bin/python3" >> "$GITHUB_ENV"
           echo "OPL_FULL_UV_BIN=$toolchain_root/bin/uv" >> "$GITHUB_ENV"
@@ -1627,9 +1629,7 @@ jobs:
             echo "$(dirname "$binary")" >> "$GITHUB_PATH"
           done
 
-          if [ "$(node -p "require('./one-person-lab/package.json').scripts?.prepare || ''")" != 'npm run build' ]; then
-            npm --prefix one-person-lab run build
-          fi
+          npm --prefix one-person-lab run build
           npm --prefix "one-person-lab-app/${{ needs.prepare.outputs.shell_root }}" ci
           uv sync --project med-autoscience --python "$python_root/bin/python3" --no-dev
           uv sync --project med-autogrant --python "$python_root/bin/python3" --no-dev
@@ -2576,6 +2576,7 @@ jobs:
           qual_manifest="$RUNNER_TEMP/opl-full-deps/qualification-input-manifest.json"
           deps_json="$RUNNER_TEMP/opl-full-deps/dependency-resolution.json"
           {
+            echo "OPL_SETUP_NODE_BIN_DIR=$(dirname "$(command -v node)")"
             echo "OPL_RELEASE_DEPENDENCY_MANIFEST=$qual_manifest"
             echo "OPL_FULL_RESOLVED_INPUT_MANIFEST=$full_manifest"
             echo "bun_version=$(jq -er .toolchain.bun.version "$full_manifest")"
@@ -2702,10 +2703,11 @@ jobs:
             *) tar -xf "$node_archive" --strip-components=1 -C "$node_root" ;;
           esac
 
-          export PATH="$toolchain_root/bin:$HOME/go/bin:$HOME/.local/bin:$PATH"
+          export PATH="${OPL_SETUP_NODE_BIN_DIR}:$toolchain_root/bin:$HOME/go/bin:$HOME/.local/bin:$PATH"
           echo "$toolchain_root/bin" >> "$GITHUB_PATH"
           echo "$HOME/go/bin" >> "$GITHUB_PATH"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$OPL_SETUP_NODE_BIN_DIR" >> "$GITHUB_PATH"
           echo "OPL_FULL_NODE_BIN=$node_root/bin/node" >> "$GITHUB_ENV"
           echo "OPL_FULL_PYTHON_ROOT=$python_root" >> "$GITHUB_ENV"
           echo "OPL_FULL_PYTHON_BIN=$python_root/bin/python3" >> "$GITHUB_ENV"
@@ -2766,9 +2768,7 @@ jobs:
             echo "$(dirname "$binary")" >> "$GITHUB_PATH"
           done
 
-          if [ "$(node -p "require('./one-person-lab/package.json').scripts?.prepare || ''")" != 'npm run build' ]; then
-            npm --prefix one-person-lab run build
-          fi
+          npm --prefix one-person-lab run build
           shell_root='${{ needs.prepare.outputs.shell_root }}'
           npm --prefix "one-person-lab-app/${shell_root}" ci
           uv sync --project med-autoscience --python "$python_root/bin/python3" --no-dev
