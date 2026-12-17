@@ -28,7 +28,7 @@
       "lane": "stable-full",
       "workflow": "release-stable.yml",
       "primary": false,
-      "title_pattern": "\\[targets:(all|full|linux-full|windows-full)\\]",
+      "title_pattern": "\\[targets:(all|full|macos-full|linux-full|windows-full)\\]",
       "channel": {
         "kind": "github_release",
         "asset_pattern": "One-Person-Lab-Full-.*-mac-arm64\\.dmg"

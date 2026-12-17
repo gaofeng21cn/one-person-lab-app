@@ -100,18 +100,21 @@ function fsyncFile(filePath: string) {
   }
 }
 
-export function createTarZst(archivePath, cwd, entries = ['.']) {
+export function createTarZst(archivePath, cwd, entries = ['.'], options: { level?: number } = {}) {
   fs.mkdirSync(path.dirname(archivePath), { recursive: true });
   const suffix = `${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}`;
   const tarPath = `${archivePath}.${suffix}.tar`;
   const tmpArchivePath = `${archivePath}.${suffix}.tmp`;
+  const levelArgs = typeof options.level === 'number' && Number.isFinite(options.level)
+    ? [`-${Math.trunc(options.level)}`]
+    : [];
   try {
     run('tar', ['-cf', tarPath, '-C', cwd, ...entries], {
       env: { ...process.env, COPYFILE_DISABLE: '1' },
     });
     const zstdPath = findExecutable('zstd');
     if (zstdPath) {
-      run(zstdPath, ['-q', '-T0', '-f', tarPath, '-o', tmpArchivePath]);
+      run(zstdPath, ['-q', '-T0', ...levelArgs, '-f', tarPath, '-o', tmpArchivePath]);
     } else {
       fs.writeFileSync(tmpArchivePath, zlib.zstdCompressSync(fs.readFileSync(tarPath)));
     }
@@ -192,7 +195,7 @@ export function syncOfflineSeedToBuiltApp(runtimeRoot, manifest, builtAppPath) {
   fs.mkdirSync(path.join(appPayloadRoot, 'manifest'), { recursive: true });
 
   const seedPath = path.join(appPayloadRoot, FULL_OFFLINE_SEED_FILENAME);
-  createTarZst(seedPath, runtimeRoot, ['.']);
+  createTarZst(seedPath, runtimeRoot, ['.'], { level: 15 });
   const sizeBytes = fs.statSync(seedPath).size;
   const sha256 = fileSha256(seedPath);
   const updatedManifest = {

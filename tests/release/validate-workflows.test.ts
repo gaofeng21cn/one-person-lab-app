@@ -31,8 +31,10 @@ test('.opl-release.json lanes match actual flat workflow files and run-name patt
   assert.match('OPL Stable Release 26.12.4 [targets:wsl-base]', new RegExp(stableLane.title_pattern));
   assert.match('OPL Stable Release 26.12.4 [targets:all]', new RegExp(fullLane.title_pattern));
   assert.match('OPL Stable Release 26.12.4 [targets:full]', new RegExp(fullLane.title_pattern));
+  assert.match('OPL Stable Release 26.12.4 [targets:macos-full]', new RegExp(fullLane.title_pattern));
   assert.match('OPL Stable Release 26.12.4 [targets:linux-full]', new RegExp(fullLane.title_pattern));
   assert.match('OPL Stable Release 26.12.4 [targets:windows-full]', new RegExp(fullLane.title_pattern));
+  assert.equal(stableWf.on.workflow_dispatch.inputs.targets.options.includes('macos-full'), true);
 });
 
 test('validateWorkflows rejects Bash 4+ case-modification expansions incompatible with macOS /bin/bash 3.2', () => {
@@ -122,11 +124,15 @@ test('release workflows split Standard DMG from updater zip, slim smoke download
   assert.match(String(installToolingStep?.run), /scripts\/fetch-fleet-bridge-embedded\.ts/);
   const dmgUpload = macStdSteps.find((s) => s.name === 'Upload macOS Standard DMG artifacts');
   const updaterUpload = macStdSteps.find((s) => s.name === 'Upload macOS Standard updater artifacts');
-  assert.ok(dmgUpload && updaterUpload);
+  const prebuiltMetaUpload = macStdSteps.find((s) => s.name === 'Upload prebuilt Standard base metadata');
+  assert.ok(dmgUpload && updaterUpload && prebuiltMetaUpload);
   assert.equal(dmgUpload.with.name, 'standard-macos-arm64-dmg-${{ github.run_id }}');
   assert.equal(updaterUpload.with.name, 'standard-macos-arm64-updater-${{ github.run_id }}');
+  assert.equal(prebuiltMetaUpload.with.name, 'prebuilt-standard-base-macos-arm64-${{ github.run_id }}');
+  assert.equal(prebuiltMetaUpload.with.name.startsWith('standard-macos-arm64-'), false);
   assert.equal(dmgUpload.with['compression-level'], 0);
   assert.equal(updaterUpload.with['compression-level'], 0);
+  assert.equal(prebuiltMetaUpload.with['compression-level'], 0);
   const dmgPaths = String(dmgUpload.with.path).split('\n').map((line) => line.trim()).filter(Boolean);
   const updaterPaths = String(updaterUpload.with.path).split('\n').map((line) => line.trim()).filter(Boolean);
   assert.equal(dmgPaths.some((p) => p.endsWith('-mac-arm64.dmg')), true);
@@ -135,10 +141,47 @@ test('release workflows split Standard DMG from updater zip, slim smoke download
   assert.equal(updaterPaths.some((p) => p.endsWith('-mac-arm64.zip')), true);
   assert.equal(updaterPaths.filter((p) => dmgPaths.includes(p)).length, 0);
 
-  const vmStdDownload = (stableWf.jobs['vm-smoke-standard'].steps as any[]).find(
-    (s) => s.name === 'Download Standard DMG artifacts',
-  );
+  const vmStdSteps = stableWf.jobs['vm-smoke-standard'].steps as any[];
+  const vmStdLocalCache = vmStdSteps.find((s) => s.name === 'Restore local Standard DMG cache');
+  const vmStdDownload = vmStdSteps.find((s) => s.name === 'Download Standard DMG artifacts');
+  assert.equal(vmStdLocalCache?.id, 'local_dmg');
   assert.equal(vmStdDownload?.with?.name, 'standard-macos-arm64-dmg-${{ github.run_id }}');
+  assert.match(String(vmStdDownload?.if), /steps\.local_dmg\.outputs\.hit != 'true'/);
+
+  const buildFullJob = stableWf.jobs['build-full'];
+  assert.match(String(buildFullJob.if), /inputs\.targets == 'macos-full'/);
+  const buildFullSteps = buildFullJob.steps as any[];
+  const prebuiltLocal = buildFullSteps.find((s) => s.name === 'Restore local prebuilt Standard base cache');
+  const prebuiltDownloadZip = buildFullSteps.find((s) => s.name === 'Download prebuilt Standard base zip');
+  const fullResolveDeps = buildFullSteps.find((s) => s.name === 'Resolve Full dependencies and sibling source pins');
+  const fullMaterialize = buildFullSteps.find((s) => s.name === 'Materialize Python, uv, zstd, OfficeCLI, MinerU, and domain payloads');
+  assert.equal(prebuiltLocal?.id, 'prebuilt_standard_local');
+  assert.equal(prebuiltDownloadZip?.with?.name, 'standard-macos-arm64-updater-${{ github.run_id }}');
+  assert.equal(prebuiltDownloadZip?.with?.pattern, undefined);
+  assert.match(String(fullResolveDeps?.run), /npm_config_cache=\$HOME\/\.opl-ci-cache\/npm/);
+  assert.match(String(fullResolveDeps?.run), /ELECTRON_CACHE=\$HOME\/\.opl-ci-cache\/electron/);
+  assert.match(String(fullResolveDeps?.run), /UV_CACHE_DIR=\$HOME\/\.opl-ci-cache\/uv/);
+  assert.match(String(fullMaterialize?.run), /go install -ldflags="-s -w" \./);
+  assert.match(String(fullMaterialize?.run), /steps\.prebuilt_standard\.outputs\.available.*!=.*"true"/);
+
+  const vmFullJob = stableWf.jobs['vm-smoke-full'];
+  assert.match(String(vmFullJob.if), /!cancelled\(\)/);
+  assert.match(String(vmFullJob.if), /needs\['build-full'\]\.result == 'success'/);
+  assert.match(String(vmFullJob.if), /inputs\.targets == 'macos-full'/);
+  const vmFullSteps = vmFullJob.steps as any[];
+  const vmFullLocal = vmFullSteps.find((s) => s.name === 'Restore local Full DMG cache');
+  const vmFullDownload = vmFullSteps.find((s) => s.name === 'Download Full DMG artifacts');
+  assert.equal(vmFullLocal?.id, 'local_full_dmg');
+  assert.match(String(vmFullDownload?.if), /steps\.local_full_dmg\.outputs\.hit != 'true'/);
+
+  const linuxFullBuild = (stableWf.jobs['build-linux-full'].steps as any[]).find(
+    (s) => String(s.run ?? '').includes('mineru-open-api'),
+  );
+  assert.match(String(linuxFullBuild?.run), /go install -ldflags="-s -w" \./);
+  for (const jobName of ['publish-cross-platform-standard', 'publish-cross-platform-full'] as const) {
+    const warmStep = (stableWf.jobs[jobName].steps as any[]).find((s) => String(s.name ?? '').startsWith('Warm dl.medopl.com'));
+    assert.match(String(warmStep?.run), /xargs -r -n 1 -P 6/);
+  }
 
   const vmFullFrameworkCheckout = (stableWf.jobs['vm-smoke-full'].steps as any[]).find(
     (s) => String(s.with?.repository ?? '').endsWith('/one-person-lab') || s.with?.path === 'one-person-lab',

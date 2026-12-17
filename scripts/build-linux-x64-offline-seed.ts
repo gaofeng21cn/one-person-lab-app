@@ -93,7 +93,7 @@ export async function buildLinuxX64OfflineSeed(argv = process.argv.slice(2)) {
     ensurePackagedRuntimeFilesOwnerWritable(prepared.runtimeRoot);
 
     const seedPath = path.join(options.outDir, LINUX_X64_OFFLINE_SEED_ARCHIVE);
-    createTarZst(seedPath, prepared.runtimeRoot, ['.']);
+    createTarZst(seedPath, prepared.runtimeRoot, ['.'], { level: 15 });
     const sizeBytes = fs.statSync(seedPath).size;
     const sha256 = fileSha256(seedPath);
 
