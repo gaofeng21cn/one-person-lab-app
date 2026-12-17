@@ -11,6 +11,28 @@ type Expected = {
   releaseId: string; tag: string; targetCommitish: string; bundleDigest: string;
   version: string; updaterVersion: string; appSha: string; shellSha: string; frameworkSha: string;
 };
+export type PrebuiltStandardExpected = {
+  version: string;
+  updaterVersion: string;
+  appSha: string;
+  shellSha: string;
+  frameworkSha: string;
+  shellFingerprint: string;
+  compositionFingerprint: string;
+};
+export type PrebuiltStandardMeta = {
+  schema: string;
+  version: string;
+  updater_version: string;
+  app_sha: string;
+  shell_sha: string;
+  framework_sha: string;
+  shell_fingerprint: string;
+  composition_fingerprint: string;
+  zip_name: string;
+  zip_sha256: string;
+  zip_size_bytes: number;
+};
 const readJson = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const identity = (file: string) => ({ size_bytes: fs.statSync(file).size, sha256: `sha256:${sha256File(file)}` });
 function command(cmd: string, args: string[]) {
@@ -37,6 +59,18 @@ export function expectedStandardBase(env = process.env): Expected {
     targetCommitish: env.OPL_FULL_STANDARD_TARGET_COMMITISH || '', bundleDigest: env.OPL_RELEASE_BUNDLE_DIGEST || '',
     version: env.OPL_RELEASE_VERSION || '', updaterVersion: env.OPL_UPDATER_VERSION || '',
     appSha: env.OPL_FULL_ARTIFACT_APP_SHA || '', shellSha: env.OPL_FULL_SHELL_REF || '', frameworkSha: env.OPL_FULL_FRAMEWORK_REF || '',
+  };
+}
+
+export function expectedPrebuiltStandardBase(env = process.env): PrebuiltStandardExpected {
+  return {
+    version: env.OPL_RELEASE_VERSION || '',
+    updaterVersion: env.OPL_UPDATER_VERSION || '',
+    appSha: env.OPL_FULL_ARTIFACT_APP_SHA || '',
+    shellSha: env.OPL_FULL_SHELL_REF || '',
+    frameworkSha: env.OPL_FULL_FRAMEWORK_REF || '',
+    shellFingerprint: env.OPL_SHELL_FINGERPRINT || '',
+    compositionFingerprint: env.OPL_DSH_COMPOSITION_FINGERPRINT || '',
   };
 }
 
@@ -86,11 +120,7 @@ export function selectStandardBase(root: string, expected: Expected) {
   return { name, ...sealed };
 }
 
-export function materializeStandardBase(root: string, expected: Expected, outputRoot: string, bundleName: string, bundleId: string) {
-  const selected = selectStandardBase(root, expected);
-  const zip = path.join(root, selected.name);
-  const actual = identity(zip);
-  if (actual.sha256 !== selected.sha256 || actual.size_bytes !== selected.size_bytes) throw new Error('Standard base ZIP bytes differ from the sealed asset.');
+function unpackVerifiedStandardZip(zip: string, outputRoot: string, bundleName: string, bundleId: string, updaterVersion: string, label: string) {
   fs.mkdirSync(outputRoot, { recursive: true });
   const unpacked = fs.mkdtempSync(path.join(outputRoot, '.standard-base-'));
   try {
@@ -99,14 +129,60 @@ export function materializeStandardBase(root: string, expected: Expected, output
     if (entries.length !== 1 || entries[0] !== bundleName) throw new Error('Standard base ZIP must contain exactly the selected App bundle.');
     const app = path.join(unpacked, bundleName);
     const plist = JSON.parse(command('plutil', ['-convert', 'json', '-o', '-', path.join(app, 'Contents/Info.plist')]));
-    if (plist.CFBundleIdentifier !== bundleId || plist.CFBundleVersion !== expected.updaterVersion
-      || plist.CFBundleShortVersionString !== expected.updaterVersion) throw new Error('Standard base App identity differs from Full.');
-    assertAppBundleLocalAuthorization(app, 'Reused public Standard App');
+    if (plist.CFBundleIdentifier !== bundleId || plist.CFBundleVersion !== updaterVersion
+      || plist.CFBundleShortVersionString !== updaterVersion) throw new Error('Standard base App identity differs from Full.');
+    assertAppBundleLocalAuthorization(app, label);
     const target = path.join(outputRoot, bundleName);
     fs.rmSync(target, { recursive: true, force: true });
     fs.renameSync(app, target);
     return target;
   } finally { fs.rmSync(unpacked, { recursive: true, force: true }); }
+}
+
+export function materializeStandardBase(root: string, expected: Expected, outputRoot: string, bundleName: string, bundleId: string) {
+  const selected = selectStandardBase(root, expected);
+  const zip = path.join(root, selected.name);
+  const actual = identity(zip);
+  if (actual.sha256 !== selected.sha256 || actual.size_bytes !== selected.size_bytes) throw new Error('Standard base ZIP bytes differ from the sealed asset.');
+  return unpackVerifiedStandardZip(zip, outputRoot, bundleName, bundleId, expected.updaterVersion, 'Reused public Standard App');
+}
+
+export function materializePrebuiltStandardZip(
+  input: { zipPath: string; metaPath: string; expected: PrebuiltStandardExpected; outputRoot: string; bundleName: string; bundleId: string },
+) {
+  if (!fs.existsSync(input.metaPath) || !fs.existsSync(input.zipPath)) {
+    throw new Error('Prebuilt Standard base ZIP and metadata files must both exist.');
+  }
+  const meta = readJson(input.metaPath) as Partial<PrebuiltStandardMeta>;
+  const { expected } = input;
+  if (meta.schema !== 'opl_prebuilt_standard_base.v1'
+    || !expected.version || !expected.updaterVersion
+    || ![expected.appSha, expected.shellSha, expected.frameworkSha].every((sha) => /^[0-9a-f]{40}$/.test(sha))
+    || meta.version !== expected.version
+    || meta.updater_version !== expected.updaterVersion
+    || meta.app_sha !== expected.appSha
+    || meta.shell_sha !== expected.shellSha
+    || meta.framework_sha !== expected.frameworkSha
+    || (meta.shell_fingerprint ?? '') !== expected.shellFingerprint
+    || (meta.composition_fingerprint ?? '') !== expected.compositionFingerprint) {
+    throw new Error('Prebuilt Standard base cohort or version metadata differs from Full; rebuild required.');
+  }
+  if (meta.zip_name && path.basename(input.zipPath) !== meta.zip_name) {
+    throw new Error(`Prebuilt Standard base ZIP filename mismatch: expected ${meta.zip_name}, found ${path.basename(input.zipPath)}.`);
+  }
+  const actualSha = sha256File(input.zipPath);
+  const actualSize = fs.statSync(input.zipPath).size;
+  if (!meta.zip_sha256 || actualSha !== meta.zip_sha256 || actualSize !== meta.zip_size_bytes) {
+    throw new Error('Prebuilt Standard base ZIP bytes differ from metadata digest.');
+  }
+  return unpackVerifiedStandardZip(
+    input.zipPath,
+    input.outputRoot,
+    input.bundleName,
+    input.bundleId,
+    expected.updaterVersion,
+    'Reused same-run Standard App',
+  );
 }
 
 function main() {

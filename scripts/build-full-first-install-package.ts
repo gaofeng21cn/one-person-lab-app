@@ -22,7 +22,13 @@ import {
   syncOfflineSeedToBuiltApp,
 } from './build-full-first-install-package/archive-output.ts';
 import { parseArgs } from './build-full-first-install-package/env.ts';
-import { expectedStandardBase, materializeStandardBase, assertStandardBaseProductInputs } from './prepare-full-standard-base.ts';
+import {
+  expectedPrebuiltStandardBase,
+  expectedStandardBase,
+  materializePrebuiltStandardZip,
+  materializeStandardBase,
+  assertStandardBaseProductInputs,
+} from './prepare-full-standard-base.ts';
 import { requirePath } from './build-full-first-install-package/filesystem.ts';
 import {
   compileFlowCapabilityBuildLock,
@@ -292,6 +298,11 @@ async function main() {
 
     const cacheEventsWrittenAt = monotonicSeconds();
     const standardBaseDir = process.env.OPL_FULL_STANDARD_BASE_DIR?.trim();
+    const prebuiltStandardZip = process.env.OPL_FULL_PREBUILT_STANDARD_ZIP?.trim() || '';
+    const prebuiltStandardMeta = process.env.OPL_FULL_PREBUILT_STANDARD_META?.trim() || '';
+    if ((prebuiltStandardZip && !prebuiltStandardMeta) || (!prebuiltStandardZip && prebuiltStandardMeta)) {
+      throw new Error('OPL_FULL_PREBUILT_STANDARD_ZIP and OPL_FULL_PREBUILT_STANDARD_META must both be set.');
+    }
     if (standardBaseDir) assertStandardBaseProductInputs(process.env.OPL_FULL_FROZEN_APP_ROOT || '', appRepoRoot);
     const productProfileSync = syncAppProductProfileToShell(options.guiRoot);
     if (carrier.carrierId === 'opl-studio' && carrier.bundleId === 'cn.onepersonlab.opl') {
@@ -306,6 +317,18 @@ async function main() {
       reusedStandardApp = materializeStandardBase(standardBaseDir, expectedStandardBase(),
         path.join(resolveActiveShellPaths({ shellRoot: options.guiRoot }).buildOutputDir, 'mac-arm64'),
         carrier.appBundleName, carrier.bundleId);
+      timings.shell_build = durationSeconds(reuseStartedAt, monotonicSeconds());
+    } else if (prebuiltStandardZip && prebuiltStandardMeta) {
+      timing.start('shell_build');
+      const reuseStartedAt = monotonicSeconds();
+      reusedStandardApp = materializePrebuiltStandardZip({
+        zipPath: prebuiltStandardZip,
+        metaPath: prebuiltStandardMeta,
+        expected: expectedPrebuiltStandardBase(),
+        outputRoot: path.join(resolveActiveShellPaths({ shellRoot: options.guiRoot }).buildOutputDir, 'mac-arm64'),
+        bundleName: carrier.appBundleName,
+        bundleId: carrier.bundleId,
+      });
       timings.shell_build = durationSeconds(reuseStartedAt, monotonicSeconds());
     } else if (!options.skipGuiBuild) {
       timing.start('shell_build');

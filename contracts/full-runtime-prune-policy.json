@@ -77,7 +77,8 @@
       "^modules\\/[^/]+\\/tests?(?:\\/|$)",
       "^modules\\/[^/]+\\/(?:build|dist|htmlcov|docs\\/_build|notebooks|playwright-report|runtime|runtime-state|runs|sessions|test-results|\\.ds)(?:\\/|$)",
       "^modules\\/[^/]+\\/(?:cache|logs?|tmp|temp)(?:\\/|$)",
-      "^opl\\/packages\\/daemon\\/src(?:\\/|$)",
+      "^opl\\/packages\\/[^/]+\\/(?:src|tests?)(?:\\/|$)",
+      "^opl\\/(?:tests?|docs)(?:\\/|$)",
       "^opl\\/node_modules(?:\\/|$)",
       "^opl\\/.*\\/\\.venv(?:\\/|$)",
       "^opl\\/(?:build|playwright-report|test-results)(?:\\/|$)",
@@ -88,7 +89,8 @@
       "^python\\/[^/]+\\/(?:lib\\/python\\d+\\.\\d+|frameworks\\/python\\.framework\\/versions\\/\\d+\\.\\d+\\/lib\\/python\\d+\\.\\d+)\\/site-packages\\/pip\\/_vendor\\/distlib\\/[^/]+\\.exe$",
       "^python\\/[^/]+\\/lib\\/(?:tcl[^/]*|tk[^/]*|itcl[^/]*|tix[^/]*|libtcl[^/]*|libtk[^/]*)(?:\\/|$)",
       "^python\\/[^/]+\\/lib\\/python\\d+\\.\\d+\\/(?:idlelib|tkinter|turtledemo|pydoc_data)(?:\\/|$)",
-      "^python\\/[^/]+\\/lib\\/python\\d+\\.\\d+\\/turtle\\.py$"
+      "^python\\/[^/]+\\/lib\\/python\\d+\\.\\d+\\/turtle\\.py$",
+      "^python\\/[^/]+\\/lib\\/libpython[^/]+\\.a$"
     ],
     "included_path_patterns": [
       "^modules\\/[^/]+\\/runtime(?:$|\\/authority_functions(?:$|\\/readme\\.md$))",
@@ -248,9 +250,14 @@
         "python/cpython-3.12.12-macos-aarch64-none/lib/libtcl9.0.dylib",
         "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/idlelib/idle.py",
         "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/tkinter/__init__.py",
+        "opl/packages/shared/src/index.ts",
+        "opl/packages/daemon/tests/sample.test.ts",
+        "opl/tests/fixture.ts",
+        "opl/docs/architecture.md",
         "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/turtledemo/__main__.py",
         "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/turtle.py",
-        "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/pydoc_data/topics.py"
+        "python/cpython-3.12.12-macos-aarch64-none/lib/python3.12/pydoc_data/topics.py",
+        "python/cpython-3.12.12-macos-aarch64-none/lib/libpython3.12.a"
       ],
       "retained": [
         "opl/dist",

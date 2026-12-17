@@ -21,6 +21,7 @@ on:
           - standard
           - macos-standard
           - full
+          - macos-full
           - windows
           - linux
           - wsl-base
@@ -398,6 +399,15 @@ jobs:
           OPL_STANDARD_PAYLOAD_RELEASE_BOUND: 'true'
         run: |
           set -euo pipefail
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            mkdir -p "$HOME/.opl-ci-cache/npm" "$HOME/.opl-ci-cache/electron"
+            export npm_config_cache="$HOME/.opl-ci-cache/npm"
+            export ELECTRON_CACHE="$HOME/.opl-ci-cache/electron"
+            {
+              echo "npm_config_cache=$HOME/.opl-ci-cache/npm"
+              echo "ELECTRON_CACHE=$HOME/.opl-ci-cache/electron"
+            } >> "$GITHUB_ENV"
+          fi
           npm ci --ignore-scripts --no-audit --no-fund
           npm --prefix dependency-framework-source ci --ignore-scripts --no-audit --no-fund
           node --experimental-strip-types scripts/resolve-build-dependencies.ts \
@@ -544,6 +554,62 @@ jobs:
             OPL_DESKTOP_NOTARIZATION_RECEIPT="$PWD/${shell_root}/out/standard-apple-notarization-receipt.json" \
             node "${shell_root}/scripts/desktop/macos-distribution.mjs" --require-release-trust
           cp standard-dependency-resolution/qualification-input-manifest.json "${shell_root}/out/qualification-input-manifest.json"
+          dmg_path="${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-mac-arm64.dmg"
+          zip_path="${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-mac-arm64.zip"
+          meta_path="${shell_root}/out/standard-prebuilt-base-meta.json"
+          NODE_VERSION="${OPL_RELEASE_VERSION}" \
+            NODE_UPDATER_VERSION="${OPL_UPDATER_VERSION}" \
+            NODE_APP_SHA="${{ needs.prepare.outputs.app_ref }}" \
+            NODE_SHELL_SHA="${{ needs.prepare.outputs.shell_ref }}" \
+            NODE_FRAMEWORK_SHA="${{ needs.prepare.outputs.framework_ref }}" \
+            NODE_SHELL_FP="${OPL_SHELL_FINGERPRINT}" \
+            NODE_COMP_FP="${{ needs.prepare.outputs.composition_fingerprint }}" \
+            node --input-type=module - "$dmg_path" "$zip_path" "$meta_path" <<'NODE'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const [dmgPath, zipPath, metaPath] = process.argv.slice(2);
+          const digest = (filePath) => ({
+            sha256: crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex'),
+            size: fs.statSync(filePath).size,
+          });
+          const dmg = digest(dmgPath);
+          const zip = digest(zipPath);
+          fs.writeFileSync(metaPath, `${JSON.stringify({
+            schema: 'opl_prebuilt_standard_base.v1',
+            version: process.env.NODE_VERSION,
+            updater_version: process.env.NODE_UPDATER_VERSION,
+            app_sha: process.env.NODE_APP_SHA,
+            shell_sha: process.env.NODE_SHELL_SHA,
+            framework_sha: process.env.NODE_FRAMEWORK_SHA,
+            shell_fingerprint: process.env.NODE_SHELL_FP || '',
+            composition_fingerprint: process.env.NODE_COMP_FP || '',
+            dmg_name: path.basename(dmgPath),
+            dmg_sha256: dmg.sha256,
+            dmg_size_bytes: dmg.size,
+            zip_name: path.basename(zipPath),
+            zip_sha256: zip.sha256,
+            zip_size_bytes: zip.size,
+          }, null, 2)}\n`);
+          NODE
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            handoff_dir="$HOME/.opl-ci-cache/run-handoff/${GITHUB_RUN_ID}/standard"
+            mkdir -p "$handoff_dir"
+            cp -c "$dmg_path" "$handoff_dir/$(basename "$dmg_path")" 2>/dev/null || cp "$dmg_path" "$handoff_dir/$(basename "$dmg_path")"
+            cp -c "$zip_path" "$handoff_dir/$(basename "$zip_path")" 2>/dev/null || cp "$zip_path" "$handoff_dir/$(basename "$zip_path")"
+            cp "${shell_root}/out/qualification-input-manifest.json" "$handoff_dir/qualification-input-manifest.json"
+            cp "$meta_path" "$handoff_dir/standard-prebuilt-base-meta.json"
+            node -e "
+              const fs = require('node:fs');
+              const path = require('node:path');
+              const root = process.argv[1];
+              const entries = fs.readdirSync(root).map((name) => {
+                const full = path.join(root, name);
+                return { name, full, mtime: fs.statSync(full).mtimeMs };
+              }).sort((a, b) => b.mtime - a.mtime);
+              for (const stale of entries.slice(4)) fs.rmSync(stale.full, { recursive: true, force: true });
+            " "$HOME/.opl-ci-cache/run-handoff" || true
+          fi
 
       - name: Restore macOS keychain on self-hosted runner
         if: ${{ always() && runner.environment == 'self-hosted' }}
@@ -584,6 +650,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Upload prebuilt Standard base metadata
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prebuilt-standard-base-macos-arm64-${{ github.run_id }}
+          compression-level: 0
+          path: ${{ needs.prepare.outputs.shell_root }}/out/standard-prebuilt-base-meta.json
+          if-no-files-found: error
+          retention-days: 1
+
   vm-smoke-standard:
     name: Clean-VM smoke (Standard DMG)
     needs: [prepare, build-macos-standard]
@@ -617,7 +692,32 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Restore local Standard DMG cache
+        id: local_dmg
+        if: ${{ runner.environment == 'self-hosted' }}
+        run: |
+          set -euo pipefail
+          cache_dir="$HOME/.opl-ci-cache/run-handoff/${GITHUB_RUN_ID}/standard"
+          meta="$cache_dir/standard-prebuilt-base-meta.json"
+          dmg="$cache_dir/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.dmg"
+          qual="$cache_dir/qualification-input-manifest.json"
+          if [ -f "$meta" ] && [ -f "$dmg" ] && [ -f "$qual" ]; then
+            expected_sha="$(node -e "const m=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); process.stdout.write(String(m.dmg_sha256||''));" "$meta")"
+            expected_size="$(node -e "const m=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); process.stdout.write(String(m.dmg_size_bytes||''));" "$meta")"
+            actual_sha="$(shasum -a 256 "$dmg" | awk '{print $1}')"
+            actual_size="$(wc -c < "$dmg" | tr -d '[:space:]')"
+            if [ -n "$expected_sha" ] && [ "$expected_sha" = "$actual_sha" ] && [ "$expected_size" = "$actual_size" ]; then
+              mkdir -p vm-inputs
+              cp -c "$dmg" "vm-inputs/$(basename "$dmg")" 2>/dev/null || cp "$dmg" "vm-inputs/$(basename "$dmg")"
+              cp "$qual" "vm-inputs/qualification-input-manifest.json"
+              echo "hit=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "hit=false" >> "$GITHUB_OUTPUT"
+
       - name: Download Standard DMG artifacts
+        if: ${{ steps.local_dmg.outputs.hit != 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: standard-macos-arm64-dmg-${{ github.run_id }}
@@ -1375,13 +1475,21 @@ jobs:
         run: |
           set +e
           dl="https://dl.medopl.com"
-          c=cu; c="${c}rl"
-          for file in release-append/*; do
-            [ -f "$file" ] || continue
-            name="$(basename "$file")"
-            "$c" -fsSI --max-time 25 -o /dev/null "${dl}/app-releases/${TAG}/${name}?warm=1" || true
-          done
-          "$c" -fsSL --max-time 15 -o /dev/null "${dl}/desktop/latest.json" || true
+          {
+            printf 'GET\t%s/desktop/latest.json\n' "$dl"
+            for file in release-append/*; do
+              [ -f "$file" ] || continue
+              printf 'HEAD\t%s/app-releases/%s/%s?warm=1\n' "$dl" "$TAG" "$(basename "$file")"
+            done
+          } | xargs -r -n 1 -P 6 -I {} sh -c '
+            mode="${1%%	*}"
+            url="${1#*	}"
+            if [ "$mode" = "HEAD" ]; then
+              curl -fsSI --max-time 25 -o /dev/null "$url" || true
+            else
+              curl -fsSL --max-time 15 -o /dev/null "$url" || true
+            fi
+          ' _ {}
           exit 0
 
       - name: Notify Edge Download Mirror Prewarm
@@ -1401,6 +1509,7 @@ jobs:
         && needs.prepare.result == 'success'
         && (inputs.source_run_id || '') == ''
         && (inputs.targets == 'full'
+          || inputs.targets == 'macos-full'
           || (inputs.targets == 'all'
             && needs['build-macos-standard'].result == 'success'
             && (needs['vm-smoke-standard'].result == 'success' || needs['vm-smoke-standard'].result == 'skipped'))) }}
@@ -1436,6 +1545,86 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Restore local prebuilt Standard base cache
+        id: prebuilt_standard_local
+        if: ${{ inputs.targets == 'all' && needs['build-macos-standard'].result == 'success' && runner.environment == 'self-hosted' }}
+        run: |
+          set -euo pipefail
+          cache_dir="$HOME/.opl-ci-cache/run-handoff/${GITHUB_RUN_ID}/standard"
+          meta="$cache_dir/standard-prebuilt-base-meta.json"
+          zip_path="$cache_dir/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.zip"
+          if [ -f "$meta" ] && [ -f "$zip_path" ]; then
+            if NODE_VERSION="${{ needs.prepare.outputs.version }}" \
+              NODE_UPDATER_VERSION="${{ needs.prepare.outputs.updater_version }}" \
+              NODE_APP_SHA="${{ needs.prepare.outputs.app_ref }}" \
+              NODE_SHELL_SHA="${{ needs.prepare.outputs.shell_ref }}" \
+              NODE_FRAMEWORK_SHA="${{ needs.prepare.outputs.framework_ref }}" \
+              NODE_SHELL_FP="${{ needs.prepare.outputs.shell_fingerprint }}" \
+              NODE_COMP_FP="${{ needs.prepare.outputs.composition_fingerprint }}" \
+              node -e "
+                const crypto = require('node:crypto');
+                const fs = require('node:fs');
+                const m = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
+                const stat = fs.statSync(process.argv[2]);
+                const sha = crypto.createHash('sha256').update(fs.readFileSync(process.argv[2])).digest('hex');
+                const ok = m.schema === 'opl_prebuilt_standard_base.v1'
+                  && m.version === process.env.NODE_VERSION
+                  && m.updater_version === process.env.NODE_UPDATER_VERSION
+                  && m.app_sha === process.env.NODE_APP_SHA
+                  && m.shell_sha === process.env.NODE_SHELL_SHA
+                  && m.framework_sha === process.env.NODE_FRAMEWORK_SHA
+                  && (m.shell_fingerprint || '') === (process.env.NODE_SHELL_FP || '')
+                  && (m.composition_fingerprint || '') === (process.env.NODE_COMP_FP || '')
+                  && stat.size === m.zip_size_bytes
+                  && sha === m.zip_sha256;
+                process.exit(ok ? 0 : 1);
+              " "$meta" "$zip_path"; then
+              dest="$RUNNER_TEMP/opl-prebuilt-standard"
+              mkdir -p "$dest"
+              cp -c "$zip_path" "$dest/$(basename "$zip_path")" 2>/dev/null || cp "$zip_path" "$dest/$(basename "$zip_path")"
+              cp "$meta" "$dest/standard-prebuilt-base-meta.json"
+              echo "hit=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "hit=false" >> "$GITHUB_OUTPUT"
+
+      - name: Download prebuilt Standard base metadata
+        if: ${{ inputs.targets == 'all' && needs['build-macos-standard'].result == 'success' && steps.prebuilt_standard_local.outputs.hit != 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prebuilt-standard-base-macos-arm64-${{ github.run_id }}
+          path: ${{ runner.temp }}/opl-prebuilt-standard
+
+      - name: Download prebuilt Standard base zip
+        if: ${{ inputs.targets == 'all' && needs['build-macos-standard'].result == 'success' && steps.prebuilt_standard_local.outputs.hit != 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: standard-macos-arm64-updater-${{ github.run_id }}
+          path: ${{ runner.temp }}/opl-prebuilt-standard
+
+      - name: Resolve prebuilt Standard base input
+        id: prebuilt_standard
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/opl-prebuilt-standard"
+          meta="$dest/standard-prebuilt-base-meta.json"
+          zip_path="$dest/One-Person-Lab-${{ needs.prepare.outputs.version }}-mac-arm64.zip"
+          if [ "${{ inputs.targets }}" = "all" ] && [ -f "$meta" ] && [ -f "$zip_path" ]; then
+            {
+              echo "OPL_FULL_PREBUILT_STANDARD_ZIP=$zip_path"
+              echo "OPL_FULL_PREBUILT_STANDARD_META=$meta"
+              echo "OPL_FULL_SHELL_REF=${{ needs.prepare.outputs.shell_ref }}"
+              echo "OPL_FULL_ARTIFACT_APP_SHA=${{ needs.prepare.outputs.app_ref }}"
+              echo "OPL_FULL_DSH_COMPOSITION_FINGERPRINT=${{ needs.prepare.outputs.composition_fingerprint }}"
+            } >> "$GITHUB_ENV"
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup pnpm for Shell DSH dependencies
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -1448,6 +1637,17 @@ jobs:
           OPL_FAMILY_OWNER: ${{ vars.OPL_FAMILY_OWNER || github.repository_owner }}
         run: |
           set -euo pipefail
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            mkdir -p "$HOME/.opl-ci-cache/npm" "$HOME/.opl-ci-cache/electron" "$HOME/.opl-ci-cache/uv"
+            export npm_config_cache="$HOME/.opl-ci-cache/npm"
+            export ELECTRON_CACHE="$HOME/.opl-ci-cache/electron"
+            export UV_CACHE_DIR="$HOME/.opl-ci-cache/uv"
+            {
+              echo "npm_config_cache=$HOME/.opl-ci-cache/npm"
+              echo "ELECTRON_CACHE=$HOME/.opl-ci-cache/electron"
+              echo "UV_CACHE_DIR=$HOME/.opl-ci-cache/uv"
+            } >> "$GITHUB_ENV"
+          fi
           npm --prefix one-person-lab-app ci --ignore-scripts --no-audit --no-fund
           npm --prefix one-person-lab ci --ignore-scripts --no-audit --no-fund
           node --experimental-strip-types one-person-lab-app/scripts/resolve-build-dependencies.ts \
@@ -1596,7 +1796,7 @@ jobs:
             make -C "$zstd_build/programs" -j"$(sysctl -n hw.ncpu)" HAVE_PTHREAD=1 HAVE_ZLIB=0 HAVE_LZMA=0 HAVE_LZ4=0 zstd-release
             install -m 0755 "$zstd_build/programs/zstd" "$tool_bin_dir/zstd"
           fi
-          (cd MinerU-Ecosystem/cli/mineru-open-api && GOBIN="$tool_bin_dir" go install .)
+          (cd MinerU-Ecosystem/cli/mineru-open-api && GOBIN="$tool_bin_dir" go install -ldflags="-s -w" .)
           echo "OPL_FULL_MINERU_OPEN_API_BIN=$tool_bin_dir/mineru-open-api" >> "$GITHUB_ENV"
           officecli_url="https://github.com/iOfficeAI/OfficeCLI/releases/download/v${officecli_version}/officecli-mac-arm64"
           fetch_verified "$officecli_url" "$officecli_sha256" "$tool_bin_dir/officecli"
@@ -1633,7 +1833,9 @@ jobs:
           done
 
           npm --prefix one-person-lab run build
-          npm --prefix "one-person-lab-app/${{ needs.prepare.outputs.shell_root }}" ci
+          if [ "${{ steps.prebuilt_standard.outputs.available }}" != "true" ]; then
+            npm --prefix "one-person-lab-app/${{ needs.prepare.outputs.shell_root }}" ci
+          fi
           uv sync --project med-autoscience --python "$python_root/bin/python3" --no-dev
           uv sync --project med-autogrant --python "$python_root/bin/python3" --no-dev
           npm ci --prefix redcube-ai
@@ -1680,6 +1882,9 @@ jobs:
           OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
           OPL_SHELL_FINGERPRINT: ${{ needs.prepare.outputs.shell_fingerprint }}
+          OPL_FULL_SHELL_REF: ${{ needs.prepare.outputs.shell_ref }}
+          OPL_FULL_ARTIFACT_APP_SHA: ${{ needs.prepare.outputs.app_ref }}
+          OPL_FULL_DSH_COMPOSITION_FINGERPRINT: ${{ needs.prepare.outputs.composition_fingerprint }}
           OPL_REQUIRE_MACOS_GATEKEEPER: 'true'
           OPL_MAC_STRICT_SIGNING_CHECKS: 'true'
           CSC_NAME: ${{ secrets.IDENTITY }}
@@ -1698,9 +1903,11 @@ jobs:
           set -euo pipefail
           ulimit -S -n 65536
           shell_root='${{ needs.prepare.outputs.shell_root }}'
-          preload="$RUNNER_TEMP/opl-macos-signing-fs.cjs"
-          node one-person-lab-app/scripts/write-macos-build-fs-preload.cjs "$preload" "$PWD/one-person-lab-app/${shell_root}"
-          export NODE_OPTIONS="--require=\"$preload\""
+          if [ -z "${OPL_FULL_PREBUILT_STANDARD_ZIP:-}" ]; then
+            preload="$RUNNER_TEMP/opl-macos-signing-fs.cjs"
+            node one-person-lab-app/scripts/write-macos-build-fs-preload.cjs "$preload" "$PWD/one-person-lab-app/${shell_root}"
+            export NODE_OPTIONS="--require=\"$preload\""
+          fi
 
           export OPL_FRAMEWORK_ROOT="$PWD/one-person-lab"
           export OPL_FULL_FRAMEWORK_REF='${{ needs.prepare.outputs.framework_ref }}'
@@ -1790,6 +1997,35 @@ jobs:
             --expected-team-id "$EXPECTED_TEAM_ID" \
             --output one-person-lab-app/dist/opl-full-release/full-runtime-native-trust.json
           cp "$OPL_RELEASE_DEPENDENCY_MANIFEST" one-person-lab-app/dist/opl-full-release/qualification-input-manifest.json
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            handoff_dir="$HOME/.opl-ci-cache/run-handoff/${GITHUB_RUN_ID}/full"
+            mkdir -p "$handoff_dir"
+            out_dir="one-person-lab-app/dist/opl-full-release"
+            dmg_name="One-Person-Lab-Full-${OPL_RELEASE_VERSION}-mac-arm64.dmg"
+            cp -c "$out_dir/$dmg_name" "$handoff_dir/$dmg_name" 2>/dev/null || cp "$out_dir/$dmg_name" "$handoff_dir/$dmg_name"
+            cp "$out_dir/full-apple-notarization-receipt.json" "$handoff_dir/full-apple-notarization-receipt.json"
+            cp "$out_dir/full-runtime-native-trust.json" "$handoff_dir/full-runtime-native-trust.json"
+            cp "$out_dir/qualification-input-manifest.json" "$handoff_dir/qualification-input-manifest.json"
+            node --input-type=module - "$handoff_dir/$dmg_name" "$handoff_dir/full-dmg-handoff-meta.json" <<'NODE'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs';
+          const [dmgPath, metaPath] = process.argv.slice(2);
+          fs.writeFileSync(metaPath, `${JSON.stringify({
+            dmg_sha256: crypto.createHash('sha256').update(fs.readFileSync(dmgPath)).digest('hex'),
+            dmg_size_bytes: fs.statSync(dmgPath).size,
+          }, null, 2)}\n`);
+          NODE
+            node -e "
+              const fs = require('node:fs');
+              const path = require('node:path');
+              const root = process.argv[1];
+              const entries = fs.readdirSync(root).map((name) => {
+                const full = path.join(root, name);
+                return { name, full, mtime: fs.statSync(full).mtimeMs };
+              }).sort((a, b) => b.mtime - a.mtime);
+              for (const stale of entries.slice(4)) fs.rmSync(stale.full, { recursive: true, force: true });
+            " "$HOME/.opl-ci-cache/run-handoff" || true
+          fi
 
       - name: Restore macOS keychain on self-hosted runner
         if: ${{ always() && runner.environment == 'self-hosted' }}
@@ -1811,7 +2047,13 @@ jobs:
   vm-smoke-full:
     name: Clean-VM smoke (Full DMG)
     needs: [prepare, build-full]
-    if: ${{ (inputs.source_run_id || '') == '' && inputs.run_vm_smoke && (inputs.targets == 'all' || inputs.targets == 'full') }}
+    if: >-
+      ${{ !cancelled()
+        && needs.prepare.result == 'success'
+        && needs['build-full'].result == 'success'
+        && (inputs.source_run_id || '') == ''
+        && inputs.run_vm_smoke
+        && (inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'macos-full') }}
     runs-on: [self-hosted, macOS, ARM64, opl-cert-mac-tart]
     environment: release-stable
     timeout-minutes: 90
@@ -1833,7 +2075,36 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Restore local Full DMG cache
+        id: local_full_dmg
+        if: ${{ runner.environment == 'self-hosted' }}
+        run: |
+          set -euo pipefail
+          cache_dir="$HOME/.opl-ci-cache/run-handoff/${GITHUB_RUN_ID}/full"
+          meta="$cache_dir/full-dmg-handoff-meta.json"
+          dmg="$cache_dir/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-mac-arm64.dmg"
+          qual="$cache_dir/qualification-input-manifest.json"
+          receipt="$cache_dir/full-apple-notarization-receipt.json"
+          trust="$cache_dir/full-runtime-native-trust.json"
+          if [ -f "$meta" ] && [ -f "$dmg" ] && [ -f "$qual" ] && [ -f "$receipt" ] && [ -f "$trust" ]; then
+            expected_sha="$(node -e "const m=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); process.stdout.write(String(m.dmg_sha256||''));" "$meta")"
+            expected_size="$(node -e "const m=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); process.stdout.write(String(m.dmg_size_bytes||''));" "$meta")"
+            actual_sha="$(shasum -a 256 "$dmg" | awk '{print $1}')"
+            actual_size="$(wc -c < "$dmg" | tr -d '[:space:]')"
+            if [ -n "$expected_sha" ] && [ "$expected_sha" = "$actual_sha" ] && [ "$expected_size" = "$actual_size" ]; then
+              mkdir -p vm-inputs
+              cp -c "$dmg" "vm-inputs/$(basename "$dmg")" 2>/dev/null || cp "$dmg" "vm-inputs/$(basename "$dmg")"
+              cp "$qual" "vm-inputs/qualification-input-manifest.json"
+              cp "$receipt" "vm-inputs/full-apple-notarization-receipt.json"
+              cp "$trust" "vm-inputs/full-runtime-native-trust.json"
+              echo "hit=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "hit=false" >> "$GITHUB_OUTPUT"
+
       - name: Download Full DMG artifacts
+        if: ${{ steps.local_full_dmg.outputs.hit != 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: full-macos-arm64-${{ github.run_id }}
@@ -1930,7 +2201,7 @@ jobs:
     if: >-
       ${{ !cancelled()
         && inputs.publish_release != false
-        && (inputs.targets == 'all' || inputs.targets == 'full')
+        && (inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'macos-full')
         && (needs['build-full'].result == 'success' || ((inputs.source_run_id || '') != '' && needs['build-full'].result == 'skipped'))
         && (needs['vm-smoke-full'].result == 'success' || needs['vm-smoke-full'].result == 'skipped')
         && (needs['publish-standard'].result == 'success' || needs['publish-standard'].result == 'skipped') }}
@@ -2098,7 +2369,7 @@ jobs:
         && needs.prepare.result == 'success'
         && inputs.publish_release != false
         && (inputs.targets == 'homebrew'
-          || ((inputs.targets == 'all' || inputs.targets == 'full') && needs['publish-full'].result == 'success')) }}
+          || ((inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'macos-full') && needs['publish-full'].result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release-stable
@@ -2258,7 +2529,7 @@ jobs:
       blocker_message: ${{ needs['publish-standard'].result != 'success' && 'OPL Stable release did not complete publication' || '' }}
 
   emit-stable-full-receipt:
-    if: ${{ always() && !cancelled() && inputs.publish_release != false && (inputs.targets == 'all' || inputs.targets == 'full') }}
+    if: ${{ always() && !cancelled() && inputs.publish_release != false && (inputs.targets == 'all' || inputs.targets == 'full' || inputs.targets == 'macos-full') }}
     needs: [prepare, publish-full]
     permissions:
       contents: read
@@ -2721,7 +2992,7 @@ jobs:
           echo "OPL_FULL_BUN_BIN=$(command -v bun)" >> "$GITHUB_ENV"
 
           mkdir -p "$HOME/.local/bin"
-          (cd MinerU-Ecosystem/cli/mineru-open-api && go install .)
+          (cd MinerU-Ecosystem/cli/mineru-open-api && go install -ldflags="-s -w" .)
 
           deps_json="$RUNNER_TEMP/opl-full-deps/dependency-resolution.json"
           mkdir -p "$RUNNER_TEMP/opl-l0-tools"
@@ -3228,13 +3499,21 @@ jobs:
         run: |
           set +e
           dl="https://dl.medopl.com"
-          c=cu; c="${c}rl"
-          for file in release-append/*; do
-            [ -f "$file" ] || continue
-            name="$(basename "$file")"
-            "$c" -fsSI --max-time 25 -o /dev/null "${dl}/app-releases/${TAG}/${name}?warm=1" || true
-          done
-          "$c" -fsSL --max-time 15 -o /dev/null "${dl}/desktop/latest.json" || true
+          {
+            printf 'GET\t%s/desktop/latest.json\n' "$dl"
+            for file in release-append/*; do
+              [ -f "$file" ] || continue
+              printf 'HEAD\t%s/app-releases/%s/%s?warm=1\n' "$dl" "$TAG" "$(basename "$file")"
+            done
+          } | xargs -r -n 1 -P 6 -I {} sh -c '
+            mode="${1%%	*}"
+            url="${1#*	}"
+            if [ "$mode" = "HEAD" ]; then
+              curl -fsSI --max-time 25 -o /dev/null "$url" || true
+            else
+              curl -fsSL --max-time 15 -o /dev/null "$url" || true
+            fi
+          ' _ {}
           exit 0
 
       - name: Notify Edge Download Mirror Prewarm
