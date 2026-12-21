@@ -45,7 +45,8 @@ async function prepare({ runId, digest, appSha, shellSha, directory, cache }) {
     OPL_ARTIFACT_DEST: directory,
     OPL_ARTIFACT_CACHE: cache,
     OPL_ARTIFACT_EXPECTED_DIGEST: digest,
-  });
+    OPL_ARTIFACT_LOG_STDERR: '1',
+  }, { log: console.error });
   verifyCompositionReceipt(JSON.parse(fs.readFileSync(path.join(directory, 'composition_receipt.json'), 'utf8')), {
     appSha, shellSha,
   });

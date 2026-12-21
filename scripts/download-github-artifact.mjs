@@ -44,13 +44,13 @@ export function extractArchive(archive, destination) {
   return entries;
 }
 
-async function runDownload(url, file) {
+async function runDownload(url, file, log = console.log) {
   let hasAria = false;
   try { execFileSync('aria2c', ['--version'], { stdio: 'ignore' }); hasAria = true; } catch {}
   const args = hasAria
     ? ['--input-file=-', '--split=16', '--max-connection-per-server=16', '--min-split-size=1M', '--file-allocation=none', '--continue=true', '--allow-overwrite=true', '--auto-file-renaming=false', '--max-tries=3', '--retry-wait=2', '--timeout=30', '--connect-timeout=15', '--summary-interval=10', '--download-result=hide', '--console-log-level=error', '--dir', path.dirname(file), '--out', path.basename(file)]
     : ['--config', '-', '--fail', '--location', '--silent', '--show-error', '--retry', '3', '--connect-timeout', '15', '--max-time', '900', '--output', file];
-  console.log(JSON.stringify({ stage: 'download_artifact', transport: hasAria ? 'aria2_16_connections' : 'curl', archive: path.basename(file) }));
+  log(JSON.stringify({ stage: 'download_artifact', transport: hasAria ? 'aria2_16_connections' : 'curl', archive: path.basename(file) }));
   await new Promise((resolve, reject) => {
     const child = spawn(hasAria ? 'aria2c' : 'curl', args, { stdio: ['pipe', 'pipe', 'pipe'] });
     let lastProgressAt = 0;
@@ -58,7 +58,7 @@ async function runDownload(url, file) {
     child.stdout.on('data', chunk => {
       for (const line of String(chunk).split(/[\r\n]/)) {
         if (/^\[#[a-f0-9]+ .*DL:/.test(line) && !/https?:|\?/.test(line) && Date.now() - lastProgressAt >= 10000) {
-          console.log(line);
+          log(line);
           lastProgressAt = Date.now();
         }
       }
@@ -71,7 +71,7 @@ async function runDownload(url, file) {
   });
 }
 
-export async function downloadArtifact(env = process.env) {
+export async function downloadArtifact(env = process.env, { log = env.OPL_ARTIFACT_LOG_STDERR === '1' ? console.error : console.log } = {}) {
   const { GITHUB_REPOSITORY: repo, OPL_ARTIFACT_RUN_ID: run, OPL_ARTIFACT_NAME: name, OPL_ARTIFACT_DEST: destination, OPL_ARTIFACT_CACHE: cacheRoot } = env;
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '') || !/^\d+$/.test(run ?? '') || !name || !destination || !cacheRoot) throw new Error('Exact repository, run, artifact name, destination and cache are required');
   const token = env.GH_TOKEN || execFileSync('gh', ['auth', 'token'], { encoding: 'utf8' }).trim();
@@ -102,11 +102,11 @@ export async function downloadArtifact(env = process.env) {
     const redirect = await fetch(`https://api.github.com/repos/${repo}/actions/artifacts/${artifact.id}/zip`, { headers, redirect: 'manual', signal: AbortSignal.timeout(30000) });
     const url = redirect.headers.get('location');
     if (redirect.status !== 302 || !url || new URL(url).protocol !== 'https:') throw new Error('GitHub did not return an HTTPS artifact download');
-    await runDownload(url, archive);
+    await runDownload(url, archive, log);
     verifyArchive(archive, artifact);
   }
   const entries = extractArchive(archive, destination);
-  console.log(JSON.stringify({ stage: 'artifact_verified', repository: repo, run_id: run, artifact_id: artifact.id, name, digest: artifact.digest, size_bytes: artifact.size_in_bytes, cache_hit: cacheHit, entries }));
+  log(JSON.stringify({ stage: 'artifact_verified', repository: repo, run_id: run, artifact_id: artifact.id, name, digest: artifact.digest, size_bytes: artifact.size_in_bytes, cache_hit: cacheHit, entries }));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
