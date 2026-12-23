@@ -291,6 +291,14 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Cache universal catalog seed
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ~/.cache/opl/universal-catalog-seed
+          key: universal-catalog-seed-${{ hashFiles('one-person-lab-app/contracts/app-software-catalog-source.json') }}
+          restore-keys: |
+            universal-catalog-seed-
+
       - name: Build normalized Linux ARM64 Zstd runtime archive & manifest
         working-directory: studio
         env:

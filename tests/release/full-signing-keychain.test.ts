@@ -23,7 +23,7 @@ test('Standard and Full macOS jobs unlock the signing keychain and stop before n
       const finalizer = job.steps.find((step: any) => step.name === stepName);
       assert.ok(finalizer.env.KEYCHAIN_PASSWORD, jobId);
       const startMarker = 'security unlock-keychain -p "$KEYCHAIN_PASSWORD"';
-      const stopMarker = 'printf \'%s\\n\' "$appleIdPassword" | xcrun notarytool store-credentials';
+      const stopMarker = 'if [ -n "${APPLE_API_KEY_BASE64:-}" ]';
       const startIdx = finalizer.run.indexOf(startMarker);
       const stopIdx = finalizer.run.indexOf(stopMarker);
       assert.ok(startIdx >= 0 && stopIdx > startIdx, jobId);

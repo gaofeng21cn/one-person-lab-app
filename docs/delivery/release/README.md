@@ -13,7 +13,7 @@ Standard and Full share exact verified renderer output and Electron downloads;
 Full still starts after Standard publication. See the
 [cache architecture](../actions-cache-architecture.md) for input binding and
 rebuild rules. Full build logs expose separate assembly stages and preserve
-partial timing on failure. Public Full DMG compression remains size-first ULMO.
+partial timing on failure. Public Full DMG compression defaults to fast-mount ULFO (override with `OPL_FULL_DMG_FORMAT=ULMO` when size-first archival is required).
 
 The existing App feed delivers Studio Stable updates and supported legacy
 transitions. Studio Preview requires its identity-preserving terminal bridge release before
