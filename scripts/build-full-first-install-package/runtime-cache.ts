@@ -23,6 +23,7 @@ import {
   productionNodeModulesFingerprint,
 } from './hashing.ts';
 import { commandOutput, durationSeconds, monotonicSeconds } from './process.ts';
+import { isCrossTargetMacosBuild } from './rcodesign-signer.ts';
 import { flowCapabilityBuildLockCacheInput } from './flow-capability-build-lock.ts';
 import { resolvedSelectedBundleCacheInput } from './resolved-selected-bundle-descriptor.ts';
 import {
@@ -90,7 +91,19 @@ export function buildRuntimeCacheKeyInputs(
         uv_sha256: existingFileSha256(sources.uvBin),
         flow_capability_build_lock: flowCapabilityBuildLockCacheInput(flowCapabilityBuildLock, sources),
         python_root_name: pythonRootName,
-        python_version: commandOutput(path.join(sources.pythonRoot, 'bin', 'python3'), ['--version']),
+        python_version: isCrossTargetMacosBuild()
+          ? (() => {
+              const depsPath = process.env.OPL_DEPENDENCY_RESOLUTION_PATH?.trim() || '';
+              if (depsPath && fs.existsSync(depsPath)) {
+                try {
+                  const parsed = JSON.parse(fs.readFileSync(depsPath, 'utf8'));
+                  const entry = (parsed.dependencies ?? []).find((item: any) => item.dependency_id === 'python');
+                  if (typeof entry?.version === 'string' && entry.version.trim()) return `Python ${entry.version.trim()}`;
+                } catch { /* fall through */ }
+              }
+              return pythonRootName.match(/^cpython-([0-9.]+)/)?.[1] ? `Python ${pythonRootName.match(/^cpython-([0-9.]+)/)![1]}` : '';
+            })()
+          : commandOutput(path.join(sources.pythonRoot, 'bin', 'python3'), ['--version']),
         python_runtime_fingerprint: directoryFingerprint(
           sources.pythonRoot,
           `python/${pythonRootName}`,

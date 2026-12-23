@@ -8,6 +8,7 @@ import {
   shouldExcludeProductionNodeModulePath,
   shouldExcludeRuntimePath,
 } from '../full-first-install-package.ts';
+import { isCrossTargetMacosBuild } from './rcodesign-signer.ts';
 
 const ALL_DESCENDANTS = ['**/*', '**/.*', '**/.*/**/*'];
 
@@ -250,8 +251,11 @@ export function copyNodeRuntimePayload(nodeRoot, targetRoot, npmRoot = path.join
     copyNodeToolchainPackage(sourcePath, path.join(targetRoot, 'lib', 'node_modules', packageName));
   }
   assertNoExternalSymlinks(targetRoot, 'Full first-install Node runtime');
+  const launcherNodeBin = isCrossTargetMacosBuild()
+    ? process.execPath
+    : path.join(targetRoot, 'bin', 'node');
   for (const name of ['npm', 'npx']) {
-    const probe = spawnSync(path.join(targetRoot, 'bin', 'node'), [path.join(targetRoot, 'bin', name), '--version'], {
+    const probe = spawnSync(launcherNodeBin, [path.join(targetRoot, 'bin', name), '--version'], {
       cwd: targetRoot, encoding: 'utf8', timeout: 15_000,
       env: { ...process.env, NODE_OPTIONS: '', NODE_PATH: '' },
     });
