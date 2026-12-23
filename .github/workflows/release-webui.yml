@@ -280,11 +280,32 @@ jobs:
         env:
           IMAGE_REPO: ${{ needs.prepare.outputs.image_repo }}
           CANDIDATE_TAG: ${{ needs.prepare.outputs.image_repo }}:candidate-${{ needs.prepare.outputs.version }}-${{ github.run_id }}-${{ matrix.architecture }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           local_image="$(cat webui-out/local-image-ref.txt)"
           docker tag "$local_image" "$CANDIDATE_TAG"
-          docker push "$CANDIDATE_TAG"
+          pushed=0
+          for attempt in 1 2 3; do
+            if docker push "$CANDIDATE_TAG"; then
+              pushed=1
+              break
+            fi
+            echo "::warning::docker push failed for ${CANDIDATE_TAG} (attempt ${attempt}/3)"
+            sleep $((attempt * 5))
+          done
+          if [ "$pushed" -ne 1 ]; then
+            echo "::warning::Falling back to skopeo OCI push for ${CANDIDATE_TAG}"
+            if ! command -v skopeo >/dev/null 2>&1; then
+              sudo apt-get update -qq
+              sudo apt-get install -y --no-install-recommends skopeo >/dev/null
+            fi
+            skopeo copy --format oci --retry-times 3 \
+              --dest-creds "${GHCR_USER}:${GHCR_TOKEN}" \
+              "docker-daemon:${CANDIDATE_TAG}" \
+              "docker://${CANDIDATE_TAG}"
+          fi
           # Drain inspect output so pipefail reports actual Docker errors.
           digest="$(docker buildx imagetools inspect "$CANDIDATE_TAG" | awk '$1 == "Digest:" && !found { print $2; found = 1 }')"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
