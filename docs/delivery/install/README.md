@@ -60,7 +60,7 @@ When installing the ~1 GB Full cask (`one-person-lab-full`), Homebrew's single-s
 
 ```bash
 CACHE="$(brew --cache --cask gaofeng21cn/one-person-lab/one-person-lab-full)"
-URL="https://github.com/gaofeng21cn/one-person-lab-app/releases/download/v<version>/One-Person-Lab-Full-<version>-mac-arm64.dmg"
+URL="<Full DMG URL from medopl.com/#clients or GitHub Latest>"
 aria2c -c -x 8 -s 8 -d "$(dirname "$CACHE")" -o "$(basename "$CACHE")" "$URL"
 brew install --cask gaofeng21cn/one-person-lab/one-person-lab-full
 ```

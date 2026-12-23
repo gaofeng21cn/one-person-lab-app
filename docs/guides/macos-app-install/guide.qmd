@@ -72,7 +72,7 @@ open -a "One Person Lab"
 
 ```bash
 CACHE="$(brew --cache --cask gaofeng21cn/one-person-lab/one-person-lab-full)"
-URL="https://github.com/gaofeng21cn/one-person-lab-app/releases/download/v<version>/One-Person-Lab-Full-<version>-mac-arm64.dmg"
+URL="<从 medopl.com/#clients 或 GitHub Latest 复制的 Full DMG 链接>"
 aria2c -c -x 8 -s 8 -d "$(dirname "$CACHE")" -o "$(basename "$CACHE")" "$URL"
 brew install --cask gaofeng21cn/one-person-lab/one-person-lab-full
 ```
