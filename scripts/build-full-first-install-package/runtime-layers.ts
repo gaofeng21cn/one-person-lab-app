@@ -509,6 +509,8 @@ export function buildToolchainLayer(layerRoot, sources, flowCapabilityBuildLock)
 export function buildDomainLayer(layerRoot, options) {
   copyCatalogPackageSeed(options.macMediaAssetsRoot, path.join(layerRoot, 'modules', 'mac-media-assets'));
   copyTreeFiltered(options.macRoot, path.join(layerRoot, 'modules', 'med-autocast'), 'modules/med-autocast');
+  copyTreeFiltered(options.oplAutocastRoot, path.join(layerRoot, 'modules', 'opl-autocast'), 'modules/opl-autocast');
+  copyTreeFiltered(options.oplAutocastAssetsRoot, path.join(layerRoot, 'modules', 'opl-autocast-assets'), 'modules/opl-autocast-assets');
   copyTreeFiltered(options.masRoot, path.join(layerRoot, 'modules', 'mas'), 'modules/mas');
   copyTreeFiltered(
     options.masScholarSkillsRoot,
@@ -530,7 +532,11 @@ export function writeDomainMarkers(runtimeRoot, options, packagedAt) {
       headSha: readGitHead(options.macMediaAssetsRoot), packagedAt,
     }));
   }
-  for (const [repoName, sourcePath] of [['med-autocast', options.macRoot]]) {
+  for (const [repoName, sourcePath] of [
+    ['med-autocast', options.macRoot],
+    ['opl-autocast', options.oplAutocastRoot],
+    ['opl-autocast-assets', options.oplAutocastAssetsRoot],
+  ]) {
     writePackagedModuleMarker(path.join(runtimeRoot, 'modules', repoName), buildPackagedModuleMarker({
       moduleId: repoName, repoName, sourcePath, headSha: readGitHead(sourcePath), packagedAt,
     }));

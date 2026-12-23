@@ -34,6 +34,16 @@ function sha256Hex(bytes: Buffer): string {
 }
 
 export function expectedUniversalSeedPackageIds(rootDir = appRoot): string[] {
+  const ssotPath = path.join(rootDir, 'contracts', 'app-five-platform-packaging-ssot.json');
+  if (fs.existsSync(ssotPath)) {
+    const ssot = JSON.parse(fs.readFileSync(ssotPath, 'utf8')) as {
+      universal_catalog_seed?: { package_ids?: string[] };
+    };
+    const seedIds = ssot.universal_catalog_seed?.package_ids;
+    if (Array.isArray(seedIds) && seedIds.length > 0) {
+      return [...new Set(seedIds)];
+    }
+  }
   const profile = JSON.parse(
     fs.readFileSync(path.join(rootDir, 'contracts', 'app-product-profile.json'), 'utf8'),
   ) as {
@@ -48,7 +58,7 @@ export function expectedUniversalSeedPackageIds(rootDir = appRoot): string[] {
   const mediaId =
     profile.official_profile?.distribution_forms?.full?.catalog_media_dependency?.package_id ??
     'mac-media-assets';
-  return [...new Set([...roots, mediaId])];
+  return [...new Set([...roots, 'mas-scholar-skills', mediaId, 'opl-autocast', 'opl-autocast-assets'])];
 }
 
 export function verifyUniversalCatalogSeedDirectory(

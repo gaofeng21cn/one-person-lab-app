@@ -307,6 +307,8 @@ function buildFixturePaths(tempRoot: string) {
   const frameworkRoot = path.join(tempRoot, "one-person-lab");
   const masRoot = path.join(tempRoot, "med-autoscience");
   const macRoot = path.join(tempRoot, "med-autocast");
+  const oplAutocastRoot = path.join(tempRoot, "opl-autocast");
+  const oplAutocastAssetsRoot = path.join(tempRoot, "opl-autocast-assets");
   const macMediaAssetsRoot = path.join(tempRoot, "mac-media-assets");
   const magRoot = path.join(tempRoot, "med-autogrant");
   const rcaRoot = path.join(tempRoot, "redcube-ai");
@@ -338,6 +340,8 @@ function buildFixturePaths(tempRoot: string) {
     masScholarSkillsRoot: scholarRoot,
     masScholarSkillsRef: "scholar-fixture-ref",
     macRoot,
+    oplAutocastRoot,
+    oplAutocastAssetsRoot,
     macMediaAssetsRoot,
     magRoot,
     magRef: "mag-fixture-ref",
@@ -444,6 +448,8 @@ function getFullRuntimeTemplate(): BaseFullRuntimeTemplate {
   const {
     masRoot,
     macRoot,
+    oplAutocastRoot,
+    oplAutocastAssetsRoot,
     macMediaAssetsRoot,
     magRoot,
     rcaRoot,
@@ -455,6 +461,8 @@ function getFullRuntimeTemplate(): BaseFullRuntimeTemplate {
     mineruDocumentExtractorRoot,
   } = options;
   writeDomainPlugin(macRoot, "med-autocast");
+  writeDomainPlugin(oplAutocastRoot, "opl-autocast");
+  writeDomainPlugin(oplAutocastAssetsRoot, "opl-autocast-assets");
   writeDomainPlugin(macMediaAssetsRoot, "mac-media-assets");
   writeDomainPlugin(masRoot, "med-autoscience");
   writeDomainPlugin(magRoot, "med-autogrant");
@@ -511,6 +519,8 @@ function getFullRuntimeTemplate(): BaseFullRuntimeTemplate {
 
   const packageRoots = {
     "med-autocast": macRoot,
+    "opl-autocast": oplAutocastRoot,
+    "opl-autocast-assets": oplAutocastAssetsRoot,
     "mac-media-assets": macMediaAssetsRoot,
     mas: masRoot,
     mag: magRoot,

@@ -50,6 +50,8 @@ function domainSourceFingerprints(options) {
     ...(catalog ? { [catalog.packageId]: catalog.digest.replace(/^sha256:/, '') } : {}),
     mas: directoryFingerprint(options.masRoot, 'modules/mas'),
     'med-autocast': directoryFingerprint(options.macRoot, 'modules/med-autocast'),
+    'opl-autocast': directoryFingerprint(options.oplAutocastRoot, 'modules/opl-autocast'),
+    'opl-autocast-assets': directoryFingerprint(options.oplAutocastAssetsRoot, 'modules/opl-autocast-assets'),
     mag: directoryFingerprint(options.magRoot, 'modules/mag'),
     rca: directoryFingerprint(options.rcaRoot, 'modules/rca'),
     oma: directoryFingerprint(options.metaAgentRoot, 'modules/meta-agent'),

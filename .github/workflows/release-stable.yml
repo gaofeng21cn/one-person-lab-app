@@ -1720,6 +1720,8 @@ jobs:
           checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.mas }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/med-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/med-autocast" med-autocast '${{ steps.full_inputs.outputs.med-autocast }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-autocast" opl-autocast '${{ steps.full_inputs.outputs.opl-autocast }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-autocast-assets" opl-autocast-assets '${{ steps.full_inputs.outputs.opl-autocast-assets }}' & pids+=($!)
           checkout_mac_media & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.mag }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/opl-slideforge" redcube-ai '${{ steps.full_inputs.outputs.rca }}' & pids+=($!)
@@ -1916,6 +1918,8 @@ jobs:
           export OPL_FULL_MAS_SCHOLAR_SKILLS_ROOT="$PWD/mas-scholar-skills"
           export OPL_FULL_MAS_SCHOLAR_SKILLS_REF='${{ steps.full_inputs.outputs.mas-scholar-skills }}'
           export OPL_FULL_MAC_ROOT="$PWD/med-autocast"
+          export OPL_FULL_OPL_AUTOCAST_ROOT="$PWD/opl-autocast"
+          export OPL_FULL_OPL_AUTOCAST_ASSETS_ROOT="$PWD/opl-autocast-assets"
           export OPL_FULL_MAC_MEDIA_ASSETS_ROOT="$PWD/mac-media-assets"
           export OPL_FULL_MAG_ROOT="$PWD/med-autogrant"
           export OPL_FULL_MAG_REF='${{ steps.full_inputs.outputs.mag }}'
@@ -2908,6 +2912,8 @@ jobs:
           checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.mas }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/med-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/med-autocast" med-autocast '${{ steps.full_inputs.outputs.med-autocast }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-autocast" opl-autocast '${{ steps.full_inputs.outputs.opl-autocast }}' & pids+=($!)
+          checkout_repo "${OPL_FAMILY_OWNER}/opl-autocast-assets" opl-autocast-assets '${{ steps.full_inputs.outputs.opl-autocast-assets }}' & pids+=($!)
           checkout_mac_media & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.mag }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/opl-slideforge" redcube-ai '${{ steps.full_inputs.outputs.rca }}' & pids+=($!)
@@ -3070,6 +3076,8 @@ jobs:
           export OPL_FULL_MAS_SCHOLAR_SKILLS_ROOT="$PWD/mas-scholar-skills"
           export OPL_FULL_MAS_SCHOLAR_SKILLS_REF='${{ steps.full_inputs.outputs.mas-scholar-skills }}'
           export OPL_FULL_MAC_ROOT="$PWD/med-autocast"
+          export OPL_FULL_OPL_AUTOCAST_ROOT="$PWD/opl-autocast"
+          export OPL_FULL_OPL_AUTOCAST_ASSETS_ROOT="$PWD/opl-autocast-assets"
           export OPL_FULL_MAC_MEDIA_ASSETS_ROOT="$PWD/mac-media-assets"
           export OPL_FULL_MAG_ROOT="$PWD/med-autogrant"
           export OPL_FULL_MAG_REF='${{ steps.full_inputs.outputs.mag }}'

@@ -71,7 +71,10 @@
       "obf",
       "med-autocast",
       "opl-flow",
-      "mac-media-assets"
+      "mas-scholar-skills",
+      "mac-media-assets",
+      "opl-autocast",
+      "opl-autocast-assets"
     ],
     "eliminates_multi_repo_ci_source_checkouts": true
   },
