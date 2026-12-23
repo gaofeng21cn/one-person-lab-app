@@ -19,6 +19,8 @@ import {
   writeFullPackageManifestIntoApp,
 } from './package-optimization.ts';
 import { findExecutable, run, runCapture } from './process.ts';
+import { directorySizeBytes } from './filesystem.ts';
+import { isCrossTargetMacosBuild } from './rcodesign-signer.ts';
 
 export const FULL_OFFLINE_SEED_SCHEMA = 'opl_full_offline_seed.v1';
 export const FULL_OFFLINE_SEED_FILENAME = 'opl-offline-seed.tar.zst';
@@ -319,6 +321,11 @@ export function findBuiltApp(guiRoot) {
 }
 
 export function copyAppBundleForDmg(source, target) {
+  if (process.platform !== 'darwin') {
+    fs.rmSync(target, { recursive: true, force: true });
+    run('cp', ['-a', source, target], { stage: 'full_dmg_stage_copy' });
+    return 'cp_a';
+  }
   // APFS clones preserve independent file bytes, metadata and symlinks without
   // copying the Full payload again. Other filesystems retain the ditto path.
   const clone = runCapture('cp', ['-c', '-a', source, target], { stage: 'full_dmg_stage_clone' });
@@ -328,7 +335,86 @@ export function copyAppBundleForDmg(source, target) {
   return 'ditto';
 }
 
+function findLinuxDmgTool(envName: string, candidates: string[], label: string): string {
+  const fromEnv = process.env[envName]?.trim();
+  if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
+  for (const candidate of candidates) {
+    if (candidate.includes('/')) {
+      if (fs.existsSync(candidate)) return candidate;
+    } else {
+      const resolved = findExecutable(candidate);
+      if (resolved) return resolved;
+    }
+  }
+  throw new Error(`Linux DMG packaging requires ${label} (set ${envName} or install on PATH).`);
+}
+
+export function resolveLinuxDmgCompressorArgs(dmgFormat: string, compressionLevel: string): { compressor: string; args: string[] } {
+  if (dmgFormat === 'ULMO') return { compressor: 'lzma', args: ['-c', 'lzma', '-l', '5'] };
+  if (dmgFormat === 'UDZO') return { compressor: 'zlib', args: ['-c', 'zlib', '-l', String(compressionLevel)] };
+  if (dmgFormat === 'ULFO') return { compressor: 'lzfse', args: ['-c', 'lzfse'] };
+  throw new Error(`Unsupported Linux DMG format: ${dmgFormat}.`);
+}
+
+export function verifyUdifKolyTrailer(dmgPath: string): void {
+  const stat = fs.statSync(dmgPath);
+  if (!stat.isFile() || stat.size < 512) {
+    throw new Error(`Generated DMG is missing or smaller than UDIF trailer: ${dmgPath}`);
+  }
+  const trailer = Buffer.alloc(4);
+  const fd = fs.openSync(dmgPath, 'r');
+  try {
+    fs.readSync(fd, trailer, 0, 4, stat.size - 512);
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (trailer.toString('ascii') !== 'koly') {
+    throw new Error(`Generated DMG is missing UDIF koly trailer: ${dmgPath}`);
+  }
+}
+
+export function createFullDmgImageLinux(
+  targetDmg: string,
+  stagingRoot: string,
+  volumeName: string,
+  dmgFormat: string,
+  compressionLevel: string = resolveFullDmgCompressionLevel(),
+  options: { runCommand?: typeof run; runCaptureCommand?: typeof runCapture } = {},
+) {
+  const execRun = options.runCommand ?? run;
+  const execCapture = options.runCaptureCommand ?? runCapture;
+  const mkfsHfsPlus = findLinuxDmgTool('OPL_MKFS_HFSPLUS_BIN', ['/sbin/mkfs.hfsplus', '/usr/sbin/mkfs.hfsplus', 'mkfs.hfsplus'], 'mkfs.hfsplus');
+  const hfsplus = findLinuxDmgTool('OPL_HFSPLUS_BIN', ['hfsplus'], 'hfsplus (mozilla/libdmg-hfsplus)');
+  const dmg = findLinuxDmgTool('OPL_DMG_BIN', ['dmg'], 'dmg (mozilla/libdmg-hfsplus)');
+  const payloadBytes = directorySizeBytes(stagingRoot);
+  const headroom = Math.max(128 * 1024 * 1024, Math.ceil(payloadBytes * 0.18));
+  const align = 4 * 1024 * 1024;
+  const imageBytes = Math.ceil((payloadBytes + headroom) / align) * align;
+  const scratch = fs.mkdtempSync(path.join(path.dirname(targetDmg), '.opl-full-linux-dmg-'));
+  const rawHfs = path.join(scratch, 'volume.hfs');
+  const comp = resolveLinuxDmgCompressorArgs(dmgFormat, compressionLevel);
+  try {
+    fs.rmSync(targetDmg, { force: true });
+    execRun('truncate', ['-s', String(imageBytes), rawHfs], { stage: 'full_dmg_source_image' });
+    execRun(mkfsHfsPlus, ['-v', volumeName, rawHfs], { stage: 'full_dmg_source_image' });
+    execRun(hfsplus, ['--symlinks', 'clone_link', rawHfs, 'addall', stagingRoot, '/'], { stage: 'full_dmg_source_image' });
+    const listing = execCapture(hfsplus, [rawHfs, 'ls', '/'], { stage: 'full_dmg_source_image' });
+    const lsText = `${listing.stdout || ''}\n${listing.stderr || ''}`;
+    if (listing.status !== 0 || !lsText.includes('Applications') || !lsText.includes('.app')) {
+      throw new Error(`HFS+ image root validation failed (expected .app and Applications):\n${lsText.trim()}`);
+    }
+    execRun(dmg, [...comp.args, 'build', rawHfs, targetDmg], { stage: 'full_dmg_compression' });
+    verifyUdifKolyTrailer(targetDmg);
+    return { method: 'linux_hfsplus_libdmg', format: dmgFormat, compressor: comp.compressor, image_bytes: imageBytes };
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 export function createFullDmgImage(targetDmg, stagingRoot, volumeName, dmgFormat, compressionLevel = resolveFullDmgCompressionLevel()) {
+  if (isCrossTargetMacosBuild()) {
+    return createFullDmgImageLinux(targetDmg, stagingRoot, volumeName, dmgFormat, compressionLevel);
+  }
   const createArgs = (output, format) => [
     'create', output, '-volname', volumeName, '-srcfolder', stagingRoot, '-format', format, '-ov',
     ...(format === 'UDZO' ? ['-imagekey', `zlib-level=${compressionLevel}`] : []),

@@ -10,6 +10,7 @@ import { OFFICIAL_SOFTWARE_CATALOG } from '../official-software-catalog.mjs';
 import { directorySizeBytes } from './filesystem.ts';
 import { readGitHead, readGitOriginUrl } from './git.ts';
 import { existingFileSha256, packageJsonVersion } from './hashing.ts';
+import { fileSha256 } from '../release-file-helpers.ts';
 import { run } from './process.ts';
 import { collectRuntimeAssertions } from './runtime-layers.ts';
 import { resolveFullCarrierProfile } from './carrier-profile.ts';
@@ -584,11 +585,7 @@ export function writeFullRuntimeManifest(runtimeRoot, options, packagedAt, compo
 }
 
 export function writeChecksums(outDir, files) {
-  const lines = files.map((filePath) => {
-    const result = run('shasum', ['-a', '256', filePath], { capture: true });
-    const hash = result.stdout.trim().split(/\s+/)[0];
-    return `${hash}  ${path.basename(filePath)}`;
-  });
+  const lines = files.map((filePath) => `${fileSha256(filePath)}  ${path.basename(filePath)}`);
   const checksumPath = path.join(outDir, 'SHA256SUMS.txt');
   fs.writeFileSync(checksumPath, `${lines.join('\n')}\n`, 'utf8');
   return checksumPath;

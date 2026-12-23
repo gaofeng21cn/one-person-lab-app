@@ -7,6 +7,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import {
+  isRcodesignConfigured,
+  notarizeDmgWithRcodesign,
+} from './build-full-first-install-package/rcodesign-signer.ts';
 
 type CommandResult = ReturnType<typeof spawnSync>;
 
@@ -496,7 +500,17 @@ function parseOptions() {
 }
 
 export function finalizeNotarizedDmg() {
-  if (process.platform !== 'darwin' && !testMode()) throw new Error('macOS DMG notarization requires a macOS runner.');
+  if (process.platform !== 'darwin' && !testMode()) {
+    if (isRcodesignConfigured()) {
+      const options = parseOptions();
+      return notarizeDmgWithRcodesign({
+        dmgPath: options.dmgPath,
+        outputPath: options.outputPath,
+        operationDeadlineAt: options.operationDeadlineAt,
+      });
+    }
+    throw new Error('macOS DMG notarization requires a macOS runner or rcodesign configuration.');
+  }
   const options = parseOptions();
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-notarize-dmg-'));
   const mountPoint = path.join(tempRoot, 'mount');

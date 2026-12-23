@@ -8,6 +8,8 @@ import { requirePath } from './filesystem.ts';
 import { findExecutable } from './process.ts';
 import { assertFullRuntimeSourcePortable } from './precompression.ts';
 import { FULL_CARRIER_ADAPTERS } from './flow-capability-build-lock.ts';
+import { isMachOFile } from './macho-inspect.ts';
+import { isCrossTargetMacosBuild } from './rcodesign-signer.ts';
 
 function existingFile(candidate) {
   return fs.existsSync(candidate) && fs.statSync(candidate).isFile();
@@ -65,6 +67,18 @@ function requireNodeToolchainDirectory(directoryPath) {
   return directoryPath;
 }
 
+function readDependencyResolutionVersion(dependencyId: string): string | null {
+  const depsPath = process.env.OPL_DEPENDENCY_RESOLUTION_PATH?.trim() || '';
+  if (!depsPath || !fs.existsSync(depsPath)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(depsPath, 'utf8'));
+    const entry = (parsed.dependencies ?? []).find((item: any) => item.dependency_id === dependencyId);
+    return typeof entry?.version === 'string' && entry.version.trim() ? entry.version.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function findNodeToolchain(explicitNodeBin, guiRoot) {
   const candidates = [
     explicitNodeBin,
@@ -82,9 +96,22 @@ export function findNodeToolchain(explicitNodeBin, guiRoot) {
   if (typeof adapter !== 'string' || path.isAbsolute(adapter) || adapter.split(/[\\/]/).some(part => !part || part === '..' || part === '.')) {
     throw new Error('Selected carrier must declare its Node Host runtime admission adapter.');
   }
-  const { resolveHostNode } = createRequire(import.meta.url)(path.join(shell.shellRoot, adapter));
-  const admitted = resolveHostNode({ nodeExecutable: found });
-  const nodeBin = admitted.command;
+  const hostRuntimeModule = createRequire(import.meta.url)(path.join(shell.shellRoot, adapter));
+  let nodeBin: string;
+  if (isCrossTargetMacosBuild()) {
+    if (!isMachOFile(found)) {
+      throw new Error(`Cross-target macOS Node binary must be a Mach-O executable: ${found}`);
+    }
+    const nodeVersion = (process.env.OPL_FULL_NODE_VERSION?.trim() || readDependencyResolutionVersion('node') || '').replace(/^v/, '');
+    if (!nodeVersion) {
+      throw new Error('Cross-target macOS build requires OPL_FULL_NODE_VERSION or OPL_DEPENDENCY_RESOLUTION_PATH with node version.');
+    }
+    hostRuntimeModule.assertPatchedHostNode(nodeVersion);
+    nodeBin = path.resolve(found);
+  } else {
+    const admitted = hostRuntimeModule.resolveHostNode({ nodeExecutable: found });
+    nodeBin = admitted.command;
+  }
   const nodeBinDir = path.dirname(nodeBin);
   assertFullRuntimeSourcePortable(path.dirname(path.dirname(fs.realpathSync(nodeBin))), 'Full Node toolchain');
   const npmBin = requireNodeToolchainFile(nodeBinDir, 'npm');
@@ -112,7 +139,7 @@ function findPythonRoot(explicitPythonRoot) {
     return requirePath(explicitPythonRoot, 'Python root');
   }
 
-  const pythonSuffix = process.platform === 'linux' && process.arch === 'x64'
+  const pythonSuffix = !isCrossTargetMacosBuild() && process.platform === 'linux' && process.arch === 'x64'
     ? 'x86_64-unknown-linux-gnu'
     : 'macos-aarch64-none';
   const uvPythonRoot = path.join(os.homedir(), '.local', 'share', 'uv', 'python');

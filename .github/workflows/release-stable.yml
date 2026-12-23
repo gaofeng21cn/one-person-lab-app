@@ -1659,6 +1659,59 @@ jobs:
             echo "available=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Resolve published Standard base (Linux cross-assembly)
+        id: published_standard_linux
+        if: ${{ runner.os == 'Linux' && steps.prebuilt_standard.outputs.available != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          OPL_FULL_ARTIFACT_APP_SHA: ${{ needs.prepare.outputs.app_ref }}
+          OPL_FULL_SHELL_REF: ${{ needs.prepare.outputs.shell_ref }}
+          OPL_FULL_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+        run: |
+          set -euo pipefail
+          tag="v${OPL_RELEASE_VERSION}"
+          base_dir="$RUNNER_TEMP/opl-published-standard-base"
+          rm -rf "$base_dir" && mkdir -p "$base_dir"
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" > "$base_dir/release.json"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'opl-release-attestation.json' \
+            --pattern 'opl-app-component-manifest.json' \
+            --dir "$base_dir" --clobber
+          rel_id="$(jq -er '.id' "$base_dir/release.json")"
+          target_commitish="$(jq -er '.target_commitish' "$base_dir/release.json")"
+          bundle_digest="$(jq -er '.release.bundle_digest' "$base_dir/opl-release-attestation.json")"
+          base_app_sha="$(jq -er '.source_cohort.app_sha' "$base_dir/opl-app-component-manifest.json")"
+          if [ "$base_app_sha" != "$OPL_FULL_ARTIFACT_APP_SHA" ]; then
+            git -C one-person-lab-app fetch --quiet --depth 1 origin "$base_app_sha"
+          fi
+          export OPL_FULL_STANDARD_RELEASE_ID="$rel_id"
+          export OPL_FULL_STANDARD_RELEASE_TAG="$tag"
+          export OPL_FULL_STANDARD_TARGET_COMMITISH="$target_commitish"
+          export OPL_RELEASE_BUNDLE_DIGEST="$bundle_digest"
+          export OPL_FULL_STANDARD_BASE_ALLOW_PACKAGING_ADVANCE=1
+          export OPL_FULL_FROZEN_APP_ROOT="$PWD/one-person-lab-app"
+          # Reuse the published Standard manifest shell_sha when Full only carries a packaging/Docker bump.
+          base_shell_sha="$(jq -er '.source_cohort.shell_sha' "$base_dir/opl-app-component-manifest.json")"
+          if [ "$base_shell_sha" != "$OPL_FULL_SHELL_REF" ]; then
+            echo "Published Standard base shell_sha (${base_shell_sha}) differs from requested shell_ref (${OPL_FULL_SHELL_REF})." >&2
+            exit 1
+          fi
+          node --experimental-strip-types one-person-lab-app/scripts/prepare-full-standard-base.ts "$base_dir"
+          zip_name="One-Person-Lab-${OPL_RELEASE_VERSION}-mac-arm64.zip"
+          test -f "$base_dir/$zip_name"
+          {
+            echo "OPL_FULL_STANDARD_BASE_DIR=$base_dir"
+            echo "OPL_FULL_STANDARD_RELEASE_ID=$rel_id"
+            echo "OPL_FULL_STANDARD_RELEASE_TAG=$tag"
+            echo "OPL_FULL_STANDARD_TARGET_COMMITISH=$target_commitish"
+            echo "OPL_RELEASE_BUNDLE_DIGEST=$bundle_digest"
+            echo "OPL_FULL_STANDARD_BASE_ALLOW_PACKAGING_ADVANCE=1"
+            echo "OPL_FULL_FROZEN_APP_ROOT=$PWD/one-person-lab-app"
+          } >> "$GITHUB_ENV"
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
       - name: Setup pnpm for Shell DSH dependencies
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -1696,6 +1749,7 @@ jobs:
             echo "OPL_SETUP_NODE_BIN_DIR=$(dirname "$(command -v node)")"
             echo "OPL_RELEASE_DEPENDENCY_MANIFEST=$qual_manifest"
             echo "OPL_FULL_RESOLVED_INPUT_MANIFEST=$full_manifest"
+            echo "OPL_DEPENDENCY_RESOLUTION_PATH=$deps_json"
             echo "bun_version=$(jq -er .toolchain.bun.version "$full_manifest")"
             echo "go_version=$(jq -er .toolchain.go.version "$full_manifest")"
             echo "uv_version=$(jq -er .toolchain.uv.version "$full_manifest")"
@@ -1788,7 +1842,60 @@ jobs:
         with:
           go-version: ${{ steps.full_inputs.outputs.go_version }}
 
+      - name: Restore Linux DMG & rcodesign toolchain cache
+        id: linux_macos_tools_cache
+        if: ${{ runner.os == 'Linux' }}
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ runner.temp }}/opl-linux-macos-tools
+          key: opl-linux-macos-tools-rcodesign-0.29.0-libdmg-fa1f1561cad0
+
+      - name: Setup Linux tools for macOS Full cross-assembly (rcodesign + mozilla/libdmg-hfsplus)
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            zstd unzip hfsprogs cmake build-essential zlib1g-dev libbz2-dev liblzma-dev libssl-dev
+          tools_dir="$RUNNER_TEMP/opl-linux-macos-tools"
+          mkdir -p "$tools_dir/bin"
+          if [ ! -x "$tools_dir/bin/rcodesign" ]; then
+            rc_archive="$RUNNER_TEMP/apple-codesign.tar.gz"
+            curl -fsSL --retry 3 --retry-delay 2 \
+              "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz" \
+              -o "$rc_archive"
+            printf '%s  %s\n' "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002" "$rc_archive" | sha256sum -c -
+            rc_stage="$RUNNER_TEMP/apple-codesign-stage"
+            rm -rf "$rc_stage" && mkdir -p "$rc_stage"
+            tar -xzf "$rc_archive" -C "$rc_stage"
+            rc_bin="$(find "$rc_stage" -type f -name rcodesign -print -quit)"
+            test -n "$rc_bin"
+            install -m 0755 "$rc_bin" "$tools_dir/bin/rcodesign"
+            rm -rf "$rc_stage" "$rc_archive"
+          fi
+          if [ ! -x "$tools_dir/bin/hfsplus" ] || [ ! -x "$tools_dir/bin/dmg" ]; then
+            dmg_src="$RUNNER_TEMP/libdmg-hfsplus"
+            rm -rf "$dmg_src"
+            git init -q "$dmg_src"
+            git -C "$dmg_src" remote add origin "https://github.com/mozilla/libdmg-hfsplus.git"
+            git -C "$dmg_src" fetch --quiet --depth 1 origin fa1f1561cad074f5bd75811d3914a4d6191679e1
+            git -C "$dmg_src" checkout -q FETCH_HEAD
+            cmake -S "$dmg_src" -B "$dmg_src/build" -DCMAKE_BUILD_TYPE=Release
+            cmake --build "$dmg_src/build" -j"$(nproc)" --target hfsplus dmg
+            install -m 0755 "$dmg_src/build/hfs/hfsplus" "$tools_dir/bin/hfsplus"
+            install -m 0755 "$dmg_src/build/dmg/dmg" "$tools_dir/bin/dmg"
+            rm -rf "$dmg_src"
+          fi
+          {
+            echo "OPL_RCODESIGN_BIN=$tools_dir/bin/rcodesign"
+            echo "OPL_HFSPLUS_BIN=$tools_dir/bin/hfsplus"
+            echo "OPL_DMG_BIN=$tools_dir/bin/dmg"
+            echo "OPL_MKFS_HFSPLUS_BIN=$(command -v mkfs.hfsplus || echo /sbin/mkfs.hfsplus)"
+          } >> "$GITHUB_ENV"
+          "$tools_dir/bin/rcodesign" --version
+
       - name: Materialize Python, uv, zstd, OfficeCLI, MinerU, and domain payloads
+        if: ${{ runner.os == 'macOS' }}
         env:
           EXPECTED_PYTHON_VERSION: ${{ steps.full_inputs.outputs.python_version }}
           EXPECTED_UV_VERSION: ${{ steps.full_inputs.outputs.uv_version }}
@@ -1878,7 +1985,111 @@ jobs:
           npm install --prefix redcube-ai --no-save --package-lock=false "$PWD/one-person-lab"
           npm run --prefix redcube-ai build
 
+      - name: Materialize darwin-arm64 payloads on Linux
+        if: ${{ runner.os == 'Linux' }}
+        env:
+          EXPECTED_PYTHON_VERSION: ${{ steps.full_inputs.outputs.python_version }}
+          EXPECTED_UV_VERSION: ${{ steps.full_inputs.outputs.uv_version }}
+          PYTHON_ARCHIVE_URL: ${{ steps.full_inputs.outputs.python_url }}
+          PYTHON_ARCHIVE_SHA256: ${{ steps.full_inputs.outputs.python_sha256 }}
+          NODE_ARCHIVE_URL: ${{ steps.full_inputs.outputs.node_url }}
+          NODE_ARCHIVE_SHA256: ${{ steps.full_inputs.outputs.node_sha256 }}
+          NODE_VERSION: ${{ steps.full_inputs.outputs.node_version }}
+        run: |
+          set -euo pipefail
+          fetch_verified() {
+            local url="$1" expected_sha256="$2" output="$3"
+            mkdir -p "$(dirname "$output")"
+            curl -fsSL --retry 3 --retry-delay 2 "$url" -o "$output"
+            printf '%s  %s\n' "$expected_sha256" "$output" | sha256sum -c -
+          }
+          deps_json="$RUNNER_TEMP/opl-full-deps/dependency-resolution.json"
+          darwin_root="$RUNNER_TEMP/opl-darwin-arm64"
+          tool_bin_dir="$darwin_root/bin"
+          rm -rf "$darwin_root" && mkdir -p "$tool_bin_dir"
+
+          py_archive="$darwin_root/python.tar.gz"
+          fetch_verified "$PYTHON_ARCHIVE_URL" "$PYTHON_ARCHIVE_SHA256" "$py_archive"
+          python_root="$darwin_root/python/cpython-${EXPECTED_PYTHON_VERSION}-macos-aarch64-none"
+          mkdir -p "$python_root"
+          tar -xzf "$py_archive" --strip-components=1 -C "$python_root"
+          rm -f "$py_archive"
+
+          node_archive="$darwin_root/node.tar.gz"
+          fetch_verified "$NODE_ARCHIVE_URL" "$NODE_ARCHIVE_SHA256" "$node_archive"
+          node_root="$darwin_root/node"
+          mkdir -p "$node_root"
+          tar -xzf "$node_archive" --strip-components=1 -C "$node_root"
+          rm -f "$node_archive"
+
+          uv_dep="$(jq -ec '.dependencies[] | select(.dependency_id == "uv")' "$deps_json")"
+          uv_url="$(printf '%s' "$uv_dep" | jq -er '.archive_url')"
+          uv_sha256="$(printf '%s' "$uv_dep" | jq -er '.archive_sha256')"
+          uv_archive="$darwin_root/uv.tar.gz"
+          uv_stage="$darwin_root/uv-stage"
+          mkdir -p "$uv_stage"
+          fetch_verified "$uv_url" "$uv_sha256" "$uv_archive"
+          tar -xzf "$uv_archive" -C "$uv_stage"
+          uv_bin="$(find "$uv_stage" -type f -name uv -print -quit)"
+          test -n "$uv_bin"
+          install -m 0755 "$uv_bin" "$tool_bin_dir/uv"
+          rm -rf "$uv_stage" "$uv_archive"
+
+          (cd MinerU-Ecosystem/cli/mineru-open-api && GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o "$tool_bin_dir/mineru-open-api" .)
+
+          officecli_url="https://github.com/iOfficeAI/OfficeCLI/releases/download/v${officecli_version}/officecli-mac-arm64"
+          fetch_verified "$officecli_url" "$officecli_sha256" "$tool_bin_dir/officecli"
+          chmod +x "$tool_bin_dir/officecli"
+
+          mkdir -p "$darwin_root/l0-tools"
+          for tool in xberg rg fd jq rtk; do
+            tool_root="$darwin_root/l0-tools/$tool"
+            mkdir -p "$tool_root"
+            dependency="$(jq -ec --arg id "$tool" '.dependencies[] | select(.dependency_id == $id)' "$deps_json")"
+            archive_url="$(printf '%s' "$dependency" | jq -er '.archive_url')"
+            archive_sha256="$(printf '%s' "$dependency" | jq -er '.archive_sha256')"
+            archive_format="$(printf '%s' "$dependency" | jq -er '.install_metadata.format')"
+            archive="$darwin_root/l0-tools/$tool.archive"
+            fetch_verified "$archive_url" "$archive_sha256" "$archive"
+            case "$archive_format" in
+              tar.gz) tar -xzf "$archive" -C "$tool_root" ;;
+              tar.zst) zstd -q -d -c "$archive" | tar -xf - -C "$tool_root" ;;
+              zip) unzip -q "$archive" -d "$tool_root" ;;
+              binary) cp "$archive" "$tool_root/$tool" ;;
+              *) echo "Unsupported $tool archive format: $archive_format" >&2; exit 1 ;;
+            esac
+            rm -f "$archive"
+            binary="$(find "$tool_root" -type f -name "$tool" -print -quit)"
+            [ -n "$binary" ] || { echo "$tool executable missing from verified archive" >&2; exit 1; }
+            chmod +x "$binary"
+            if [ -f "$(dirname "$binary")/${tool}.bin" ]; then
+              chmod +x "$(dirname "$binary")/${tool}.bin"
+            fi
+            tool_upper="$(printf '%s' "$tool" | tr '[:lower:]' '[:upper:]')"
+            echo "OPL_FULL_${tool_upper}_BIN=$binary" >> "$GITHUB_ENV"
+          done
+
+          # Never append darwin-arm64 binaries to host PATH on Linux.
+          {
+            echo "OPL_FULL_TARGET_PLATFORM=darwin"
+            echo "OPL_MACOS_SIGNER=rcodesign"
+            echo "OPL_FULL_NODE_BIN=$node_root/bin/node"
+            echo "OPL_FULL_NODE_VERSION=$NODE_VERSION"
+            echo "OPL_FULL_PYTHON_ROOT=$python_root"
+            echo "OPL_FULL_PYTHON_BIN=$python_root/bin/python3"
+            echo "OPL_FULL_UV_BIN=$tool_bin_dir/uv"
+            echo "OPL_FULL_MINERU_OPEN_API_BIN=$tool_bin_dir/mineru-open-api"
+            echo "OPL_FULL_OFFICECLI_BIN=$tool_bin_dir/officecli"
+            echo "OPL_FULL_BUN_BIN=$(command -v bun)"
+          } >> "$GITHUB_ENV"
+
+          npm --prefix one-person-lab run build
+          npm ci --prefix redcube-ai
+          npm install --prefix redcube-ai --no-save --package-lock=false "$PWD/one-person-lab"
+          npm run --prefix redcube-ai build
+
       - name: Import Apple Developer ID credentials
+        if: ${{ runner.os == 'macOS' }}
         env:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
@@ -1910,6 +2121,34 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" \
             "$RUNNER_TEMP/opl-build.keychain-db"
           rm -f "$RUNNER_TEMP/opl-build-certificate.p12"
+
+      - name: Prepare rcodesign credentials (Linux)
+        if: ${{ runner.os == 'Linux' }}
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          TEAM_ID: ${{ secrets.TEAM_ID }}
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in BUILD_CERTIFICATE_BASE64 P12_PASSWORD TEAM_ID APPLE_API_KEY_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required release-stable secret for Linux rcodesign signing/notarization: $name" >&2
+              exit 1
+            fi
+          done
+          cred_dir="$RUNNER_TEMP/opl-rcodesign-creds"
+          rm -rf "$cred_dir" && mkdir -p "$cred_dir"
+          printf '%s' "$BUILD_CERTIFICATE_BASE64" | base64 --decode > "$cred_dir/cert.p12"
+          printf '%s' "$P12_PASSWORD" > "$cred_dir/cert.pass"
+          chmod 600 "$cred_dir/cert.p12" "$cred_dir/cert.pass"
+          {
+            echo "OPL_RCODESIGN_P12_FILE=$cred_dir/cert.p12"
+            echo "OPL_RCODESIGN_P12_PASSWORD_FILE=$cred_dir/cert.pass"
+          } >> "$GITHUB_ENV"
 
       - name: Restore Full runtime layer cache on hosted runner
         id: restore_full_runtime_cache
@@ -1953,7 +2192,7 @@ jobs:
           set -euo pipefail
           ulimit -S -n 65536
           shell_root='${{ needs.prepare.outputs.shell_root }}'
-          if [ -z "${OPL_FULL_PREBUILT_STANDARD_ZIP:-}" ]; then
+          if [ "${RUNNER_OS:-macOS}" = "macOS" ] && [ -z "${OPL_FULL_PREBUILT_STANDARD_ZIP:-}" ] && [ -z "${OPL_FULL_STANDARD_BASE_DIR:-}" ]; then
             preload="$RUNNER_TEMP/opl-macos-signing-fs.cjs"
             node one-person-lab-app/scripts/write-macos-build-fs-preload.cjs "$preload" "$PWD/one-person-lab-app/${shell_root}"
             export NODE_OPTIONS="--require=\"$preload\""
@@ -2017,6 +2256,7 @@ jobs:
             --runtime-cache-dir "$runtime_cache_dir" \
             --runtime-cache-mode readwrite
 
+          if [ "${RUNNER_OS:-macOS}" = "macOS" ]; then
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$RUNNER_TEMP/opl-build.keychain-db"
           if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
             node --experimental-strip-types one-person-lab-app/scripts/macos-release-keychain.ts activate
@@ -2035,30 +2275,33 @@ jobs:
               --apple-id "$appleId" --team-id "$teamId" --keychain "$RUNNER_TEMP/opl-build.keychain-db" --no-validate
           fi
           unset appleId appleIdPassword
+          fi
 
           dmg="one-person-lab-app/dist/opl-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-mac-arm64.dmg"
           node --experimental-strip-types one-person-lab-app/scripts/notarize-macos-dmg.ts \
             --dmg "$dmg" --output one-person-lab-app/dist/opl-full-release/full-apple-notarization-receipt.json
 
-          mnt="$(mktemp -d "$RUNNER_TEMP/opl-full-mnt.XXXXXX")"
-          extracted="$RUNNER_TEMP/opl-full-mounted-runtime"
-          cleanup() { hdiutil detach "$mnt" >/dev/null 2>&1 || true; rm -rf "$mnt" "$extracted"; }
-          trap cleanup EXIT
-          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt"
-          mounted_app="$(find "$mnt" -maxdepth 1 -name '*.app' -print | LC_ALL=C sort | head -n 1)"
-          test -d "$mounted_app"
-          codesign --verify --deep --strict --verbose=2 "$mounted_app"
-          codesign --verify --strict --verbose=2 "$dmg"
-          xcrun stapler validate "$dmg"
-          spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
-          spctl --assess --type execute --verbose=4 "$mounted_app"
-          mounted_runtime_root="$(node --experimental-strip-types one-person-lab-app/scripts/materialize-mounted-full-runtime.ts \
-            --resource-dir "$mounted_app/Contents/Resources/${{ needs.prepare.outputs.full_runtime_resource_dir }}" \
-            --extract-dir "$extracted")"
-          node --experimental-strip-types one-person-lab-app/scripts/verify-full-runtime-native-trust.ts \
-            --runtime-root "$mounted_runtime_root" \
-            --expected-team-id "$EXPECTED_TEAM_ID" \
-            --output one-person-lab-app/dist/opl-full-release/full-runtime-native-trust.json
+          if [ "${RUNNER_OS:-macOS}" = "macOS" ]; then
+            mnt="$(mktemp -d "$RUNNER_TEMP/opl-full-mnt.XXXXXX")"
+            extracted="$RUNNER_TEMP/opl-full-mounted-runtime"
+            cleanup() { hdiutil detach "$mnt" >/dev/null 2>&1 || true; rm -rf "$mnt" "$extracted"; }
+            trap cleanup EXIT
+            hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt"
+            mounted_app="$(find "$mnt" -maxdepth 1 -name '*.app' -print | LC_ALL=C sort | head -n 1)"
+            test -d "$mounted_app"
+            codesign --verify --deep --strict --verbose=2 "$mounted_app"
+            codesign --verify --strict --verbose=2 "$dmg"
+            xcrun stapler validate "$dmg"
+            spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
+            spctl --assess --type execute --verbose=4 "$mounted_app"
+            mounted_runtime_root="$(node --experimental-strip-types one-person-lab-app/scripts/materialize-mounted-full-runtime.ts \
+              --resource-dir "$mounted_app/Contents/Resources/${{ needs.prepare.outputs.full_runtime_resource_dir }}" \
+              --extract-dir "$extracted")"
+            node --experimental-strip-types one-person-lab-app/scripts/verify-full-runtime-native-trust.ts \
+              --runtime-root "$mounted_runtime_root" \
+              --expected-team-id "$EXPECTED_TEAM_ID" \
+              --output one-person-lab-app/dist/opl-full-release/full-runtime-native-trust.json
+          fi
           cp "$OPL_RELEASE_DEPENDENCY_MANIFEST" one-person-lab-app/dist/opl-full-release/qualification-input-manifest.json
           if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
             handoff_dir="$HOME/.opl-ci-cache/run-handoff/${GITHUB_RUN_ID}/full"
@@ -2101,6 +2344,10 @@ jobs:
       - name: Restore macOS keychain on self-hosted runner
         if: ${{ always() && runner.environment == 'self-hosted' }}
         run: node --experimental-strip-types one-person-lab-app/scripts/macos-release-keychain.ts restore || true
+
+      - name: Cleanup rcodesign credentials (Linux)
+        if: ${{ always() && runner.os == 'Linux' }}
+        run: rm -rf "$RUNNER_TEMP/opl-rcodesign-creds" || true
 
       - name: Upload Full DMG artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -2193,6 +2440,34 @@ jobs:
         with:
           name: full-macos-arm64-${{ github.run_id }}
           path: vm-inputs
+
+      - name: Verify Full DMG signature, staple, Gatekeeper, and native trust on real macOS
+        env:
+          EXPECTED_TEAM_ID: ${{ secrets.TEAM_ID }}
+        run: |
+          set -euo pipefail
+          dmg="vm-inputs/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-mac-arm64.dmg"
+          test -f "$dmg"
+          hdiutil verify "$dmg"
+          codesign --verify --strict --verbose=2 "$dmg"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
+          mnt="$(mktemp -d "$RUNNER_TEMP/opl-full-vm-verify.XXXXXX")"
+          extracted="$RUNNER_TEMP/opl-full-vm-runtime"
+          cleanup() { hdiutil detach "$mnt" >/dev/null 2>&1 || true; rm -rf "$mnt" "$extracted"; }
+          trap cleanup EXIT
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt"
+          mounted_app="$(find "$mnt" -maxdepth 1 -name '*.app' -print | LC_ALL=C sort | head -n 1)"
+          test -d "$mounted_app"
+          codesign --verify --deep --strict --verbose=2 "$mounted_app"
+          spctl --assess --type execute --verbose=4 "$mounted_app"
+          mounted_runtime_root="$(node --experimental-strip-types scripts/materialize-mounted-full-runtime.ts \
+            --resource-dir "$mounted_app/Contents/Resources/${{ needs.prepare.outputs.full_runtime_resource_dir }}" \
+            --extract-dir "$extracted")"
+          node --experimental-strip-types scripts/verify-full-runtime-native-trust.ts \
+            --runtime-root "$mounted_runtime_root" \
+            --expected-team-id "$EXPECTED_TEAM_ID" \
+            --output vm-inputs/full-runtime-native-trust.json
 
       - name: Run Tart clean-VM smoke (Full)
         env:

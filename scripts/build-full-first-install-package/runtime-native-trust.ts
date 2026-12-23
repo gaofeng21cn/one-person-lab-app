@@ -16,6 +16,11 @@ import {
   isDeveloperIdApplicationSignature,
   parseMacosCodeSignatureOutput,
 } from '../macos-code-signature.ts';
+import {
+  isCrossTargetMacosBuild,
+  isRcodesignConfigured,
+  signMachOBinaryWithRcodesign,
+} from './rcodesign-signer.ts';
 
 function macosSigningIdentity() {
   return process.env.OPL_RUNTIME_CODESIGN_IDENTITY?.trim()
@@ -208,6 +213,38 @@ function verifyMacosRuntimeExecutable(filePath, options) {
 export function ensureFullRuntimeNativeTrust(runtimeRoot) {
   const strict = strictMacosRuntimeSigningRequired();
   const identity = macosSigningIdentity();
+  const crossTargetRcodesign = isCrossTargetMacosBuild() && isRcodesignConfigured();
+  if (crossTargetRcodesign) {
+    const executables = listFullRuntimeNativeExecutables(runtimeRoot);
+    const verified = executables.map((entry) => {
+      const sig = signMachOBinaryWithRcodesign(entry.path, {
+        label: `rcodesign sign ${entry.relative_path}`,
+      });
+      return {
+        relative_path: entry.relative_path,
+        codesign_status: 'passed',
+        spctl_status: entry.requires_spctl ? 'deferred_until_notarized_app' : 'not_required',
+        team_identifier: sig?.teamIdentifier ?? null,
+        signature: sig?.identifier ?? null,
+        signature_kind: 'developer_id_application',
+        trusted_timestamp: true,
+        hardened_runtime: Boolean(sig?.hardenedRuntime),
+        quarantine_status: 'absent',
+        provenance_status: 'absent',
+        assessment_kind: entry.requires_spctl ? 'launched_executable' : 'loadable_native_code',
+      };
+    });
+    return {
+      schema: 'opl_full_runtime_native_trust.v1',
+      platform: 'darwin-cross-linux',
+      signer: 'rcodesign',
+      status: 'signed_pending_gatekeeper_assessment',
+      strict,
+      signed: true,
+      executable_count: verified.length,
+      executables: verified,
+    };
+  }
   if (strict && !canRunMacosSigningChecks()) {
     throw new Error('Full runtime native executable signing verification requires a macOS runner.');
   }

@@ -11,6 +11,7 @@ import {
 } from "./manifest-checksum.ts";
 import { assertMaterializedResolvedSelectedBundleDescriptor } from "./resolved-selected-bundle-descriptor.ts";
 import { fullFrameworkApiVersion } from "./runtime-layers.ts";
+import { isCrossTargetMacosBuild } from "./rcodesign-signer.ts";
 
 const REQUIRED_MANAGED_UPDATE_COMPONENTS = readManagedUpdateLifecycleProviderMap();
 const RUNTIME_PROBE_TIMEOUT_MS = 60_000;
@@ -346,17 +347,22 @@ export function assertAppStateProbe(payload: unknown): Record<string, unknown> {
   return appState;
 }
 
-export function probeFullFrameworkDaemon(command: string, env: NodeJS.ProcessEnv, expectedVersion: string) {
-  const version = objectValue(parseJsonCommand(command, ["--version", "--json"], env), "Framework CLI version");
+export function probeFullFrameworkDaemon(
+  command: string,
+  env: NodeJS.ProcessEnv,
+  expectedVersion: string,
+  commandPrefix: string[] = [],
+) {
+  const version = objectValue(parseJsonCommand(command, [...commandPrefix, "--version", "--json"], env), "Framework CLI version");
   if (version.api_version !== "2.0" || version.version !== expectedVersion) {
     throw new Error("Packaged Framework CLI version differs from the selected v2 daemon package.");
   }
   try {
-    const doctor = objectValue(parseJsonCommand(command, ["daemon", "doctor", "--include-first-run", "--json"], env), "Framework daemon doctor");
+    const doctor = objectValue(parseJsonCommand(command, [...commandPrefix, "daemon", "doctor", "--include-first-run", "--json"], env), "Framework daemon doctor");
     const sqlite = objectValue(doctor.sqlite, "Framework daemon SQLite");
     const paths = objectValue(doctor.paths, "Framework daemon paths");
     const firstRun = objectValue(doctor.first_run, "Framework daemon first run");
-    const list = objectValue(parseJsonCommand(command, ["pack", "list", "--json"], env), "Framework installed packages");
+    const list = objectValue(parseJsonCommand(command, [...commandPrefix, "pack", "list", "--json"], env), "Framework installed packages");
     const installed = arrayValue(list.packages, "Framework installed package list");
     if (doctor.ok !== true || doctor.api_version !== "2.0" || doctor.version !== expectedVersion
       || paths.state_dir !== env.OPL_STATE_DIR || sqlite.db_file !== path.join(String(env.OPL_STATE_DIR), "opl.db")
@@ -366,7 +372,7 @@ export function probeFullFrameworkDaemon(command: string, env: NodeJS.ProcessEnv
     }
     return { api_version: "2.0", version: expectedVersion, sqlite_schema_version: sqlite.schema_version, isolated_state: true, initial_installed_package_count: installed.length };
   } finally {
-    parseJsonCommand(command, ["daemon", "stop", "--json"], env);
+    parseJsonCommand(command, [...commandPrefix, "daemon", "stop", "--json"], env);
   }
 }
 
@@ -431,10 +437,30 @@ export function assertFullRuntimeCurrentness(
       }
       const metadata = objectValue(JSON.parse(fs.readFileSync(path.join(options.frameworkRoot, "packages", "daemon", "package.json"), "utf8")), "selected Framework daemon manifest");
       const expectedVersion = stringValue(metadata.version, "selected Framework daemon version");
-      runtimeEvidence = { framework_runtime: probeFullFrameworkDaemon(command, {
-        ...env, HOME: stateRoot, CODEX_HOME: path.join(stateRoot, "codex"),
-        OPL_HOME: path.join(stateRoot, "opl"), OPL_CODEX_MARKETPLACE_DIR: path.join(stateRoot, "marketplace"),
-      }, expectedVersion) };
+      const crossTarget = isCrossTargetMacosBuild();
+      const probeEnv = {
+        ...env,
+        HOME: stateRoot,
+        CODEX_HOME: path.join(stateRoot, "codex"),
+        OPL_HOME: path.join(stateRoot, "opl"),
+        OPL_CODEX_MARKETPLACE_DIR: path.join(stateRoot, "marketplace"),
+        ...(crossTarget ? {
+          OPL_PACKAGED_SKILLS_ROOT: path.join(runtimeRoot, "skills"),
+          OPL_MODULES_ROOT: path.join(runtimeRoot, "modules"),
+          OPL_SKIP_SKILL_SYNC: "1",
+          OPL_MODULE_PATH_MEDAUTOSCIENCE: path.join(runtimeRoot, "modules", "mas"),
+          OPL_MODULE_PATH_MAS_SCHOLAR_SKILLS: path.join(runtimeRoot, "modules", "mas-scholar-skills"),
+          OPL_MODULE_PATH_MEDAUTOGRANT: path.join(runtimeRoot, "modules", "mag"),
+          OPL_MODULE_PATH_REDCUBE: path.join(runtimeRoot, "modules", "rca"),
+          OPL_MODULE_PATH_OPLMETAAGENT: path.join(runtimeRoot, "modules", "meta-agent"),
+          OPL_MODULE_PATH_OPLBOOKFORGE: path.join(runtimeRoot, "modules", "bookforge"),
+          OPL_FLOW_REPO_ROOT: path.join(runtimeRoot, "modules", "opl-flow"),
+          PATH: [path.dirname(process.execPath), env.PATH ?? ""].filter(Boolean).join(path.delimiter),
+        } : {}),
+      };
+      runtimeEvidence = { framework_runtime: crossTarget
+        ? probeFullFrameworkDaemon(process.execPath, probeEnv, expectedVersion, [path.join(runtimeRoot, "opl", "bin", "opl")])
+        : probeFullFrameworkDaemon(command, probeEnv, expectedVersion) };
     } else {
       const managedUpdate = assertManagedUpdateProbe(parseJsonCommand(command, ["update", "status", "--json"], env));
       const appState = assertAppStateProbe(parseJsonCommand(command, ["app", "state", "--profile", "fast", "--json"], env));

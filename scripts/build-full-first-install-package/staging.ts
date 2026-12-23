@@ -13,6 +13,7 @@ import {
   writeFullRuntimeManifest,
 } from './manifest-checksum.ts';
 import { commandOutput } from './process.ts';
+import { isCrossTargetMacosBuild } from './rcodesign-signer.ts';
 import {
   assertMaterializedFlowCapabilityBuildLock,
 } from './flow-capability-build-lock.ts';
@@ -31,6 +32,47 @@ import {
   fullFrameworkApiVersion,
   writeDomainMarkers,
 } from './runtime-layers.ts';
+
+function resolvedDependencyVersion(dependencyId: string): string {
+  const depsPath = process.env.OPL_DEPENDENCY_RESOLUTION_PATH?.trim() || '';
+  if (depsPath && fs.existsSync(depsPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(depsPath, 'utf8'));
+      const entry = (parsed.dependencies ?? []).find((item: any) => item.dependency_id === dependencyId);
+      if (typeof entry?.version === 'string' && entry.version.trim()) return entry.version.trim();
+    } catch {
+      // Fall through to input manifest.
+    }
+  }
+  const manifestPath = process.env.OPL_FULL_RESOLVED_INPUT_MANIFEST?.trim() || '';
+  if (manifestPath && fs.existsSync(manifestPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      const v = parsed.toolchain?.[dependencyId]?.version ?? parsed.runtime_payloads?.[dependencyId.replaceAll('-', '_')]?.version;
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    } catch {
+      // Return empty.
+    }
+  }
+  return '';
+}
+
+function readPackagedComponentVersion(
+  crossTarget: boolean,
+  dependencyId: string,
+  executablePath: string,
+  args: string[],
+  formatCrossTarget: (version: string) => string,
+): string {
+  if (!crossTarget) {
+    return commandOutput(executablePath, args);
+  }
+  const version = resolvedDependencyVersion(dependencyId);
+  if (!version) {
+    throw new Error(`Cross-target macOS build is missing resolved version metadata for ${dependencyId}.`);
+  }
+  return formatCrossTarget(version);
+}
 
 export async function prepareRuntime(options, sources, sourceResolutions = {}) {
   const masScholarSkillsSource = sourceResolutions.masScholarSkills
@@ -85,8 +127,15 @@ export async function prepareRuntime(options, sources, sourceResolutions = {}) {
     flowCapabilityBuildLock.items.map((item) => item.capability_ref),
   );
 
+  const crossTarget = isCrossTargetMacosBuild();
   const officeCliVersion = selectedFlowCapabilities.has('cli:officecli')
-    ? commandOutput(path.join(runtimeRoot, 'bin', 'officecli'), ['--version'])
+    ? readPackagedComponentVersion(
+        crossTarget,
+        'officecli',
+        path.join(runtimeRoot, 'bin', 'officecli'),
+        ['--version'],
+        (v) => v,
+      )
     : null;
   if (officeCliVersion) {
     assertOfficeCliBinaryMatchesRelease(officeCliVersion, options.officeCliRelease);
@@ -117,9 +166,9 @@ export async function prepareRuntime(options, sources, sourceResolutions = {}) {
     meta_agent: { source_path: options.metaAgentRoot, git_commit: readGitHead(options.metaAgentRoot), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'modules', 'meta-agent')) },
     bookforge: { source_path: options.bookforgeRoot, git_commit: readGitHead(options.bookforgeRoot), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'modules', 'bookforge')) },
     opl_flow: { source_path: options.oplFlowRoot, git_commit: readGitHead(options.oplFlowRoot), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'modules', 'opl-flow')) },
-    node: { source_path: sources.nodeToolchain.nodeBin, version: commandOutput(path.join(runtimeRoot, 'node', 'bin', 'node'), ['--version']), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'node')) },
-    python: { source_path: sources.pythonRoot, version: commandOutput(path.join(runtimeRoot, 'python', path.basename(sources.pythonRoot), 'bin', 'python3'), ['--version']), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'python')) },
-    uv: { source_path: sources.uvBin, version: commandOutput(path.join(runtimeRoot, 'uv', 'bin', 'uv'), ['--version']), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'uv')) },
+    node: { source_path: sources.nodeToolchain.nodeBin, version: readPackagedComponentVersion(crossTarget, 'node', path.join(runtimeRoot, 'node', 'bin', 'node'), ['--version'], (v) => (v.startsWith('v') ? v : `v${v}`)), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'node')) },
+    python: { source_path: sources.pythonRoot, version: readPackagedComponentVersion(crossTarget, 'python', path.join(runtimeRoot, 'python', path.basename(sources.pythonRoot), 'bin', 'python3'), ['--version'], (v) => `Python ${v}`), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'python')) },
+    uv: { source_path: sources.uvBin, version: readPackagedComponentVersion(crossTarget, 'uv', path.join(runtimeRoot, 'uv', 'bin', 'uv'), ['--version'], (v) => `uv ${v}`), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'uv')) },
     ...(selectedFlowCapabilities.has('cli:officecli')
       ? {
           officecli: {
@@ -133,7 +182,7 @@ export async function prepareRuntime(options, sources, sourceResolutions = {}) {
       ? {
           mineru_open_api: {
             source_path: sources.mineruOpenApiBin,
-            version: commandOutput(sources.mineruOpenApiBin, ['version']),
+            version: readPackagedComponentVersion(crossTarget, 'mineru-open-api', sources.mineruOpenApiBin, ['version'], (v) => v),
             size_bytes: directorySizeBytes(path.join(runtimeRoot, 'bin', 'mineru-open-api')),
           },
         }
