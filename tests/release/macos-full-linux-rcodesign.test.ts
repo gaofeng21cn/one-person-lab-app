@@ -25,6 +25,7 @@ import {
   verifyUdifKolyTrailer,
 } from '../../scripts/build-full-first-install-package/archive-output.ts';
 import { assertStandardBaseProductInputsAtCommit } from '../../scripts/prepare-full-standard-base.ts';
+import { isIgnorableCrossTargetSwiftCltRpath } from '../../scripts/build-full-first-install-package/precompression.ts';
 
 function align4(n: number): number {
   return (n + 3) & ~3;
@@ -397,4 +398,21 @@ test('packaging advance verification matches committed product inputs and releas
   assert.match(String(realVerify.run), /xcrun stapler validate/);
   assert.match(String(realVerify.run), /spctl --assess --type execute/);
   assert.match(String(realVerify.run), /verify-full-runtime-native-trust\.ts/);
+});
+
+test('isIgnorableCrossTargetSwiftCltRpath allows unmodified nested helper Swift CLT rpath only on cross-target Linux', () => {
+  const prevTarget = process.env.OPL_FULL_TARGET_PLATFORM;
+  try {
+    process.env.OPL_FULL_TARGET_PLATFORM = 'darwin';
+    const rel = 'Contents/Resources/app.asar.unpacked/node_modules/@deepseek-ai/dsh-cua-macos/native/bin/darwin-arm64/hash/DSH Computer Use.app/Contents/MacOS/dsh-cua-native';
+    const rpath = '/Library/Developer/CommandLineTools/usr/lib/swift-6.2/macosx';
+    const expected = process.platform !== 'darwin';
+    assert.equal(isIgnorableCrossTargetSwiftCltRpath(rel, rpath, '/tmp/dsh-cua-native', ['/usr/lib/swift', rpath], ['/usr/lib/swift/libswiftCore.dylib'], new Set()), expected);
+    assert.equal(isIgnorableCrossTargetSwiftCltRpath(rel, rpath, '/tmp/dsh-cua-native', ['/usr/lib/swift', rpath], ['@rpath/libmissing.dylib'], new Set()), false);
+    assert.equal(isIgnorableCrossTargetSwiftCltRpath(rel, '/opt/homebrew/lib', '/tmp/dsh-cua-native', ['/usr/lib/swift', '/opt/homebrew/lib'], [], new Set()), false);
+    assert.equal(isIgnorableCrossTargetSwiftCltRpath('Contents/Resources/other/bin', rpath, '/tmp/bin', [rpath], [], new Set()), false);
+  } finally {
+    if (prevTarget === undefined) delete process.env.OPL_FULL_TARGET_PLATFORM;
+    else process.env.OPL_FULL_TARGET_PLATFORM = prevTarget;
+  }
 });
