@@ -193,10 +193,13 @@ export function validateWindowsUpdaterAssets(input: {
     throw new Error('latest.yml files must contain exactly one Windows installer.');
   }
   const file = record(metadata.files[0], 'latest.yml files[0]');
+  const sizeMatches = hasBlockmap
+    ? file.size === installerStat.size
+    : (file.size === undefined || file.size === installerStat.size);
   if (
     file.url !== installerName
     || file.sha512 !== installerSha512
-    || file.size !== installerStat.size
+    || !sizeMatches
   ) {
     throw new Error('latest.yml files[0] does not match the exact EXE name, size, and SHA-512.');
   }
