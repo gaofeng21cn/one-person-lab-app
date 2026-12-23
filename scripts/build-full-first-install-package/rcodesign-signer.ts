@@ -278,8 +278,18 @@ export function signAppBundleShallowWithRcodesign(
     if (mainPreSig.identifier) {
       scopedIdentifierArgs.push('--binary-identifier', mainPreSig.identifier);
     }
+    const innerEntitlementExpected = new Set<string>();
     innerMachOs.forEach((entry, index) => {
       const sig = extractMachOEmbeddedCodeSignature(entry.absolutePath);
+      if (sig.entitlementsXml) {
+        innerEntitlementExpected.add(entry.bundleRelativePath);
+      }
+      // rcodesign 0.29.0's bundle signer calls import_settings_from_macho() for every inner
+      // Mach-O automatically, preserving entitlements/identifier/flags. Passing npm scoped paths
+      // containing '@' (e.g. @deepseek-ai/...) triggers rcodesign's '@' scope-expression parser bug.
+      if (entry.bundleRelativePath.includes('@')) {
+        return;
+      }
       if (sig.entitlementsXml) {
         const entPath = path.join(tmpDir, `inner-${index}.plist`);
         writeSecretFile(entPath, sig.entitlementsXml);
@@ -329,6 +339,12 @@ export function signAppBundleShallowWithRcodesign(
       }
       if (mainPreSig.entitlementsXml && !postMainSig.entitlementsXml) {
         throw new Error(`rcodesign stripped existing entitlements from app bundle main executable.`);
+      }
+      for (const rel of innerEntitlementExpected) {
+        const signedInner = path.join(signedBundleTmp, ...rel.split('/'));
+        if (fs.existsSync(signedInner) && !extractMachOEmbeddedCodeSignature(signedInner).entitlementsXml) {
+          throw new Error(`rcodesign stripped existing entitlements from inner Mach-O: ${rel}`);
+        }
       }
     }
 

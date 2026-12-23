@@ -292,7 +292,7 @@ test('rcodesign helpers preserve entitlements, pass exact flags, and clean up se
       },
     });
     assert.equal(bundleCalls[0].includes('--shallow'), true);
-    assert.equal(bundleCalls[0].some((arg) => arg.startsWith('Contents/Resources/app.asar.unpacked/node_modules/@pnpm/exe/pnpm:')), true);
+    assert.equal(bundleCalls[0].some((arg) => arg.startsWith('Contents/Resources/app.asar.unpacked/node_modules/@pnpm/exe/pnpm:')), false);
     assert.equal(fs.existsSync(path.join(appPath, 'Contents', '_CodeSignature', 'CodeResources')), true);
 
     // DMG signing, API key encoding, notarization, and cleanup.
