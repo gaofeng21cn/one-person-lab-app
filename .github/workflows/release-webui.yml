@@ -191,6 +191,24 @@ jobs:
       - name: Sync App product profile to Shell
         run: node --experimental-strip-types scripts/app-product-profile.ts
 
+      - name: Cache universal catalog seed
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ~/.cache/opl/universal-catalog-seed
+          key: universal-catalog-seed-${{ hashFiles('contracts/app-software-catalog-source.json') }}
+          restore-keys: |
+            universal-catalog-seed-
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build WebUI container image
         env:
           GH_TOKEN: ${{ github.token }}
@@ -210,10 +228,17 @@ jobs:
           local_image="opl-webui-build:${GITHUB_RUN_ID}-${{ matrix.architecture }}"
           OPL_APP_REPO_ROOT="$PWD" node "$shell_root/scripts/oci/stage-catalog-seed.mjs" \
             --dest "$shell_root/.opl-frozen-inputs/catalog-seed"
-          cleanup_frozen_seed() { rm -rf "$shell_root/.opl-frozen-inputs/catalog-seed"; rmdir "$shell_root/.opl-frozen-inputs" 2>/dev/null || true; }
-          trap cleanup_frozen_seed EXIT
-          docker build \
+          {
+            echo "codex_version=${codex_version}"
+            echo "xberg_version=${xberg_version}"
+            echo "xberg_url=${xberg_url}"
+            echo "xberg_sha=${xberg_sha}"
+          } >> "$GITHUB_ENV"
+          docker buildx build \
+            --load \
             --platform "linux/${{ matrix.architecture }}" \
+            --cache-from "type=gha,scope=webui-${{ matrix.architecture }}" \
+            --cache-to "type=gha,scope=webui-${{ matrix.architecture }},mode=max" \
             --build-arg "OPL_APP_VERSION=${{ needs.prepare.outputs.version }}" \
             --build-arg "OPL_FRAMEWORK_REF=${{ needs.prepare.outputs.framework_ref }}" \
             --build-arg "OPL_APP_REF=${{ needs.prepare.outputs.app_ref }}" \
@@ -268,13 +293,6 @@ jobs:
           docker logs "$cname" || true
           exit 1
 
-      - name: Login to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Push ${{ matrix.architecture }} image to GHCR
         id: push_arch
         env:
@@ -284,24 +302,42 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          shell_root='${{ needs.prepare.outputs.shell_root }}'
           local_image="$(cat webui-out/local-image-ref.txt)"
-          docker tag "$local_image" "$CANDIDATE_TAG"
           pushed=0
           for attempt in 1 2 3; do
-            if docker push "$CANDIDATE_TAG"; then
+            if docker buildx build \
+              --platform "linux/${{ matrix.architecture }}" \
+              --cache-from "type=gha,scope=webui-${{ matrix.architecture }}" \
+              --build-arg "OPL_APP_VERSION=${{ needs.prepare.outputs.version }}" \
+              --build-arg "OPL_FRAMEWORK_REF=${{ needs.prepare.outputs.framework_ref }}" \
+              --build-arg "OPL_APP_REF=${{ needs.prepare.outputs.app_ref }}" \
+              --build-arg "OPL_SOURCE_REVISION=${{ needs.prepare.outputs.shell_ref }}" \
+              --build-arg "OPL_CODEX_NPM_SPEC=@openai/codex@${codex_version}" \
+              --build-arg "OPL_CODEX_PACKAGE_VERSION=${codex_version}" \
+              --build-arg "OPL_XBERG_VERSION=${xberg_version}" \
+              --build-arg "OPL_XBERG_ARCHIVE_URL=${xberg_url}" \
+              --build-arg "OPL_XBERG_PLATFORM_SHA256=${xberg_sha}" \
+              --build-arg OPL_WEBUI_IMAGE_PROFILE=webui-full \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=${{ needs.prepare.outputs.app_ref }}" \
+              --label "org.opencontainers.image.version=${{ needs.prepare.outputs.version }}" \
+              --output "type=registry,name=${CANDIDATE_TAG},oci-mediatypes=true,compression=zstd,compression-level=6,force-compression=true" \
+              "$shell_root"; then
               pushed=1
               break
             fi
-            echo "::warning::docker push failed for ${CANDIDATE_TAG} (attempt ${attempt}/3)"
+            echo "::warning::buildx registry zstd push failed for ${CANDIDATE_TAG} (attempt ${attempt}/3)"
             sleep $((attempt * 5))
           done
           if [ "$pushed" -ne 1 ]; then
-            echo "::warning::Falling back to skopeo OCI push for ${CANDIDATE_TAG}"
+            echo "::warning::Falling back to skopeo OCI zstd push for ${CANDIDATE_TAG}"
+            docker tag "$local_image" "$CANDIDATE_TAG"
             if ! command -v skopeo >/dev/null 2>&1; then
               sudo apt-get update -qq
               sudo apt-get install -y --no-install-recommends skopeo >/dev/null
             fi
-            skopeo copy --format oci --retry-times 3 \
+            skopeo copy --format oci --dest-compress-format zstd --retry-times 3 \
               --dest-creds "${GHCR_USER}:${GHCR_TOKEN}" \
               "docker-daemon:${CANDIDATE_TAG}" \
               "docker://${CANDIDATE_TAG}"
@@ -311,6 +347,13 @@ jobs:
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           mkdir -p arch-digest
           printf '%s\n' "${IMAGE_REPO}@${digest}" > "arch-digest/${{ matrix.architecture }}.ref"
+
+      - name: Cleanup staged catalog seed
+        if: always()
+        run: |
+          shell_root='${{ needs.prepare.outputs.shell_root }}'
+          rm -rf "$shell_root/.opl-frozen-inputs/catalog-seed"
+          rmdir "$shell_root/.opl-frozen-inputs" 2>/dev/null || true
 
       - name: Upload architecture ref artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

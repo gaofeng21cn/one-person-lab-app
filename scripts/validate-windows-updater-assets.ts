@@ -46,7 +46,7 @@ export type WindowsUpdaterAssetReceipt = {
   assets: {
     installer: { name: string; size_bytes: number; sha256: string; sha512: string };
     metadata: { name: 'latest.yml'; size_bytes: number; sha256: string };
-    blockmap: { name: string; size_bytes: number; sha256: string };
+    blockmap: { name: string; size_bytes: number; sha256: string } | null;
   };
   metadata_binding: {
     path: string;
@@ -146,6 +146,7 @@ export function validateWindowsUpdaterAssets(input: {
   releaseVersion: string;
   updaterVersion: string;
   authenticodeReceiptPath?: string;
+  allowMissingBlockmap?: boolean;
   outputPath?: string;
 }): WindowsUpdaterAssetReceipt {
   if (!releaseVersionPattern.test(input.releaseVersion)) {
@@ -166,7 +167,10 @@ export function validateWindowsUpdaterAssets(input: {
   const entries = fs.readdirSync(artifactDir, { withFileTypes: true });
   const fileNames = entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
   exactFileSet(fileNames.filter((name) => name.toLowerCase().endsWith('.exe')), [installerName], 'Windows updater installer set');
-  exactFileSet(fileNames.filter((name) => name.toLowerCase().endsWith('.exe.blockmap')), [blockmapName], 'Windows updater blockmap set');
+  const foundBlockmaps = fileNames.filter((name) => name.toLowerCase().endsWith('.exe.blockmap'));
+  if (!input.allowMissingBlockmap || foundBlockmaps.length > 0) {
+    exactFileSet(foundBlockmaps, [blockmapName], 'Windows updater blockmap set');
+  }
   exactFileSet(fileNames.filter((name) => /^latest(?:-[^.]+)?\.ya?ml$/i.test(name)), ['latest.yml'], 'Windows updater metadata set');
 
   const installerPath = path.join(artifactDir, installerName);
@@ -174,7 +178,8 @@ export function validateWindowsUpdaterAssets(input: {
   const blockmapPath = path.join(artifactDir, blockmapName);
   const installerStat = requiredFile(installerPath, 'Windows updater installer');
   const metadataStat = requiredFile(metadataPath, 'Windows updater metadata');
-  const blockmapStat = requiredFile(blockmapPath, 'Windows updater blockmap');
+  const hasBlockmap = foundBlockmaps.length > 0;
+  const blockmapStat = hasBlockmap ? requiredFile(blockmapPath, 'Windows updater blockmap') : null;
   const installerSha512 = digest(installerPath, 'sha512', 'base64');
 
   const metadata = record(parseYaml(fs.readFileSync(metadataPath, 'utf8')), 'latest.yml');
@@ -221,11 +226,13 @@ export function validateWindowsUpdaterAssets(input: {
         size_bytes: metadataStat.size,
         sha256: `sha256:${digest(metadataPath, 'sha256', 'hex')}`,
       },
-      blockmap: {
-        name: blockmapName,
-        size_bytes: blockmapStat.size,
-        sha256: `sha256:${digest(blockmapPath, 'sha256', 'hex')}`,
-      },
+      blockmap: blockmapStat
+        ? {
+          name: blockmapName,
+          size_bytes: blockmapStat.size,
+          sha256: `sha256:${digest(blockmapPath, 'sha256', 'hex')}`,
+        }
+        : null,
     },
     metadata_binding: {
       path: installerName,
@@ -260,19 +267,21 @@ function main(argv: string[]): void {
       'release-version': { type: 'string' },
       'updater-version': { type: 'string' },
       'authenticode-receipt': { type: 'string' },
+      'allow-missing-blockmap': { type: 'boolean' },
       output: { type: 'string' },
     },
     strict: true,
     allowPositionals: false,
   });
   if (!values['artifact-dir'] || !values['release-version'] || !values['updater-version']) {
-    throw new Error('Usage: validate-windows-updater-assets.ts --artifact-dir <dir> --release-version <version> --updater-version <version> [--output <file>]');
+    throw new Error('Usage: validate-windows-updater-assets.ts --artifact-dir <dir> --release-version <version> --updater-version <version> [--allow-missing-blockmap] [--output <file>]');
   }
   const receipt = validateWindowsUpdaterAssets({
     artifactDir: values['artifact-dir'],
     releaseVersion: values['release-version'],
     updaterVersion: values['updater-version'],
     authenticodeReceiptPath: values['authenticode-receipt'],
+    allowMissingBlockmap: Boolean(values['allow-missing-blockmap']),
     outputPath: values.output,
   });
   process.stdout.write(`${JSON.stringify(receipt)}\n`);

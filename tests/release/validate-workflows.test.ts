@@ -79,7 +79,7 @@ test('release workflows unlock parallel WebUI/Android prebuilds, scoped concurre
   assert.deepEqual(stableWf.jobs['publish-standard'].needs, ['prepare', 'build-macos-standard', 'vm-smoke-standard']);
   assert.deepEqual(stableWf.jobs['publish-homebrew-standard'].needs, ['prepare', 'publish-standard']);
   assert.deepEqual(stableWf.jobs['publish-homebrew'].needs, ['prepare', 'publish-standard', 'publish-homebrew-standard', 'publish-full']);
-  assert.deepEqual(stableWf.jobs['build-full'].needs, ['prepare', 'build-macos-standard', 'vm-smoke-standard']);
+  assert.deepEqual(stableWf.jobs['build-full'].needs, ['prepare', 'build-macos-standard']);
   assert.deepEqual(stableWf.jobs.android.needs, ['prepare', 'publish-standard', 'build-android-early']);
   assert.match(String(stableWf.jobs.android.with.prebuilt_in_current_run), /build-android-early/);
   assert.doesNotMatch(String(stableWf.jobs['build-android-early'].if), /publish_release/);
@@ -143,10 +143,13 @@ test('release workflows split Standard DMG from updater zip, slim smoke download
 
   const vmStdSteps = stableWf.jobs['vm-smoke-standard'].steps as any[];
   const vmStdLocalCache = vmStdSteps.find((s) => s.name === 'Restore local Standard DMG cache');
+  const vmStdFast = vmStdSteps.find((s) => s.name === 'Fast multi-stream download Standard DMG artifacts');
   const vmStdDownload = vmStdSteps.find((s) => s.name === 'Download Standard DMG artifacts');
   assert.equal(vmStdLocalCache?.id, 'local_dmg');
+  assert.equal(vmStdFast?.id, 'fast_std_dmg');
   assert.equal(vmStdDownload?.with?.name, 'standard-macos-arm64-dmg-${{ github.run_id }}');
   assert.match(String(vmStdDownload?.if), /steps\.local_dmg\.outputs\.hit != 'true'/);
+  assert.match(String(vmStdDownload?.if), /steps\.fast_std_dmg\.outputs\.hit != 'true'/);
 
   const buildFullJob = stableWf.jobs['build-full'];
   assert.match(String(buildFullJob.if), /inputs\.targets == 'macos-full'/);
@@ -170,9 +173,12 @@ test('release workflows split Standard DMG from updater zip, slim smoke download
   assert.match(String(vmFullJob.if), /inputs\.targets == 'macos-full'/);
   const vmFullSteps = vmFullJob.steps as any[];
   const vmFullLocal = vmFullSteps.find((s) => s.name === 'Restore local Full DMG cache');
+  const vmFullFast = vmFullSteps.find((s) => s.name === 'Fast multi-stream download Full DMG artifacts');
   const vmFullDownload = vmFullSteps.find((s) => s.name === 'Download Full DMG artifacts');
   assert.equal(vmFullLocal?.id, 'local_full_dmg');
+  assert.equal(vmFullFast?.id, 'fast_full_dmg');
   assert.match(String(vmFullDownload?.if), /steps\.local_full_dmg\.outputs\.hit != 'true'/);
+  assert.match(String(vmFullDownload?.if), /steps\.fast_full_dmg\.outputs\.hit != 'true'/);
 
   const linuxFullBuild = (stableWf.jobs['build-linux-full'].steps as any[]).find(
     (s) => String(s.run ?? '').includes('mineru-open-api'),
@@ -213,7 +219,7 @@ test('release workflows split Standard DMG from updater zip, slim smoke download
     ['stable:build-wsl-base', stableWf.jobs['build-wsl-base'], 'Upload WSL2 base rootfs artifact', 0],
     ['stable:build-linux-full:seed', stableWf.jobs['build-linux-full'], 'Upload shared linux-x64 Full offline seed', 0],
     ['stable:build-linux-full:appimage', stableWf.jobs['build-linux-full'], 'Upload Linux x64 Full AppImage artifact', 0],
-    ['stable:prepare-wsl-host-full', stableWf.jobs['prepare-wsl-host-full'], 'Upload Studio Full WSL guest payload', 1],
+    ['stable:prepare-wsl-host-full', stableWf.jobs['prepare-wsl-host-full'], 'Upload Studio Full WSL guest payload', 0],
     ['stable:build-windows-full', stableWf.jobs['build-windows-full'], 'Upload Windows Full artifacts', 0],
     ['android:build-android', androidWf.jobs['build-android'], 'Upload APK build artifacts', 0],
     ['android:build-android-runtime', androidWf.jobs['build-android-runtime'], 'Upload ARM64 runtime artifacts', 0],

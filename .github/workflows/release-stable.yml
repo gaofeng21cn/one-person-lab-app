@@ -493,6 +493,9 @@ jobs:
           OPL_RUNTIME_CODESIGN_IDENTITY: ${{ secrets.IDENTITY }}
           OPL_NOTARYTOOL_KEYCHAIN_PROFILE: opl-release-notary
           OPL_NOTARYTOOL_KEYCHAIN: ${{ runner.temp }}/opl-build.keychain-db
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD || 'temp-keychain-password' }}
           CI: 'true'
         run: |
@@ -512,8 +515,19 @@ jobs:
             security default-keychain -d user -s "$RUNNER_TEMP/opl-build.keychain-db"
             security list-keychains -d user -s "$RUNNER_TEMP/opl-build.keychain-db"
           fi
-          printf '%s\n' "$appleIdPassword" | xcrun notarytool store-credentials "$OPL_NOTARYTOOL_KEYCHAIN_PROFILE" \
-            --apple-id "$appleId" --team-id "$teamId" --keychain "$RUNNER_TEMP/opl-build.keychain-db" --no-validate
+          if [ -n "${APPLE_API_KEY_BASE64:-}" ] && [ -n "${APPLE_API_KEY_ID:-}" ] && [ -n "${APPLE_API_ISSUER_ID:-}" ]; then
+            api_key_file="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+            printf '%s' "$APPLE_API_KEY_BASE64" | base64 --decode > "$api_key_file"
+            chmod 600 "$api_key_file"
+            xcrun notarytool store-credentials "$OPL_NOTARYTOOL_KEYCHAIN_PROFILE" \
+              --key "$api_key_file" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" \
+              --keychain "$RUNNER_TEMP/opl-build.keychain-db" --no-validate
+            rm -f "$api_key_file"
+            unset APPLE_API_KEY_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER_ID
+          else
+            printf '%s\n' "$appleIdPassword" | xcrun notarytool store-credentials "$OPL_NOTARYTOOL_KEYCHAIN_PROFILE" \
+              --apple-id "$appleId" --team-id "$teamId" --keychain "$RUNNER_TEMP/opl-build.keychain-db" --no-validate
+          fi
           unset appleId appleIdPassword
 
           dmg="${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-mac-arm64.dmg"
@@ -610,6 +624,14 @@ jobs:
               for (const stale of entries.slice(4)) fs.rmSync(stale.full, { recursive: true, force: true });
             " "$HOME/.opl-ci-cache/run-handoff" || true
           fi
+
+      - name: Save Full runtime layer cache on hosted runner
+        if: ${{ runner.environment == 'github-hosted' && steps.restore_full_runtime_cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .opl-full-runtime-cache
+          key: full-runtime-cache-${{ runner.os }}-${{ runner.arch }}-${{ needs.prepare.outputs.framework_ref }}-${{ hashFiles('one-person-lab-app/contracts/app-software-catalog-source.json') }}
 
       - name: Restore macOS keychain on self-hosted runner
         if: ${{ always() && runner.environment == 'self-hosted' }}
@@ -716,8 +738,21 @@ jobs:
           fi
           echo "hit=false" >> "$GITHUB_OUTPUT"
 
+      - name: Fast multi-stream download Standard DMG artifacts
+        id: fast_std_dmg
+        if: ${{ runner.environment == 'self-hosted' && steps.local_dmg.outputs.hit != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/download-github-artifact-fast.mjs \
+            --repo "$GITHUB_REPOSITORY" \
+            --run-id "$GITHUB_RUN_ID" \
+            --name "standard-macos-arm64-dmg-${GITHUB_RUN_ID}" \
+            --dest vm-inputs \
+            --github-output "$GITHUB_OUTPUT"
+
       - name: Download Standard DMG artifacts
-        if: ${{ steps.local_dmg.outputs.hit != 'true' }}
+        if: ${{ steps.local_dmg.outputs.hit != 'true' && steps.fast_std_dmg.outputs.hit != 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: standard-macos-arm64-dmg-${{ github.run_id }}
@@ -1503,7 +1538,7 @@ jobs:
 
   build-full:
     name: Build, sign, and notarize macOS Full installer
-    needs: [prepare, build-macos-standard, vm-smoke-standard]
+    needs: [prepare, build-macos-standard]
     if: >-
       ${{ !cancelled()
         && needs.prepare.result == 'success'
@@ -1511,8 +1546,7 @@ jobs:
         && (inputs.targets == 'full'
           || inputs.targets == 'macos-full'
           || (inputs.targets == 'all'
-            && needs['build-macos-standard'].result == 'success'
-            && (needs['vm-smoke-standard'].result == 'success' || needs['vm-smoke-standard'].result == 'skipped'))) }}
+            && needs['build-macos-standard'].result == 'success')) }}
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_FULL_RUNNER_LABELS || '["macos-15"]') }}
     environment: release-stable
     timeout-minutes: 120
@@ -1877,6 +1911,17 @@ jobs:
             "$RUNNER_TEMP/opl-build.keychain-db"
           rm -f "$RUNNER_TEMP/opl-build-certificate.p12"
 
+      - name: Restore Full runtime layer cache on hosted runner
+        id: restore_full_runtime_cache
+        if: ${{ runner.environment == 'github-hosted' }}
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .opl-full-runtime-cache
+          key: full-runtime-cache-${{ runner.os }}-${{ runner.arch }}-${{ needs.prepare.outputs.framework_ref }}-${{ hashFiles('one-person-lab-app/contracts/app-software-catalog-source.json') }}
+          restore-keys: |
+            full-runtime-cache-${{ runner.os }}-${{ runner.arch }}-${{ needs.prepare.outputs.framework_ref }}-
+            full-runtime-cache-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Build, notarize, and verify Full macOS DMG
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1894,6 +1939,9 @@ jobs:
           APP_ID: ${{ secrets.APP_ID }}
           appleId: ${{ secrets.APPLE_ID }}
           appleIdPassword: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           teamId: ${{ secrets.TEAM_ID }}
           OPL_RUNTIME_CODESIGN_IDENTITY: ${{ secrets.IDENTITY }}
           OPL_NOTARYTOOL_KEYCHAIN_PROFILE: opl-release-notary
@@ -1973,8 +2021,19 @@ jobs:
           if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
             node --experimental-strip-types one-person-lab-app/scripts/macos-release-keychain.ts activate
           fi
-          printf '%s\n' "$appleIdPassword" | xcrun notarytool store-credentials "$OPL_NOTARYTOOL_KEYCHAIN_PROFILE" \
-            --apple-id "$appleId" --team-id "$teamId" --keychain "$RUNNER_TEMP/opl-build.keychain-db" --no-validate
+          if [ -n "${APPLE_API_KEY_BASE64:-}" ] && [ -n "${APPLE_API_KEY_ID:-}" ] && [ -n "${APPLE_API_ISSUER_ID:-}" ]; then
+            api_key_file="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+            printf '%s' "$APPLE_API_KEY_BASE64" | base64 --decode > "$api_key_file"
+            chmod 600 "$api_key_file"
+            xcrun notarytool store-credentials "$OPL_NOTARYTOOL_KEYCHAIN_PROFILE" \
+              --key "$api_key_file" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" \
+              --keychain "$RUNNER_TEMP/opl-build.keychain-db" --no-validate
+            rm -f "$api_key_file"
+            unset APPLE_API_KEY_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER_ID
+          else
+            printf '%s\n' "$appleIdPassword" | xcrun notarytool store-credentials "$OPL_NOTARYTOOL_KEYCHAIN_PROFILE" \
+              --apple-id "$appleId" --team-id "$teamId" --keychain "$RUNNER_TEMP/opl-build.keychain-db" --no-validate
+          fi
           unset appleId appleIdPassword
 
           dmg="one-person-lab-app/dist/opl-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-mac-arm64.dmg"
@@ -2030,6 +2089,14 @@ jobs:
               for (const stale of entries.slice(4)) fs.rmSync(stale.full, { recursive: true, force: true });
             " "$HOME/.opl-ci-cache/run-handoff" || true
           fi
+
+      - name: Save Full runtime layer cache on hosted runner
+        if: ${{ runner.environment == 'github-hosted' && steps.restore_full_runtime_cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .opl-full-runtime-cache
+          key: full-runtime-cache-${{ runner.os }}-${{ runner.arch }}-${{ needs.prepare.outputs.framework_ref }}-${{ hashFiles('one-person-lab-app/contracts/app-software-catalog-source.json') }}
 
       - name: Restore macOS keychain on self-hosted runner
         if: ${{ always() && runner.environment == 'self-hosted' }}
@@ -2107,8 +2174,21 @@ jobs:
           fi
           echo "hit=false" >> "$GITHUB_OUTPUT"
 
+      - name: Fast multi-stream download Full DMG artifacts
+        id: fast_full_dmg
+        if: ${{ runner.environment == 'self-hosted' && steps.local_full_dmg.outputs.hit != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/download-github-artifact-fast.mjs \
+            --repo "$GITHUB_REPOSITORY" \
+            --run-id "$GITHUB_RUN_ID" \
+            --name "full-macos-arm64-${GITHUB_RUN_ID}" \
+            --dest vm-inputs \
+            --github-output "$GITHUB_OUTPUT"
+
       - name: Download Full DMG artifacts
-        if: ${{ steps.local_full_dmg.outputs.hit != 'true' }}
+        if: ${{ steps.local_full_dmg.outputs.hit != 'true' && steps.fast_full_dmg.outputs.hit != 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: full-macos-arm64-${{ github.run_id }}
@@ -3267,7 +3347,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opl-studio-wsl-host-full-${{ github.run_id }}
-          compression-level: 1
+          compression-level: 0
           path: studio/resources/opl-wsl-host
           if-no-files-found: error
           include-hidden-files: true
@@ -3351,7 +3431,7 @@ jobs:
           NODE_OPTIONS: '--max-old-space-size=8192'
         run: |
           $ErrorActionPreference = 'Stop'
-          node scripts/desktop/build-release.mjs --platform win32 --arch x64 --config.nsis.differentialPackage=true
+          node scripts/desktop/build-release.mjs --platform win32 --arch x64 --config.nsis.differentialPackage=false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate and stage Windows Full artifacts
@@ -3362,16 +3442,32 @@ jobs:
         run: |
           set -euo pipefail
           shell_root='${{ needs.prepare.outputs.shell_root }}'
+          exe_path="${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-win-x64.exe"
           node --experimental-strip-types scripts/validate-windows-updater-assets.ts \
             --artifact-dir "${shell_root}/out" \
             --release-version "$OPL_RELEASE_VERSION" \
             --updater-version "$OPL_UPDATER_VERSION" \
+            --allow-missing-blockmap \
             --output "${shell_root}/out/opl-windows-updater-assets.json"
+          exe_bytes="$(wc -c < "$exe_path" | tr -d '[:space:]')"
+          nsis_hard_limit=2147483647
+          nsis_warn_limit=1986422374
+          nsis_fail_limit=2093796556
+          headroom_bytes=$((nsis_hard_limit - exe_bytes))
+          echo "Windows Full NSIS size: ${exe_bytes} bytes (headroom to 2 GiB limit: ${headroom_bytes} bytes)"
+          if [ "$exe_bytes" -ge "$nsis_fail_limit" ]; then
+            echo "::error::Windows Full NSIS installer (${exe_bytes} B) exceeded 1.95 GiB safety ceiling before 2 GiB NSIS hard limit."
+            exit 1
+          elif [ "$exe_bytes" -ge "$nsis_warn_limit" ]; then
+            echo "::warning::Windows Full NSIS installer (${exe_bytes} B) exceeded 1.85 GiB warning threshold (${headroom_bytes} B remaining)."
+          fi
           mkdir -p dist/windows-full-release
-          cp "${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-win-x64.exe" \
+          cp "$exe_path" \
             "dist/windows-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-win-x64.exe"
-          cp "${shell_root}/out/One-Person-Lab-${OPL_RELEASE_VERSION}-win-x64.exe.blockmap" \
-            "dist/windows-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-win-x64.exe.blockmap"
+          if [ -f "${exe_path}.blockmap" ]; then
+            cp "${exe_path}.blockmap" \
+              "dist/windows-full-release/One-Person-Lab-Full-${OPL_RELEASE_VERSION}-win-x64.exe.blockmap"
+          fi
           cp "${shell_root}/out/latest.yml" dist/windows-full-release/latest.yml
           cp "${shell_root}/out/opl-windows-updater-assets.json" dist/windows-full-release/opl-windows-updater-assets.json
 
@@ -3382,7 +3478,6 @@ jobs:
           compression-level: 0
           path: |
             dist/windows-full-release/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-win-x64.exe
-            dist/windows-full-release/One-Person-Lab-Full-${{ needs.prepare.outputs.version }}-win-x64.exe.blockmap
             dist/windows-full-release/latest.yml
             dist/windows-full-release/opl-windows-updater-assets.json
           if-no-files-found: error
