@@ -56,6 +56,15 @@ brew install --cask gaofeng21cn/one-person-lab/one-person-lab
 open -a "One Person Lab"
 ```
 
+如需通过 Homebrew 安装内置完整离线的 Full 版（`one-person-lab-full`，约 1 GB），默认单流 `curl` 在弱网下可能慢速或触发 `curl: (18) Transferred a partial file`；可优先前往 [`medopl.com/#clients`](https://medopl.com/#clients)（`dl.medopl.com` 边缘镜像，同摘要）下载，或先用 `aria2c` 多流预拉取至 Homebrew 缓存后再安装（Homebrew 仍强制校验 Cask SHA-256）：
+
+```bash
+CACHE="$(brew --cache --cask gaofeng21cn/one-person-lab/one-person-lab-full)"
+URL="https://github.com/gaofeng21cn/one-person-lab-app/releases/download/v<version>/One-Person-Lab-Full-<version>-mac-arm64.dmg"
+aria2c -c -x 8 -s 8 -d "$(dirname "$CACHE")" -o "$(basename "$CACHE")" "$URL"
+brew install --cask gaofeng21cn/one-person-lab/one-person-lab-full
+```
+
 完整的拖入安装、首次准备、登录 OPL Gateway 与七大智能体实战演示，请直接阅读：
 
 - [macOS 安装与实战图文教程（在线网页版）](https://gaofeng21cn.github.io/one-person-lab-app/latest/macos-app-install/macos-app-install.html)

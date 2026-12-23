@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs as parseNodeArgs } from 'node:util';
-// Vendored from gaofeng21cn/homebrew-one-person-lab@5d8292c6b189f42cf43aea920a438404fc8bda86.
+// Vendored from gaofeng21cn/homebrew-one-person-lab@81c6b0f64ec1ed00d3bcc10f779a8106596ee422.
 // OPL Source Validation runs without a Tap checkout.
 import {
   CASK_CONFLICT_MAP,

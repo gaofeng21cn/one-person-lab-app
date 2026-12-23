@@ -68,6 +68,15 @@ PDF 离线版与培训课件：[下载 PDF 详细手册]({{download.pdf_href}}) 
 open -a "One Person Lab"
 ```
 
+如需改用完整版 Cask（`one-person-lab-full`，约 1 GB），Homebrew 默认单流 `curl` 在弱网下可能慢速或触发 `curl: (18) Transferred a partial file`；建议优先走上方 [MedOPL 镜像入口]({{download.medopl_portal_url}})（`dl.medopl.com`，字节级 SHA-256 一致），或先用 `aria2c -c -x 8 -s 8` 预拉取至 Homebrew 缓存后再安装（Homebrew 仍强制校验 Cask SHA-256）：
+
+```bash
+CACHE="$(brew --cache --cask gaofeng21cn/one-person-lab/one-person-lab-full)"
+URL="https://github.com/gaofeng21cn/one-person-lab-app/releases/download/v<version>/One-Person-Lab-Full-<version>-mac-arm64.dmg"
+aria2c -c -x 8 -s 8 -d "$(dirname "$CACHE")" -o "$(basename "$CACHE")" "$URL"
+brew install --cask gaofeng21cn/one-person-lab/one-person-lab-full
+```
+
 需要脚本校验安装或系统弹窗持续拦截首次启动时，也可按[安装指南的公开安装器步骤](https://github.com/gaofeng21cn/one-person-lab-app/blob/main/docs/delivery/install/README.zh-CN.md#latest-公共安装器)校验下载 `opl-install.sh` 后执行 `./opl-install.sh --stable-macos-install --full --yes`（严禁将可变分支脚本直接通过管道交给 `sh` 执行）。
 
 ## 2. 首次启动：三项本机自检一目了然
