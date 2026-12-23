@@ -1666,49 +1666,101 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OPL_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           OPL_UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
+          OPL_SHELL_FINGERPRINT: ${{ needs.prepare.outputs.shell_fingerprint }}
           OPL_FULL_ARTIFACT_APP_SHA: ${{ needs.prepare.outputs.app_ref }}
           OPL_FULL_SHELL_REF: ${{ needs.prepare.outputs.shell_ref }}
           OPL_FULL_FRAMEWORK_REF: ${{ needs.prepare.outputs.framework_ref }}
+          OPL_FULL_DSH_COMPOSITION_FINGERPRINT: ${{ needs.prepare.outputs.composition_fingerprint }}
         run: |
           set -euo pipefail
           tag="v${OPL_RELEASE_VERSION}"
+          zip_name="One-Person-Lab-${OPL_RELEASE_VERSION}-mac-arm64.zip"
           base_dir="$RUNNER_TEMP/opl-published-standard-base"
           rm -rf "$base_dir" && mkdir -p "$base_dir"
           gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" > "$base_dir/release.json"
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
             --pattern 'opl-release-attestation.json' \
             --pattern 'opl-app-component-manifest.json' \
+            --pattern "$zip_name" \
             --dir "$base_dir" --clobber
-          rel_id="$(jq -er '.id' "$base_dir/release.json")"
-          target_commitish="$(jq -er '.target_commitish' "$base_dir/release.json")"
-          bundle_digest="$(jq -er '.release.bundle_digest' "$base_dir/opl-release-attestation.json")"
           base_app_sha="$(jq -er '.source_cohort.app_sha' "$base_dir/opl-app-component-manifest.json")"
           if [ "$base_app_sha" != "$OPL_FULL_ARTIFACT_APP_SHA" ]; then
             git -C one-person-lab-app fetch --quiet --depth 1 origin "$base_app_sha"
           fi
-          export OPL_FULL_STANDARD_RELEASE_ID="$rel_id"
-          export OPL_FULL_STANDARD_RELEASE_TAG="$tag"
-          export OPL_FULL_STANDARD_TARGET_COMMITISH="$target_commitish"
-          export OPL_RELEASE_BUNDLE_DIGEST="$bundle_digest"
-          export OPL_FULL_STANDARD_BASE_ALLOW_PACKAGING_ADVANCE=1
-          export OPL_FULL_FROZEN_APP_ROOT="$PWD/one-person-lab-app"
-          # Reuse the published Standard manifest shell_sha when Full only carries a packaging/Docker bump.
-          base_shell_sha="$(jq -er '.source_cohort.shell_sha' "$base_dir/opl-app-component-manifest.json")"
-          if [ "$base_shell_sha" != "$OPL_FULL_SHELL_REF" ]; then
-            echo "Published Standard base shell_sha (${base_shell_sha}) differs from requested shell_ref (${OPL_FULL_SHELL_REF})." >&2
-            exit 1
-          fi
-          node --experimental-strip-types one-person-lab-app/scripts/prepare-full-standard-base.ts "$base_dir"
-          zip_name="One-Person-Lab-${OPL_RELEASE_VERSION}-mac-arm64.zip"
-          test -f "$base_dir/$zip_name"
+          node --experimental-strip-types --input-type=module - "$base_dir" "$zip_name" <<'NODE'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import { assertStandardBaseProductInputsAtCommit } from './one-person-lab-app/scripts/prepare-full-standard-base.ts';
+
+          const [baseDir, zipName] = process.argv.slice(2);
+          const sha256File = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+          const release = JSON.parse(fs.readFileSync(path.join(baseDir, 'release.json'), 'utf8'));
+          const att = JSON.parse(fs.readFileSync(path.join(baseDir, 'opl-release-attestation.json'), 'utf8'));
+          const compPath = path.join(baseDir, 'opl-app-component-manifest.json');
+          const comp = JSON.parse(fs.readFileSync(compPath, 'utf8'));
+          const zipPath = path.join(baseDir, zipName);
+          const version = process.env.OPL_RELEASE_VERSION;
+          const updaterVersion = process.env.OPL_UPDATER_VERSION;
+          const tag = `v${version}`;
+
+          if (release.tag_name !== tag || release.draft !== false || release.prerelease !== false) {
+            throw new Error(`Published release ${tag} is not an active non-draft release.`);
+          }
+          if (att.schema !== 'opl_app_release_attestation.v1' || att.status !== 'passed'
+            || att.release?.tag !== tag || att.release?.version !== version) {
+            throw new Error(`Published attestation for ${tag} is invalid or did not pass.`);
+          }
+          const compSha = `sha256:${sha256File(compPath)}`;
+          if (att.component_manifest?.sha256 && att.component_manifest.sha256 !== compSha) {
+            throw new Error(`Component manifest digest mismatch: expected ${att.component_manifest.sha256}, got ${compSha}`);
+          }
+          if (comp.release_version !== version || comp.updater_version !== updaterVersion) {
+            throw new Error(`Published component manifest version mismatch for ${tag}.`);
+          }
+          if (comp.source_cohort?.shell_sha !== process.env.OPL_FULL_SHELL_REF) {
+            throw new Error(`Published shell_sha (${comp.source_cohort?.shell_sha}) != requested (${process.env.OPL_FULL_SHELL_REF}).`);
+          }
+          if (comp.source_cohort?.framework_sha !== process.env.OPL_FULL_FRAMEWORK_REF) {
+            throw new Error(`Published framework_sha (${comp.source_cohort?.framework_sha}) != requested (${process.env.OPL_FULL_FRAMEWORK_REF}).`);
+          }
+          const baseAppSha = comp.source_cohort?.app_sha || '';
+          if (baseAppSha !== process.env.OPL_FULL_ARTIFACT_APP_SHA) {
+            assertStandardBaseProductInputsAtCommit(path.resolve('one-person-lab-app'), baseAppSha);
+          }
+          const zipAsset = (release.assets ?? []).find((a) => a.name === zipName);
+          if (!zipAsset) throw new Error(`Release ${tag} is missing asset ${zipName}.`);
+          const actualSize = fs.statSync(zipPath).size;
+          const actualSha = sha256File(zipPath);
+          if (actualSize !== zipAsset.size) {
+            throw new Error(`ZIP size mismatch: expected ${zipAsset.size}, got ${actualSize}`);
+          }
+          if (zipAsset.digest && zipAsset.digest !== `sha256:${actualSha}`) {
+            throw new Error(`ZIP digest mismatch: expected ${zipAsset.digest}, got sha256:${actualSha}`);
+          }
+          const meta = {
+            schema: 'opl_prebuilt_standard_base.v1',
+            version,
+            updater_version: updaterVersion,
+            app_sha: process.env.OPL_FULL_ARTIFACT_APP_SHA,
+            shell_sha: process.env.OPL_FULL_SHELL_REF,
+            framework_sha: process.env.OPL_FULL_FRAMEWORK_REF,
+            shell_fingerprint: process.env.OPL_SHELL_FINGERPRINT || '',
+            composition_fingerprint: process.env.OPL_FULL_DSH_COMPOSITION_FINGERPRINT || '',
+            base_app_sha: baseAppSha,
+            zip_name: zipName,
+            zip_sha256: actualSha,
+            zip_size_bytes: actualSize,
+          };
+          fs.writeFileSync(path.join(baseDir, 'standard-prebuilt-base-meta.json'), `${JSON.stringify(meta, null, 2)}\n`);
+          console.log(JSON.stringify({ status: 'verified', tag, base_app_sha: baseAppSha, zip_size_bytes: actualSize }));
+          NODE
           {
-            echo "OPL_FULL_STANDARD_BASE_DIR=$base_dir"
-            echo "OPL_FULL_STANDARD_RELEASE_ID=$rel_id"
-            echo "OPL_FULL_STANDARD_RELEASE_TAG=$tag"
-            echo "OPL_FULL_STANDARD_TARGET_COMMITISH=$target_commitish"
-            echo "OPL_RELEASE_BUNDLE_DIGEST=$bundle_digest"
-            echo "OPL_FULL_STANDARD_BASE_ALLOW_PACKAGING_ADVANCE=1"
-            echo "OPL_FULL_FROZEN_APP_ROOT=$PWD/one-person-lab-app"
+            echo "OPL_FULL_PREBUILT_STANDARD_ZIP=$base_dir/$zip_name"
+            echo "OPL_FULL_PREBUILT_STANDARD_META=$base_dir/standard-prebuilt-base-meta.json"
+            echo "OPL_FULL_SHELL_REF=$OPL_FULL_SHELL_REF"
+            echo "OPL_FULL_ARTIFACT_APP_SHA=$OPL_FULL_ARTIFACT_APP_SHA"
+            echo "OPL_FULL_DSH_COMPOSITION_FINGERPRINT=${OPL_FULL_DSH_COMPOSITION_FINGERPRINT:-}"
           } >> "$GITHUB_ENV"
           echo "available=true" >> "$GITHUB_OUTPUT"
 
