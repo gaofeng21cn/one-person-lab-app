@@ -208,6 +208,42 @@ function portableRpath(rpath: string) {
   );
 }
 
+// Reused notarized Standard .app bundles keep upstream Swift CLT LC_RPATH entries
+// inside signed nested helper apps (e.g. dsh-cua-native). On Linux we must NOT
+// rewrite those binaries (which would invalidate the nested .app signature); allow
+// them only when every actual @rpath/ dependency resolves locally or via macOS.
+export function isIgnorableCrossTargetSwiftCltRpath(
+  relativePath: string,
+  rpath: string,
+  filePath: string,
+  rpaths: string[],
+  dependencies: string[],
+  installIds: Set<string>,
+): boolean {
+  if (!isCrossTargetMacosBuild()) return false;
+  if (!/^Contents\/Resources\/app\.asar\.unpacked\/node_modules\/.+\.app\/Contents\/MacOS\/[^/]+$/.test(relativePath)) {
+    return false;
+  }
+  if (!/^\/Library\/Developer\/CommandLineTools\/usr\/lib\/swift-[0-9.]+\/macosx$/.test(rpath)) {
+    return false;
+  }
+  const retained = rpaths.filter((entry) => entry !== rpath && portableRpath(entry));
+  const expandLoader = (entry: string) => entry === '@loader_path'
+    ? path.dirname(filePath)
+    : entry.startsWith('@loader_path/')
+      ? path.resolve(path.dirname(filePath), entry.slice('@loader_path/'.length))
+      : entry;
+  for (const dependency of dependencies) {
+    if (installIds.has(dependency)) continue;
+    if (!dependency.startsWith('@rpath/')) continue;
+    const resolved = retained
+      .filter((entry) => entry.startsWith('@loader_path'))
+      .some((entry) => fs.existsSync(path.join(expandLoader(entry), dependency.slice('@rpath/'.length))));
+    if (!resolved) return false;
+  }
+  return true;
+}
+
 function dependencyIssueCode(dependency: string) {
   if (/\/(?:opt\/homebrew|usr\/local|home\/linuxbrew\/\.linuxbrew)\/Cellar\//i.test(dependency)) {
     return 'homebrew_cellar_dependency';
@@ -625,6 +661,9 @@ function collectMachOPortabilityIssues(builtAppPath: string) {
     for (const rpath of rpaths) {
       rpathCount += 1;
       if (portableRpath(rpath)) continue;
+      if (isIgnorableCrossTargetSwiftCltRpath(relativePath, rpath, filePath, rpaths, dependencies, installIdSet)) {
+        continue;
+      }
       const code = rpathIssueCode(rpath);
       issues.push({
         code,
