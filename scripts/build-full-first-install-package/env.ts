@@ -82,6 +82,8 @@ function defaultWorkspaceRoots() {
         : path.join(workspaceRoot, 'med-scholar-skills'),
     ),
     macRoot: envValue('OPL_FULL_MAC_ROOT', path.join(workspaceRoot, 'med-autocast')),
+    oplAutocastRoot: envValue('OPL_FULL_OPL_AUTOCAST_ROOT', path.join(workspaceRoot, 'opl-autocast')),
+    oplAutocastAssetsRoot: envValue('OPL_FULL_OPL_AUTOCAST_ASSETS_ROOT', path.join(workspaceRoot, 'opl-autocast-assets')),
     macMediaAssetsRoot: envValue(
       'OPL_FULL_MAC_MEDIA_ASSETS_ROOT',
       !fs.existsSync(path.join(workspaceRoot, 'med-autocast-assets')) && fs.existsSync(path.join(workspaceRoot, 'mac-media-assets'))
@@ -185,6 +187,8 @@ const valueOptionSetters = {
   },
   'mas-scholar-skills-ref': (parsed, value) => { parsed.masScholarSkillsRef = value; },
   'mac-root': (parsed, value) => { parsed.macRoot = path.resolve(value); },
+  'opl-autocast-root': (parsed, value) => { parsed.oplAutocastRoot = path.resolve(value); },
+  'opl-autocast-assets-root': (parsed, value) => { parsed.oplAutocastAssetsRoot = path.resolve(value); },
   'mac-media-assets-root': (parsed, value) => { parsed.macMediaAssetsRoot = path.resolve(value); },
   'mag-root': (parsed, value) => { parsed.magRoot = path.resolve(value); },
   'rca-root': (parsed, value) => { parsed.rcaRoot = path.resolve(value); },

@@ -97,6 +97,8 @@ export async function prepareRuntime(options, sources, sourceResolutions = {}) {
         size_bytes: mediaSeedBytes ?? directorySizeBytes(path.join(runtimeRoot, 'modules', 'mac-media-assets')) },
     } : {}),
     med_autocast: { source_path: options.macRoot, git_commit: readGitHead(options.macRoot), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'modules', 'med-autocast')) },
+    opl_autocast: { source_path: options.oplAutocastRoot, git_commit: readGitHead(options.oplAutocastRoot), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'modules', 'opl-autocast')) },
+    opl_autocast_assets: { source_path: options.oplAutocastAssetsRoot, git_commit: readGitHead(options.oplAutocastAssetsRoot), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'modules', 'opl-autocast-assets')) },
     opl: {
       source_path: options.frameworkRoot, git_commit: readGitHead(options.frameworkRoot), size_bytes: directorySizeBytes(framework),
       ...(frameworkApiVersion === '2.0' ? {

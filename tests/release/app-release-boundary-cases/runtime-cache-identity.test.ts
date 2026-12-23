@@ -99,6 +99,8 @@ test('selected package set uses Official Profile roots and records the offline d
     const options = {
       masRoot: sourceRoots.mas,
       macRoot: sourceRoots['med-autocast'],
+      oplAutocastRoot: sourceRoots['opl-autocast'],
+      oplAutocastAssetsRoot: sourceRoots['opl-autocast-assets'],
       magRoot: sourceRoots.mag,
       rcaRoot: sourceRoots.rca,
       metaAgentRoot: sourceRoots.oma,

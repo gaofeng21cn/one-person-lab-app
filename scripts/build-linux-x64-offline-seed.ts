@@ -52,6 +52,8 @@ export async function buildLinuxX64OfflineSeed(argv = process.argv.slice(2)) {
     ['Framework root', options.frameworkRoot],
     ['MAS root', options.masRoot],
     ['MAC root', options.macRoot],
+    ['OPL AutoCast root', options.oplAutocastRoot],
+    ['OPL AutoCast Assets root', options.oplAutocastAssetsRoot],
     ['MAS Scholar Skills root', options.masScholarSkillsRoot],
     ['MAG root', options.magRoot],
     ['RCA root', options.rcaRoot],

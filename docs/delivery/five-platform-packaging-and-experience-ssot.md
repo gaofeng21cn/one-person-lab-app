@@ -14,7 +14,7 @@ Related SSOTs: [`distribution-and-install-ssot.md`](distribution-and-install-sso
 2. **统一 11 命令 L0 微内核底座（Universal L0 Microkernel Core）**：无论桌面、移动平板还是服务器容器，运行期开箱必带且路径可解析同一套 11 个基础命令：
    `node`、`opl`、`codex`、`agy`、`uv`、`officecli`、`xberg`、`rg`、`fd`、`jq`、`rtk`。
    所有客户端与容器运行期**严禁打包 `Bun` 运行时与本地 `MinerU` Python/Torch 模型权重**；日常 85% 数字 PDF/Office 由内置 L0 `xberg` 本地毫秒级解析，重型双栏论文/公式/扫描件统一经 `mineru-open-api` 路由至 OPL Gateway 或 `OPL Fleet Bridge` 家庭/实验室 GPU 算力池。
-3. **单一平台无关离线种子（Universal Platform-Agnostic `catalog-seed`）**：废除各端各自拉源码仓重复编译能力包种子的历史分叉。8 个官方 `opl.package.v2` 能力包（7 个智能体 + 轻量素材目录）本身是平台无关资产，统一由 `opl-studio/scripts/oci/stage-catalog-seed.mjs` 从香港边缘镜像 `/catalog` 与 `/ghcr`（自动回退官方 `opl-catalog` / `ghcr.io`）按 SHA-256 一次性拉取生成，供 **macOS/Windows/Linux Full、Docker WebUI 与 Android** 全平台直接复用。
+3. **单一平台无关离线种子（Universal Platform-Agnostic `catalog-seed`）**：废除各端各自拉源码仓重复编译能力包种子的历史分叉。11 个官方 `opl.package.v2` 能力包（7 个官方智能体根包 + 必选传递依赖闭包 `mas-scholar-skills`、`mac-media-assets`、`opl-autocast`、`opl-autocast-assets`）本身是平台无关资产，统一由 `opl-studio/scripts/oci/stage-catalog-seed.mjs` 从香港边缘镜像 `/catalog` 与 `/ghcr`（自动回退官方 `opl-catalog` / `ghcr.io`）按 SHA-256 一次性拉取生成并自动展开传递依赖，供 **macOS/Windows/Linux Full、Docker WebUI 与 Android** 全平台直接复用。
 4. **首装密度清晰分层（Symmetric Density Taxonomy）**：
    - **三端桌面（macOS / Windows / Linux）** 对称提供 `Standard`（轻量联网快装，220–280 MiB 级）与 `Full`（复用已签名 Standard 壳层 + 注入通用 `catalog-seed` 与平台离线工具链，零二次重编 Electron）；
    - **容器与移动端（Docker WebUI / Android）** 统一采用 **`L0 微内核 + 双引擎 + catalog-seed` 单一自包含形态**，不拆分 Standard/Full，确保 NAS、云服务器与安卓平板首启零外部包拉取即可离线激活全部 7+1 官方智能体；重型离线媒体库与 LibreOffice 渲染引擎统一归口软件中心（`supplemental_profiles`）按需加装。
@@ -38,7 +38,7 @@ Related SSOTs: [`distribution-and-install-ssot.md`](distribution-and-install-sso
 `opl-studio/Dockerfile` 同时产出 `one-person-lab-webui` 多架构镜像与 Android ARM64 PRoot rootfs，必须保证两者开箱能力严格对称：
 
 1. **L0 `xberg` 原生归档构建阶段（`xberg-builder`）**：通过 `scripts/oci/xberg-build-inputs.mjs` 优先从边缘运行时依赖清单 `/runtime-deps/manifest.json`（回退 `xberg-io/xberg` 官方 Release 摘要）解析 `linux-x64`（`xberg-cli-x86_64-unknown-linux-musl.tar.gz`）与 `linux-arm64`（`xberg-cli-aarch64-unknown-linux-gnu.tar.gz`），强制执行 SHA-256 校验，完整保留启动器 `xberg`、`xberg.bin` 与 `lib/libonnxruntime*` 动态库软链闭包至 `/opt/xberg` 并链接 `/usr/local/bin/xberg`，同时写入 `/opt/opl/seed/metadata.json`。
-2. **默认内置通用 `catalog-seed`**：`release-webui.yml` 与 `build-android-runtime.mjs` 统一调用 `scripts/oci/stage-catalog-seed.mjs` 将 8 个官方能力包的签名 OCI 归档物化至 `.opl-frozen-inputs/catalog-seed`（兼容旧路径 `.opl-frozen-inputs/android-full-seed`），装入镜像 `/opt/opl/full-seed/opl/catalog-seed`。
+2. **默认内置通用 `catalog-seed`**：`release-webui.yml` 与 `build-android-runtime.mjs` 统一调用 `scripts/oci/stage-catalog-seed.mjs` 将 11 个官方能力包（7 个根包 + 传递必选依赖闭包）的签名 OCI 归档物化至 `.opl-frozen-inputs/catalog-seed`（兼容旧路径 `.opl-frozen-inputs/android-full-seed`），装入镜像 `/opt/opl/full-seed/opl/catalog-seed`。
 3. **双入口自动导出 `OPL_FULL_RUNTIME_HOME`**：`docker-entrypoint.sh` 与 `android-runtime-entrypoint.sh` 在检测到 `/opt/opl/full-seed/opl/catalog-seed/catalog-index.json` 时统一导出 `OPL_FULL_RUNTIME_HOME=/opt/opl/full-seed`，使容器与安卓首启直接从本地种子秒级收敛 Official Profile。
 
 ### 3.2 Windows WSL2 载荷对称预置与轻量 Standard 边界

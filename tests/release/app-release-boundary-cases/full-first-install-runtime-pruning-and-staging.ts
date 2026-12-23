@@ -162,6 +162,8 @@ test("Full domain copy keeps only contract-declared authority inventories from r
     masRoot: path.join(sourceRoot, "mas"),
     masScholarSkillsRoot: path.join(sourceRoot, "mas-scholar-skills"),
     macRoot: path.join(sourceRoot, "med-autocast"),
+    oplAutocastRoot: path.join(sourceRoot, "opl-autocast"),
+    oplAutocastAssetsRoot: path.join(sourceRoot, "opl-autocast-assets"),
     macMediaAssetsRoot: path.join(sourceRoot, "mac-media-assets"),
     magRoot: path.join(sourceRoot, "mag"),
     rcaRoot: path.join(sourceRoot, "rca"),
