@@ -8,6 +8,7 @@ import {
 import { fileSha256 } from '../release-file-helpers.ts';
 import { resolveFullCarrierProfile } from './carrier-profile.ts';
 import { inspectMachOLoadCommands, isMachOFile as inspectIsMachOFile } from './macho-inspect.ts';
+import { isCrossTargetMacosBuild } from './rcodesign-signer.ts';
 
 const PRECOMPRESSION_GATE_SCHEMA = 'opl_full_precompression_gate.v1';
 const FULL_GIT_SHA_PATTERN = /^[0-9a-f]{40}$/i;
@@ -583,15 +584,15 @@ function collectMachOPortabilityIssues(builtAppPath: string) {
     let dependencies: string[];
     let rpaths: string[];
     try {
-      if (process.platform === 'darwin') {
-        installIds = inspectMachO(filePath, '-D');
-        dependencies = inspectMachO(filePath, '-L');
-        rpaths = inspectMachORpaths(filePath);
-      } else {
+      if (isCrossTargetMacosBuild()) {
         const parsed = inspectMachOLoadCommands(filePath);
         installIds = parsed.installIds;
         dependencies = parsed.dependencies;
         rpaths = parsed.rpaths;
+      } else {
+        installIds = inspectMachO(filePath, '-D');
+        dependencies = inspectMachO(filePath, '-L');
+        rpaths = inspectMachORpaths(filePath);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

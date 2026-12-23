@@ -117,6 +117,9 @@ export function assertAppBundleLocalAuthorization(appPath, label) {
 
 export function verifyDmgAppBundleLocalAuthorization(dmgPath, label) {
   if (!canRunMacosSigningChecks()) {
+    if (!isCrossTargetMacosBuild()) {
+      return;
+    }
     const stat = fs.statSync(dmgPath);
     if (!stat.isFile() || stat.size < 512) {
       throw new Error(`${label} is missing or smaller than a UDIF trailer: ${dmgPath}`);

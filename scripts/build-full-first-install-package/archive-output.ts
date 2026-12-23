@@ -20,6 +20,7 @@ import {
 } from './package-optimization.ts';
 import { findExecutable, run, runCapture } from './process.ts';
 import { directorySizeBytes } from './filesystem.ts';
+import { isCrossTargetMacosBuild } from './rcodesign-signer.ts';
 
 export const FULL_OFFLINE_SEED_SCHEMA = 'opl_full_offline_seed.v1';
 export const FULL_OFFLINE_SEED_FILENAME = 'opl-offline-seed.tar.zst';
@@ -411,7 +412,7 @@ export function createFullDmgImageLinux(
 }
 
 export function createFullDmgImage(targetDmg, stagingRoot, volumeName, dmgFormat, compressionLevel = resolveFullDmgCompressionLevel()) {
-  if (process.platform !== 'darwin') {
+  if (isCrossTargetMacosBuild()) {
     return createFullDmgImageLinux(targetDmg, stagingRoot, volumeName, dmgFormat, compressionLevel);
   }
   const createArgs = (output, format) => [
