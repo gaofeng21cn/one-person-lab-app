@@ -203,6 +203,10 @@ export function signMachOBinaryWithRcodesign(
   const capture = options.runCapture ?? defaultRunCapture;
   const creds = requireCredentialPaths(env);
   const preSig = extractMachOEmbeddedCodeSignature(filePath);
+  const fileStat = fs.statSync(filePath);
+  if ((fileStat.mode & 0o200) === 0) {
+    fs.chmodSync(filePath, fileStat.mode | 0o200);
+  }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-rcodesign-bin-'));
   try {
     let entitlementsPath: string | null = null;
@@ -265,6 +269,7 @@ export function signAppBundleShallowWithRcodesign(
     fs.rmSync(backupBundleTmp, { recursive: true, force: true });
     const scopedEntitlementArgs: string[] = [];
     const scopedIdentifierArgs: string[] = [];
+    const scopedFlagArgs: string[] = [];
     if (mainPreSig.entitlementsXml) {
       const mainEntPath = path.join(tmpDir, 'main-entitlements.plist');
       writeSecretFile(mainEntPath, mainPreSig.entitlementsXml);
@@ -283,6 +288,9 @@ export function signAppBundleShallowWithRcodesign(
       if (sig.identifier) {
         scopedIdentifierArgs.push('--binary-identifier', `${entry.bundleRelativePath}:${sig.identifier}`);
       }
+      if (sig.hardenedRuntime) {
+        scopedFlagArgs.push('--code-signature-flags', `${entry.bundleRelativePath}:runtime`);
+      }
     });
 
     const args = [
@@ -292,6 +300,7 @@ export function signAppBundleShallowWithRcodesign(
       '--p12-password-file', creds.p12PasswordFile,
       '--code-signature-flags', 'runtime',
       '--for-notarization',
+      ...scopedFlagArgs,
       ...scopedEntitlementArgs,
       ...scopedIdentifierArgs,
       appPath,
