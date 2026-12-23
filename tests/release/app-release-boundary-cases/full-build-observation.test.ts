@@ -125,16 +125,16 @@ test('Full entry consumes the creator-verified DMG without a second unchanged-by
 });
 
 
-test('Full compression favors fast-mount ULFO by default and retains explicit ULMO/UDZO overrides', () => {
+test('Full compression defaults to multi-core parallel ULMO and retains explicit ULFO/UDZO overrides', () => {
   const keys = ['OPL_FULL_DMG_FORMAT', 'OPL_FULL_DMG_COMPRESSION_LEVEL', 'ELECTRON_BUILDER_COMPRESSION_LEVEL', 'CI'];
   const previous = keys.map((key) => [key, process.env[key]]);
   try {
     for (const key of keys) delete process.env[key];
     process.env.CI = 'true';
-    assert.equal(resolveFullDmgFormat(), 'ULFO');
-    assert.equal(resolveFullDmgCompressionLevel(), '9');
-    process.env.OPL_FULL_DMG_FORMAT = 'ULMO';
     assert.equal(resolveFullDmgFormat(), 'ULMO');
+    assert.equal(resolveFullDmgCompressionLevel(), '9');
+    process.env.OPL_FULL_DMG_FORMAT = 'ULFO';
+    assert.equal(resolveFullDmgFormat(), 'ULFO');
     process.env.OPL_FULL_DMG_FORMAT = 'UDZO';
     process.env.OPL_FULL_DMG_COMPRESSION_LEVEL = '9';
     assert.equal(resolveFullDmgCompressionLevel(), '9');
