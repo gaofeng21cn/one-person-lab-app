@@ -37,11 +37,14 @@ export async function stageCatalogV2Seeds(runtimeRoot: string, indexPath: string
   const pack = await loadPack(runtimeRoot);
   const seedRoot = path.join(runtimeRoot, 'opl', 'catalog-seed');
   const cacheRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-full-v2-seeds-'));
+  const preferDirectUpstream = !process.env.OPL_MIRROR_BASE_URL && process.env.GITHUB_ACTIONS === 'true';
   try {
     for (const { packageId, entry, release, archiveName } of inputs) {
       const payloadRelativePath = `packages/${release.payload_manifest_ref}`;
-      const signal = AbortSignal.timeout(180_000);
-      const response = await fetch(new URL(payloadRelativePath, officialSoftwareCatalogIndexUrl()), { signal });
+      const response = await fetch(
+        new URL(payloadRelativePath, officialSoftwareCatalogIndexUrl()),
+        { signal: AbortSignal.timeout(420_000) },
+      );
       if (!response.ok) throw new Error(`Full Catalog v2 payload for ${packageId} returned HTTP ${response.status}.`);
       const bytes = Buffer.from(await response.arrayBuffer());
       if (pack.sha256Payload(bytes) !== release.payload_sha256) {
@@ -53,17 +56,38 @@ export async function stageCatalogV2Seeds(runtimeRoot: string, indexPath: string
         || payload.source_repo !== entry.manifest.source_repo || !/^sha256:[a-f0-9]{64}$/.test(payload.archive_sha256)) {
         throw new Error(`Full Catalog v2 payload identity differs for ${packageId}.`);
       }
-      const artifact = await pack.resolveOciArtifact({
-        ociRef: `ghcr.io/gaofeng21cn/one-person-lab-packages/${packageId}`, version: release.version, signal,
-      });
-      if (artifact.digest !== payload.archive_sha256 || !artifact.layers.some(layer =>
-        layer.digest === artifact.digest && layer.mediaType === 'application/vnd.onepersonlab.package.source.v2+gzip')) {
-        throw new Error(`Full Catalog v2 OCI source layer differs for ${packageId}.`);
+      let artifact: any = null;
+      let archive: string | null = null;
+      let lastError: unknown = null;
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        const useDirect = attempt === 2 || preferDirectUpstream;
+        const signal = AbortSignal.timeout(420_000);
+        try {
+          artifact = await pack.resolveOciArtifact({
+            ociRef: `ghcr.io/gaofeng21cn/one-person-lab-packages/${packageId}`,
+            version: release.version,
+            signal,
+            ...(useDirect ? { mirrorOrigin: null } : {}),
+          });
+          if (artifact.digest !== payload.archive_sha256 || !artifact.layers.some(layer =>
+            layer.digest === artifact.digest && layer.mediaType === 'application/vnd.onepersonlab.package.source.v2+gzip')) {
+            throw new Error(`Full Catalog v2 OCI source layer differs for ${packageId}.`);
+          }
+          archive = await pack.downloadPackageArchive({
+            url: artifact.blob_url, token: artifact.token, digest: artifact.digest, size: artifact.size,
+            packageId, cacheRoot, signal,
+          });
+          break;
+        } catch (error) {
+          lastError = error;
+          if (attempt < 2) {
+            console.warn(`Retrying Full Catalog v2 source ${packageId}@${release.version} directly from GHCR after attempt ${attempt} failed: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
       }
-      const archive = await pack.downloadPackageArchive({
-        url: artifact.blob_url, token: artifact.token, digest: artifact.digest, size: artifact.size,
-        packageId, cacheRoot, signal,
-      });
+      if (!artifact || !archive) {
+        throw lastError instanceof Error ? lastError : new Error(`Failed to stage Full Catalog v2 source ${packageId}@${release.version}.`);
+      }
       const payloadPath = path.join(seedRoot, payloadRelativePath);
       const archivePath = path.join(seedRoot, 'archives', archiveName);
       fs.mkdirSync(path.dirname(payloadPath), { recursive: true });
