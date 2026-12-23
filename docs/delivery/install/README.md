@@ -56,6 +56,15 @@ brew install --cask gaofeng21cn/one-person-lab/one-person-lab
 open -a "One Person Lab"
 ```
 
+When installing the ~1 GB Full cask (`one-person-lab-full`), Homebrew's single-stream `curl` may stall or drop with `curl: (18) Transferred a partial file`. Prefer [`medopl.com/#clients`](https://medopl.com/#clients) (`dl.medopl.com` edge mirror, identical SHA-256), or pre-fetch into Homebrew's cache with `aria2c` before running `brew install` (Homebrew still enforces the exact Cask SHA-256):
+
+```bash
+CACHE="$(brew --cache --cask gaofeng21cn/one-person-lab/one-person-lab-full)"
+URL="<Full DMG URL from medopl.com/#clients or GitHub Latest>"
+aria2c -c -x 8 -s 8 -d "$(dirname "$CACHE")" -o "$(basename "$CACHE")" "$URL"
+brew install --cask gaofeng21cn/one-person-lab/one-person-lab-full
+```
+
 Follow the visual step-by-step walkthrough and training deck:
 
 - [macOS Illustrated Tutorial (Web)](https://gaofeng21cn.github.io/one-person-lab-app/latest/macos-app-install/macos-app-install.html)
