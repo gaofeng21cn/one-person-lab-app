@@ -189,3 +189,49 @@ test('rejects unsigned, untimestamped, or byte-drifted Authenticode receipts', (
     /does not bind the exact installer bytes/,
   );
 });
+
+test('allows omitted files[0].size only when blockmap is absent and allowMissingBlockmap is true', (t) => {
+  const root = fixture(t);
+  const installerPath = path.join(root, installerName);
+  const installer = fs.readFileSync(installerPath);
+  const sha512 = crypto.createHash('sha512').update(installer).digest('base64');
+  fs.rmSync(path.join(root, `${installerName}.blockmap`));
+  fs.writeFileSync(path.join(root, 'latest.yml'), stringifyYaml({
+    version: updaterVersion,
+    files: [{ url: installerName, sha512 }],
+    path: installerName,
+    sha512,
+    releaseDate: '2026-07-31T00:00:00.000Z',
+  }));
+
+  const receipt = validateWindowsUpdaterAssets({
+    artifactDir: root,
+    releaseVersion,
+    updaterVersion,
+    allowMissingBlockmap: true,
+  });
+  assert.equal(receipt.assets.blockmap, null);
+  assert.equal(receipt.metadata_binding.size_bytes, installer.length);
+
+  assert.throws(
+    () => validateWindowsUpdaterAssets({ artifactDir: root, releaseVersion, updaterVersion }),
+    /blockmap set/,
+  );
+
+  fs.writeFileSync(path.join(root, 'latest.yml'), stringifyYaml({
+    version: updaterVersion,
+    files: [{ url: installerName, sha512, size: installer.length + 1 }],
+    path: installerName,
+    sha512,
+    releaseDate: '2026-07-31T00:00:00.000Z',
+  }));
+  assert.throws(
+    () => validateWindowsUpdaterAssets({
+      artifactDir: root,
+      releaseVersion,
+      updaterVersion,
+      allowMissingBlockmap: true,
+    }),
+    /does not match the exact EXE/,
+  );
+});
