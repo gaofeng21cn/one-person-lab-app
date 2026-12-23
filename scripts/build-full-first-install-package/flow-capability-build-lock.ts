@@ -6,6 +6,8 @@ import { spawnSync } from 'node:child_process';
 
 import { copySingleFile } from './filesystem.ts';
 import { commandOutput } from './process.ts';
+import { isMachOFile } from './macho-inspect.ts';
+import { isCrossTargetMacosBuild } from './rcodesign-signer.ts';
 
 export const FLOW_CAPABILITY_BUILD_LOCK_RELATIVE_PATH =
   'capability-locks/opl-flow-capability-build-lock.json';
@@ -183,12 +185,38 @@ function validateBuildLock(lock: unknown, strategy: unknown) {
   return value;
 }
 
+function resolveCrossTargetDependencyVersion(cliId: string): string {
+  const depsPath = process.env.OPL_DEPENDENCY_RESOLUTION_PATH?.trim() || '';
+  if (depsPath && fs.existsSync(depsPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(depsPath, 'utf8'));
+      const entry = (parsed.dependencies ?? []).find((item: any) => item.dependency_id === cliId);
+      if (typeof entry?.version === 'string' && entry.version.trim()) return entry.version.trim();
+    } catch {
+      // Fall through to resolved input manifest.
+    }
+  }
+  const manifestPath = process.env.OPL_FULL_RESOLVED_INPUT_MANIFEST?.trim() || '';
+  if (manifestPath && fs.existsSync(manifestPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      const key = cliId.replaceAll('-', '_');
+      const v = parsed.runtime_payloads?.[key]?.version;
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    } catch {
+      // Return empty when unavailable.
+    }
+  }
+  return '';
+}
+
 export function compileFlowCapabilityBuildLock(input: {
   frameworkRoot: string;
   flowRoot: string;
   strategy: unknown;
   sources: Record<string, any>;
 }) {
+  const crossTarget = isCrossTargetMacosBuild();
   const resolutions = fullPlanItems(input.strategy).map((item) => {
     const adapter = FULL_CARRIER_ADAPTERS[item.capability_ref as FullCapabilityRef];
     const sourcePath = input.sources[adapter.sourceKey];
@@ -196,7 +224,25 @@ export function compileFlowCapabilityBuildLock(input: {
       throw new Error(`Selected Flow Full capability source is unavailable: ${item.capability_ref}.`);
     }
     const sourceSha256 = sha256File(sourcePath);
-    const version = commandOutput(sourcePath, [...adapter.versionArgs]);
+    let version: string;
+    if (crossTarget) {
+      if (item.capability_ref === 'cli:xberg') {
+        const companionBin = path.join(path.dirname(sourcePath), 'xberg.bin');
+        const targetToCheck = fs.existsSync(companionBin) ? companionBin : sourcePath;
+        if (!isMachOFile(targetToCheck)) {
+          throw new Error(`Cross-target xberg payload is not a Mach-O executable: ${targetToCheck}`);
+        }
+      } else if (!isMachOFile(sourcePath)) {
+        throw new Error(`Cross-target Flow CLI payload is not a Mach-O executable: ${sourcePath}`);
+      }
+      const cliId = item.capability_ref.slice('cli:'.length);
+      version = resolveCrossTargetDependencyVersion(cliId);
+      if (!version) {
+        throw new Error(`Cross-target build is missing resolved version metadata for ${item.capability_ref}.`);
+      }
+    } else {
+      version = commandOutput(sourcePath, [...adapter.versionArgs]);
+    }
     return {
       capability_ref: item.capability_ref,
       source_ref: `${item.source ?? item.owner ?? item.id}@${version || sourceSha256}`,

@@ -7,6 +7,11 @@ import {
   isDeveloperIdApplicationSignature,
   parseMacosCodeSignatureOutput,
 } from '../macos-code-signature.ts';
+import {
+  isCrossTargetMacosBuild,
+  isRcodesignConfigured,
+  signAppBundleShallowWithRcodesign,
+} from './rcodesign-signer.ts';
 
 export function canRunMacosSigningChecks() {
   return process.platform === 'darwin';
@@ -33,6 +38,9 @@ export function codesignOutputLines(codesign, prefix = 'codesign') {
 
 export function ensureAppBundleAdHocCodesign(appPath, label, { force = false } = {}) {
   if (!canRunMacosSigningChecks()) {
+    if (isCrossTargetMacosBuild() && isRcodesignConfigured()) {
+      signAppBundleShallowWithRcodesign(appPath, { label });
+    }
     return;
   }
   const strict = strictMacosRuntimeSigningRequired();
@@ -109,6 +117,20 @@ export function assertAppBundleLocalAuthorization(appPath, label) {
 
 export function verifyDmgAppBundleLocalAuthorization(dmgPath, label) {
   if (!canRunMacosSigningChecks()) {
+    const stat = fs.statSync(dmgPath);
+    if (!stat.isFile() || stat.size < 512) {
+      throw new Error(`${label} is missing or smaller than a UDIF trailer: ${dmgPath}`);
+    }
+    const trailer = Buffer.alloc(4);
+    const fd = fs.openSync(dmgPath, 'r');
+    try {
+      fs.readSync(fd, trailer, 0, 4, stat.size - 512);
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (trailer.toString('ascii') !== 'koly') {
+      throw new Error(`${label} is missing UDIF koly trailer: ${dmgPath}`);
+    }
     return;
   }
   const mountPoint = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-full-dmg-verify-'));

@@ -7,19 +7,10 @@ import {
 } from '../full-first-install-package.ts';
 import { fileSha256 } from '../release-file-helpers.ts';
 import { resolveFullCarrierProfile } from './carrier-profile.ts';
+import { inspectMachOLoadCommands, isMachOFile as inspectIsMachOFile } from './macho-inspect.ts';
 
 const PRECOMPRESSION_GATE_SCHEMA = 'opl_full_precompression_gate.v1';
 const FULL_GIT_SHA_PATTERN = /^[0-9a-f]{40}$/i;
-const MACH_O_MAGICS = new Set([
-  'cafebabe',
-  'cafebabf',
-  'cefaedfe',
-  'cffaedfe',
-  'feedface',
-  'feedfacf',
-  'bebafeca',
-  'bfbafeca',
-]);
 const PORTABLE_LOAD_PATH_PREFIXES = [
   '@rpath/',
   '@loader_path/',
@@ -124,16 +115,7 @@ function objectValue(value: unknown): Record<string, unknown> | null {
 }
 
 function isMachOFile(filePath: string) {
-  const descriptor = fs.openSync(filePath, 'r');
-  try {
-    const header = Buffer.alloc(4);
-    if (fs.readSync(descriptor, header, 0, header.length, 0) !== header.length) {
-      return false;
-    }
-    return MACH_O_MAGICS.has(header.toString('hex'));
-  } finally {
-    fs.closeSync(descriptor);
-  }
+  return inspectIsMachOFile(filePath);
 }
 
 function listMachOFiles(appPath: string) {
@@ -243,6 +225,7 @@ export function normalizeFullShellNativeRpaths(
   builtAppPath: string,
   resign: (target: string) => void,
 ) {
+  if (process.platform !== 'darwin') return [];
   const modulesRoot = path.join(builtAppPath, 'Contents/Resources/app.asar.unpacked/node_modules');
   if (!fs.existsSync(modulesRoot)) return [];
   const changes: Array<{ relative_path: string; removed_rpaths: string[] }> = [];
@@ -600,9 +583,16 @@ function collectMachOPortabilityIssues(builtAppPath: string) {
     let dependencies: string[];
     let rpaths: string[];
     try {
-      installIds = inspectMachO(filePath, '-D');
-      dependencies = inspectMachO(filePath, '-L');
-      rpaths = inspectMachORpaths(filePath);
+      if (process.platform === 'darwin') {
+        installIds = inspectMachO(filePath, '-D');
+        dependencies = inspectMachO(filePath, '-L');
+        rpaths = inspectMachORpaths(filePath);
+      } else {
+        const parsed = inspectMachOLoadCommands(filePath);
+        installIds = parsed.installIds;
+        dependencies = parsed.dependencies;
+        rpaths = parsed.rpaths;
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (/requires otool/.test(message)) throw error;

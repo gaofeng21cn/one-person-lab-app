@@ -10,6 +10,8 @@ import { assertAppBundleLocalAuthorization } from './build-full-first-install-pa
 type Expected = {
   releaseId: string; tag: string; targetCommitish: string; bundleDigest: string;
   version: string; updaterVersion: string; appSha: string; shellSha: string; frameworkSha: string;
+  allowPackagingAdvance?: boolean;
+  packagingAppRoot?: string;
 };
 export type PrebuiltStandardExpected = {
   version: string;
@@ -59,6 +61,8 @@ export function expectedStandardBase(env = process.env): Expected {
     targetCommitish: env.OPL_FULL_STANDARD_TARGET_COMMITISH || '', bundleDigest: env.OPL_RELEASE_BUNDLE_DIGEST || '',
     version: env.OPL_RELEASE_VERSION || '', updaterVersion: env.OPL_UPDATER_VERSION || '',
     appSha: env.OPL_FULL_ARTIFACT_APP_SHA || '', shellSha: env.OPL_FULL_SHELL_REF || '', frameworkSha: env.OPL_FULL_FRAMEWORK_REF || '',
+    allowPackagingAdvance: env.OPL_FULL_STANDARD_BASE_ALLOW_PACKAGING_ADVANCE === '1',
+    packagingAppRoot: env.OPL_FULL_FROZEN_APP_ROOT || '',
   };
 }
 
@@ -76,6 +80,25 @@ export function expectedPrebuiltStandardBase(env = process.env): PrebuiltStandar
 
 // Reuse the existing sealed Standard asset policy; this is an input optimization,
 // not an alternative publication or qualification authority.
+export function assertStandardBaseProductInputsAtCommit(appRepoRoot: string, baseCommitSha: string) {
+  for (const relative of [
+    'contracts/app-product-profile.json',
+    'contracts/app-shell-adapter.json', 'scripts/official-profile-package-apply.ts',
+  ]) {
+    const committed = spawnSync('git', ['show', `${baseCommitSha}:${relative}`], {
+      cwd: appRepoRoot,
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    if (committed.status !== 0) {
+      throw new Error(`Could not inspect Standard base product input ${relative} at ${baseCommitSha}: ${committed.stderr?.toString() || committed.error?.message}`);
+    }
+    const currentBytes = fs.readFileSync(path.join(appRepoRoot, relative));
+    if (!currentBytes.equals(committed.stdout)) {
+      throw new Error(`Standard base product input differs from the Full packager: ${relative}`);
+    }
+  }
+}
+
 export function selectStandardBase(root: string, expected: Expected) {
   if (!/^[1-9][0-9]*$/.test(expected.releaseId)
     || ![expected.appSha, expected.shellSha, expected.frameworkSha, expected.targetCommitish].every((sha) => /^[0-9a-f]{40}$/.test(sha))
@@ -94,13 +117,22 @@ export function selectStandardBase(root: string, expected: Expected) {
   const componentPath = path.join(root, 'opl-app-component-manifest.json');
   const componentIdentity = identity(componentPath);
   const component = readJson(componentPath);
+  const baseAppSha = component.source_cohort?.app_sha;
+  const appShaMatches = baseAppSha === expected.appSha
+    || (expected.allowPackagingAdvance === true
+      && /^[0-9a-f]{40}$/.test(baseAppSha ?? '')
+      && (() => {
+        const repoRoot = expected.packagingAppRoot || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+        assertStandardBaseProductInputsAtCommit(repoRoot, baseAppSha);
+        return true;
+      })());
   if (attestation.component_manifest?.sha256 !== componentIdentity.sha256
     || attestation.component_manifest?.size_bytes !== componentIdentity.size_bytes
     || component.surface_kind !== 'opl_app_component_manifest.v1'
     || component.release_tag !== expected.tag || component.release_version !== expected.version
     || component.updater_version !== expected.updaterVersion || component.quality_status !== 'stable'
     || component.qualification_disclosure?.stable_qualified !== true
-    || component.source_cohort?.app_sha !== expected.appSha
+    || !appShaMatches
     || component.source_cohort?.shell_sha !== expected.shellSha
     || component.source_cohort?.framework_sha !== expected.frameworkSha) {
     throw new Error('Standard base source cohort or machine version differs from Full; rebuild required.');
@@ -120,15 +152,34 @@ export function selectStandardBase(root: string, expected: Expected) {
   return { name, ...sealed };
 }
 
+export function readInfoPlistJson(plistPath: string) {
+  if (process.platform === 'darwin') {
+    return JSON.parse(command('plutil', ['-convert', 'json', '-o', '-', plistPath]));
+  }
+  return JSON.parse(command('python3', [
+    '-c',
+    'import json,plistlib,sys; print(json.dumps(plistlib.load(open(sys.argv[1],"rb")), default=str))',
+    plistPath,
+  ]));
+}
+
+export function extractStandardZip(zip: string, unpacked: string) {
+  if (process.platform === 'darwin') {
+    command('ditto', ['-x', '-k', zip, unpacked]);
+  } else {
+    command('unzip', ['-q', zip, '-d', unpacked]);
+  }
+}
+
 function unpackVerifiedStandardZip(zip: string, outputRoot: string, bundleName: string, bundleId: string, updaterVersion: string, label: string) {
   fs.mkdirSync(outputRoot, { recursive: true });
   const unpacked = fs.mkdtempSync(path.join(outputRoot, '.standard-base-'));
   try {
-    command('ditto', ['-x', '-k', zip, unpacked]);
+    extractStandardZip(zip, unpacked);
     const entries = fs.readdirSync(unpacked).filter((name) => name !== '__MACOSX');
     if (entries.length !== 1 || entries[0] !== bundleName) throw new Error('Standard base ZIP must contain exactly the selected App bundle.');
     const app = path.join(unpacked, bundleName);
-    const plist = JSON.parse(command('plutil', ['-convert', 'json', '-o', '-', path.join(app, 'Contents/Info.plist')]));
+    const plist = readInfoPlistJson(path.join(app, 'Contents/Info.plist'));
     if (plist.CFBundleIdentifier !== bundleId || plist.CFBundleVersion !== updaterVersion
       || plist.CFBundleShortVersionString !== updaterVersion) throw new Error('Standard base App identity differs from Full.');
     assertAppBundleLocalAuthorization(app, label);
