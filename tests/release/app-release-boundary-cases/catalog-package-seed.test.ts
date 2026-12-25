@@ -134,3 +134,22 @@ test('catalog preparation leaves excluded media blobs unfetched in a partial clo
     assert.equal(present(), false, 'Catalog size inspection must not download full media');
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 });
+
+test('opl.package.v2 catalog seed resolves directly from opl-package.json without contracts/opl_capability_package_manifest.json', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-catalog-v2-ssot-'));
+  try {
+    writeFile(path.join(root, 'catalog/media-storage.json'), JSON.stringify({ profile: 'catalog' }));
+    const descriptorText = JSON.stringify({
+      schema_version: 'opl.package.v2',
+      identity: { id: 'mac-media-assets', version: '1.1.0' },
+    });
+    writeFile(path.join(root, 'opl-package.json'), descriptorText);
+    assert.equal(fs.existsSync(path.join(root, 'contracts/opl_capability_package_manifest.json')), false);
+    const seed = catalogPackageSeed(root);
+    assert.ok(seed);
+    assert.equal(seed.packageId, 'mac-media-assets');
+    assert.equal(seed.usesSourceArchive, true);
+    assert.equal(seed.digest, 'sha256:' + crypto.createHash('sha256').update(descriptorText).digest('hex'));
+    assert.equal(copyCatalogPackageSeed(root, path.join(root, 'dest')), null);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
