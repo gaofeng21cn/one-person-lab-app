@@ -10,8 +10,6 @@ export function catalogPackageSeed(root: string | undefined) {
   const storage=JSON.parse(fs.readFileSync(path.join(root,'catalog/media-storage.json'),'utf8'));
   const descriptorPath=path.join(root,'opl-package.json');
   const descriptor=JSON.parse(fs.readFileSync(descriptorPath,'utf8'));
-  const ownerManifestPath=path.join(root,'contracts/opl_capability_package_manifest.json');
-  const ownerManifest=JSON.parse(fs.readFileSync(ownerManifestPath,'utf8'));
   if (descriptor.schema_version === 'opl.package.v2') {
     if (storage.profile !== policy.default_profile || descriptor.identity?.id !== policy.package_id) {
       throw new Error('Full accepts only the declared catalog media profile.');
@@ -19,6 +17,8 @@ export function catalogPackageSeed(root: string | undefined) {
     return { packageId: policy.package_id, digest: 'sha256:' + crypto.createHash('sha256')
       .update(fs.readFileSync(descriptorPath)).digest('hex'), bytes: 0, files: [], descriptorPath, usesSourceArchive: true };
   }
+  const ownerManifestPath=path.join(root,'contracts/opl_capability_package_manifest.json');
+  const ownerManifest=JSON.parse(fs.readFileSync(ownerManifestPath,'utf8'));
   if(storage.profile!=='catalog'||descriptor.package_id!==policy.package_id)throw new Error('Full accepts only the declared catalog media profile.');
   if(ownerManifest.package_id!==descriptor.package_id||ownerManifest.version!==descriptor.version
     ||JSON.stringify(ownerManifest.content_lock)!==JSON.stringify(descriptor.content_lock)
