@@ -393,8 +393,6 @@ class OplAppUpdater(
                         }.getOrNull()
                     }
             }
-            return FeedCheckResult(
-                latestTagSeen = latestSeen,
             val extraAlternates = listOf(
                 "$CN_MIRROR_BASE_URL/app-releases/$tag/$EXPECTED_ASSET",
                 "$MIRROR_BASE_URL/app-releases/$tag/$EXPECTED_ASSET",
