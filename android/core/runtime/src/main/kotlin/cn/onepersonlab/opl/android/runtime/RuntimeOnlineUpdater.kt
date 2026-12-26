@@ -29,6 +29,7 @@ data class RuntimeOnlineCandidate(
     val alreadyInstalled: Boolean,
     val fallbackArchiveUrl: String? = null,
     val sourceLabel: String = RuntimeOnlineUpdater.sourceLabelForUrl(archiveUrl),
+    val alternateArchiveUrls: List<String> = emptyList(),
 )
 
 /**
@@ -37,7 +38,9 @@ data class RuntimeOnlineCandidate(
  */
 object RuntimeOnlineUpdater {
     internal const val PRIMARY_REPO = "gaofeng21cn/one-person-lab-app"
+    internal const val CN_MIRROR_BASE_URL = "https://dl.medopl.cn"
     internal const val MIRROR_BASE_URL = "https://dl.medopl.com"
+    private const val SOURCE_CN_MIRROR = "dl.medopl.cn (广州边缘加速)"
     private const val SOURCE_MIRROR = "dl.medopl.com (香港边缘加速)"
     private const val SOURCE_GITHUB = "GitHub Releases"
 
@@ -50,6 +53,7 @@ object RuntimeOnlineUpdater {
         "github.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
+        "dl.medopl.cn",
         "dl.medopl.com",
     )
     private const val MAX_API_BYTES = 2 * 1024 * 1024
@@ -152,29 +156,36 @@ object RuntimeOnlineUpdater {
         currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
         channel: OplUpdateChannel,
     ): ChannelRuntimeResult? {
-        val manifestBytes = fetchBytes(
-            "$MIRROR_BASE_URL/channels/${channel.id}/manifest.json",
-            MAX_WEB_BYTES,
-            accept = "application/json",
-        )
-        val pointer = OplUpdateChannelStore.parseAndroidRuntimePointer(manifestBytes, channel) ?: return null
-        val mirrorBase = "$MIRROR_BASE_URL${pointer.mirrorBasePath}"
-        val fallbackBase = githubReleaseDownloadBase(PRIMARY_REPO, pointer.releaseTag)
-        val candidate = verifyCandidateUrls(
-            tag = pointer.releaseTag,
-            archiveUrl = "$mirrorBase/${pointer.archiveAsset}",
-            manifestUrl = "$mirrorBase/${pointer.manifestAsset}",
-            sigUrl = "$mirrorBase/${pointer.signatureAsset}",
-            currentActive = currentActive,
-            fallbackArchiveUrl = "$fallbackBase/${pointer.archiveAsset}",
-            fallbackManifestUrl = "$fallbackBase/${pointer.manifestAsset}",
-            fallbackSigUrl = "$fallbackBase/${pointer.signatureAsset}",
-            sourceLabel = SOURCE_MIRROR,
-        ) ?: return null
-        if (!candidate.manifest.artifactSha256.equals(pointer.archiveSha256, ignoreCase = true)) {
-            return null
+        for ((base, label) in listOf(CN_MIRROR_BASE_URL to SOURCE_CN_MIRROR, MIRROR_BASE_URL to SOURCE_MIRROR)) {
+            val manifestBytes = runCatching {
+                fetchBytes(
+                    "$base/channels/${channel.id}/manifest.json",
+                    MAX_WEB_BYTES,
+                    accept = "application/json",
+                )
+            }.getOrNull() ?: continue
+            val pointer = OplUpdateChannelStore.parseAndroidRuntimePointer(manifestBytes, channel) ?: return null
+            val mirrorBase = "$base${pointer.mirrorBasePath}"
+            val altMirrorBase = "${if (base == CN_MIRROR_BASE_URL) MIRROR_BASE_URL else CN_MIRROR_BASE_URL}${pointer.mirrorBasePath}"
+            val fallbackBase = githubReleaseDownloadBase(PRIMARY_REPO, pointer.releaseTag)
+            val candidate = verifyCandidateUrls(
+                tag = pointer.releaseTag,
+                archiveUrl = "$mirrorBase/${pointer.archiveAsset}",
+                manifestUrl = "$mirrorBase/${pointer.manifestAsset}",
+                sigUrl = "$mirrorBase/${pointer.signatureAsset}",
+                currentActive = currentActive,
+                fallbackArchiveUrl = "$altMirrorBase/${pointer.archiveAsset}",
+                fallbackManifestUrl = "$altMirrorBase/${pointer.manifestAsset}",
+                fallbackSigUrl = "$altMirrorBase/${pointer.signatureAsset}",
+                sourceLabel = label,
+                alternateArchiveUrls = listOf("$fallbackBase/${pointer.archiveAsset}"),
+            ) ?: continue
+            if (!candidate.manifest.artifactSha256.equals(pointer.archiveSha256, ignoreCase = true)) {
+                return null
+            }
+            return ChannelRuntimeResult(candidate = candidate, isRollbackPin = pointer.isRollbackPin)
         }
-        return ChannelRuntimeResult(candidate = candidate, isRollbackPin = pointer.isRollbackPin)
+        return null
     }
 
     private fun githubReleaseDownloadBase(repo: String, tag: String): String =
@@ -189,16 +200,23 @@ object RuntimeOnlineUpdater {
         currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
         includePrereleases: Boolean = true,
     ): RuntimeOnlineCandidate? {
-        return checkRepoViaFeeds(
-            repo = PRIMARY_REPO,
-            atomUrl = "$MIRROR_BASE_URL/feeds/one-person-lab-app/releases.atom",
-            expandedAssetsBaseUrl = "$MIRROR_BASE_URL/feeds/one-person-lab-app/expanded_assets",
-            downloadBaseUrl = "$MIRROR_BASE_URL/app-releases",
-            fallbackDownloadBaseUrl = "https://github.com/$PRIMARY_REPO/releases/download",
-            sourceLabel = SOURCE_MIRROR,
-            currentActive = currentActive,
-            includePrereleases = includePrereleases,
-        )
+        for ((base, label) in listOf(CN_MIRROR_BASE_URL to SOURCE_CN_MIRROR, MIRROR_BASE_URL to SOURCE_MIRROR)) {
+            val altMirror = if (base == CN_MIRROR_BASE_URL) MIRROR_BASE_URL else CN_MIRROR_BASE_URL
+            val result = runCatching {
+                checkRepoViaFeeds(
+                    repo = PRIMARY_REPO,
+                    atomUrl = "$base/feeds/one-person-lab-app/releases.atom",
+                    expandedAssetsBaseUrl = "$base/feeds/one-person-lab-app/expanded_assets",
+                    downloadBaseUrl = "$base/app-releases",
+                    fallbackDownloadBaseUrl = "$altMirror/app-releases",
+                    sourceLabel = label,
+                    currentActive = currentActive,
+                    includePrereleases = includePrereleases,
+                )
+            }
+            if (result.isSuccess && result.getOrNull() != null) return result.getOrNull()
+        }
+        return null
     }
 
     private fun checkRepoViaAtom(
@@ -276,6 +294,7 @@ object RuntimeOnlineUpdater {
         fallbackManifestUrl: String? = null,
         fallbackSigUrl: String? = null,
         sourceLabel: String = sourceLabelForUrl(archiveUrl),
+        alternateArchiveUrls: List<String> = emptyList(),
     ): RuntimeOnlineCandidate? {
         if (!isAllowlistedUrl(archiveUrl) || !isAllowlistedUrl(manifestUrl) || !isAllowlistedUrl(sigUrl)) {
             return null
@@ -283,6 +302,7 @@ object RuntimeOnlineUpdater {
         val safeFallback = fallbackArchiveUrl?.takeIf { it != archiveUrl && isAllowlistedUrl(it) }
         val safeFallbackManifest = fallbackManifestUrl?.takeIf { it != manifestUrl && isAllowlistedUrl(it) }
         val safeFallbackSig = fallbackSigUrl?.takeIf { it != sigUrl && isAllowlistedUrl(it) }
+        val safeAlternates = alternateArchiveUrls.filter { it != archiveUrl && it != safeFallback && isAllowlistedUrl(it) }.distinct()
         return runCatching {
             val manifestBytes = runCatching { fetchBytes(manifestUrl, MAX_MANIFEST_BYTES) }
                 .getOrElse { err -> safeFallbackManifest?.let { fetchBytes(it, MAX_MANIFEST_BYTES) } ?: throw err }
@@ -304,6 +324,7 @@ object RuntimeOnlineUpdater {
                 alreadyInstalled = alreadyCurrentOrNewer,
                 fallbackArchiveUrl = safeFallback,
                 sourceLabel = sourceLabel,
+                alternateArchiveUrls = safeAlternates,
             )
         }.getOrNull()
     }
@@ -322,12 +343,14 @@ object RuntimeOnlineUpdater {
         names.firstOrNull { isRuntimeArchiveAsset(it) && it.endsWith(".tar.zst") }
             ?: names.firstOrNull { isRuntimeArchiveAsset(it) && it.endsWith(".tar.gz") }
 
-    internal fun sourceLabelForUrl(rawUrl: String): String =
-        if (runCatching { URI(rawUrl).host?.equals("dl.medopl.com", ignoreCase = true) }.getOrNull() == true) {
-            SOURCE_MIRROR
-        } else {
-            SOURCE_GITHUB
+    internal fun sourceLabelForUrl(rawUrl: String): String {
+        val host = runCatching { URI(rawUrl).host }.getOrNull()
+        return when {
+            host.equals("dl.medopl.cn", ignoreCase = true) -> SOURCE_CN_MIRROR
+            host.equals("dl.medopl.com", ignoreCase = true) -> SOURCE_MIRROR
+            else -> SOURCE_GITHUB
         }
+    }
 
     internal fun parseAtomReleaseTags(xml: String, repo: String): List<String> {
         val pattern = Regex("/${Regex.escape(repo)}/releases/tag/([^\"<\\s?#]+)")
@@ -374,7 +397,7 @@ object RuntimeOnlineUpdater {
                 partFile.delete()
             }
             val activeSourceLabel = downloadArchiveWithRouting(
-                rawUrls = listOfNotNull(candidate.archiveUrl, candidate.fallbackArchiveUrl).distinct(),
+                rawUrls = (listOfNotNull(candidate.archiveUrl, candidate.fallbackArchiveUrl) + candidate.alternateArchiveUrls).distinct(),
                 partFile = partFile,
                 expectedBytes = expectedBytes,
                 initialSourceLabel = candidate.sourceLabel,

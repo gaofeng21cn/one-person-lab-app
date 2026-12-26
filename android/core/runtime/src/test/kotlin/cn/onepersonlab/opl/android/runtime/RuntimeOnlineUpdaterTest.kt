@@ -76,6 +76,10 @@ class RuntimeOnlineUpdaterTest {
         assertFalse(RuntimeOnlineUpdater.isValidContentRangeStart(null, 1024L, 2048L))
 
         assertTrue(
+            RuntimeOnlineUpdater.sourceLabelForUrl("https://dl.medopl.cn/app-releases/android-v1.0.1-beta.3/opl-studio-android-0.1.21-linux-arm64.tar.zst")
+                .contains("dl.medopl.cn"),
+        )
+        assertTrue(
             RuntimeOnlineUpdater.sourceLabelForUrl("https://dl.medopl.com/app-releases/android-v1.0.1-beta.3/opl-studio-android-0.1.21-linux-arm64.tar.zst")
                 .contains("dl.medopl.com"),
         )
@@ -98,6 +102,7 @@ class RuntimeOnlineUpdaterTest {
     @Test
     fun allowsOfficialGithubAndMirrorHttpsOriginsOnly() {
         assertTrue(RuntimeOnlineUpdater.isAllowlistedUrl("https://github.com/gaofeng21cn/one-person-lab-app/releases/download/android-v1.0.1-beta.3/opl-studio-android-0.1.21-linux-arm64.tar.zst"))
+        assertTrue(RuntimeOnlineUpdater.isAllowlistedUrl("https://dl.medopl.cn/app-releases/android-v1.0.1-beta.3/opl-studio-android-0.1.21-linux-arm64.tar.zst"))
         assertTrue(RuntimeOnlineUpdater.isAllowlistedUrl("https://dl.medopl.com/app-releases/android-v1.0.1-beta.3/opl-studio-android-0.1.21-linux-arm64.tar.zst"))
         assertFalse(RuntimeOnlineUpdater.isAllowlistedUrl("http://dl.medopl.com/android/opl-studio-android-0.1.20-linux-arm64.tar.gz"))
         assertFalse(RuntimeOnlineUpdater.isAllowlistedUrl("https://evil.example.com/runtime.tar.gz"))

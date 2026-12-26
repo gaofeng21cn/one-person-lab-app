@@ -75,7 +75,12 @@ class OplAppUpdaterTest {
 
         OplAppUpdater.requireAllowlistedHttpsUrl("https://github.com/gaofeng21cn/one-person-lab-app/releases")
         OplAppUpdater.requireAllowlistedHttpsUrl("https://objects.githubusercontent.com/foo")
+        OplAppUpdater.requireAllowlistedHttpsUrl("https://dl.medopl.cn/app-releases/android-v1.0.1-beta.3/OnePersonLab-Android-arm64.apk")
         OplAppUpdater.requireAllowlistedHttpsUrl("https://dl.medopl.com/app-releases/android-v1.0.1-beta.3/OnePersonLab-Android-arm64.apk")
+        assertTrue(
+            OplAppUpdater.sourceLabelForUrl("https://dl.medopl.cn/app-releases/android-v1.0.1-beta.3/OnePersonLab-Android-arm64.apk")
+                .contains("dl.medopl.cn"),
+        )
         assertTrue(
             OplAppUpdater.sourceLabelForUrl("https://dl.medopl.com/app-releases/android-v1.0.1-beta.3/OnePersonLab-Android-arm64.apk")
                 .contains("dl.medopl.com"),
