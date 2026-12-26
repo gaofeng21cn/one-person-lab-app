@@ -38,6 +38,7 @@ data class OplAppReleaseInfo(
     val prerelease: Boolean,
     val fallbackDownloadUrl: String? = null,
     val sourceLabel: String = OplAppUpdater.sourceLabelForUrl(downloadUrl),
+    val alternateDownloadUrls: List<String> = emptyList(),
 )
 
 sealed interface OplAppUpdateCheckResult {
@@ -168,15 +169,28 @@ class OplAppUpdater(
         }
 
         if (!channelRollbackPinned) {
-            val mirrorResult = runCatching {
-                checkViaFeeds(
-                    atomUrl = "$MIRROR_BASE_URL/feeds/one-person-lab-app/releases.atom",
-                    expandedAssetsBaseUrl = "$MIRROR_BASE_URL/feeds/one-person-lab-app/expanded_assets",
-                    downloadBaseUrl = "$MIRROR_BASE_URL/app-releases",
-                    fallbackDownloadBaseUrl = "https://github.com/$REPO/releases/download",
-                    sourceLabel = SOURCE_MIRROR,
-                    includePrereleases = includePrereleases,
-                )
+            val mirrorResult = listOf(
+                CN_MIRROR_BASE_URL to SOURCE_CN_MIRROR,
+                MIRROR_BASE_URL to SOURCE_MIRROR,
+            ).fold(Result.failure<FeedCheckResult>(IOException("No mirror reachable"))) { acc, (base, label) ->
+                if (acc.isSuccess && acc.getOrThrow().let { it.candidate != null || it.authoritativeComplete }) {
+                    acc
+                } else {
+                    val altMirror = if (base == CN_MIRROR_BASE_URL) MIRROR_BASE_URL else CN_MIRROR_BASE_URL
+                    runCatching {
+                        checkViaFeeds(
+                            atomUrl = "$base/feeds/one-person-lab-app/releases.atom",
+                            expandedAssetsBaseUrl = "$base/feeds/one-person-lab-app/expanded_assets",
+                            downloadBaseUrl = "$base/app-releases",
+                            fallbackDownloadBaseUrl = "$altMirror/app-releases",
+                            sourceLabel = label,
+                            includePrereleases = includePrereleases,
+                        )
+                    }.recoverCatching { err ->
+                        lastError = err
+                        throw err
+                    }
+                }
             }
             if (mirrorResult.isSuccess) {
                 val feed = mirrorResult.getOrThrow()
@@ -283,32 +297,48 @@ class OplAppUpdater(
     private fun checkViaChannelManifest(
         channel: OplUpdateChannel,
     ): ChannelCarrierResult? {
-        val manifestBytes = fetchAllowlistedBytes(
-            url = "$MIRROR_BASE_URL/channels/${channel.id}/manifest.json",
-            accept = "application/json",
-            apiHeaders = false,
-            limitBytes = MAX_WEB_BYTES,
-            errorPrefix = "读取更新通道快照失败",
-        )
-        val pointer = OplUpdateChannelStore.parseAndroidCarrierPointer(manifestBytes, channel) ?: return null
-        if (pointer.apkAsset != EXPECTED_ASSET) return null
-        val semVer = OplSemVer.parse(pointer.displayVersion) ?: OplSemVer.parse(pointer.releaseTag) ?: return null
-        val downloadUrl = "$MIRROR_BASE_URL${pointer.mirrorBasePath}/${pointer.apkAsset}"
-        requireAllowlistedHttpsUrl(downloadUrl)
-        val fallbackUrl = "https://github.com/$REPO/releases/download/${pointer.releaseTag}/${pointer.apkAsset}"
-        val candidate = semVer to OplAppReleaseInfo(
-            tag = pointer.releaseTag,
-            version = formatVersion(semVer),
-            assetName = EXPECTED_ASSET,
-            downloadUrl = downloadUrl,
-            sizeBytes = 0L,
-            expectedSha256 = pointer.apkSha256,
-            notes = "",
-            prerelease = pointer.prerelease,
-            fallbackDownloadUrl = fallbackUrl,
-            sourceLabel = SOURCE_MIRROR,
-        )
-        return ChannelCarrierResult(candidate = candidate, isRollbackPin = pointer.isRollbackPin)
+        var lastErr: Throwable? = null
+        for ((base, label) in listOf(CN_MIRROR_BASE_URL to SOURCE_CN_MIRROR, MIRROR_BASE_URL to SOURCE_MIRROR)) {
+            val manifestResult = runCatching {
+                fetchAllowlistedBytes(
+                    url = "$base/channels/${channel.id}/manifest.json",
+                    accept = "application/json",
+                    apiHeaders = false,
+                    limitBytes = MAX_WEB_BYTES,
+                    errorPrefix = "读取更新通道快照失败",
+                )
+            }
+            if (manifestResult.isFailure) {
+                lastErr = manifestResult.exceptionOrNull()
+                continue
+            }
+            val manifestBytes = manifestResult.getOrThrow()
+            val pointer = OplUpdateChannelStore.parseAndroidCarrierPointer(manifestBytes, channel) ?: return null
+            if (pointer.apkAsset != EXPECTED_ASSET) return null
+            val semVer = OplSemVer.parse(pointer.displayVersion) ?: OplSemVer.parse(pointer.releaseTag) ?: return null
+            val cnUrl = "$CN_MIRROR_BASE_URL${pointer.mirrorBasePath}/${pointer.apkAsset}"
+            val hkUrl = "$MIRROR_BASE_URL${pointer.mirrorBasePath}/${pointer.apkAsset}"
+            val ghUrl = "https://github.com/$REPO/releases/download/${pointer.releaseTag}/${pointer.apkAsset}"
+            val downloadUrl = "$base${pointer.mirrorBasePath}/${pointer.apkAsset}"
+            requireAllowlistedHttpsUrl(downloadUrl)
+            val altMirror = if (base == CN_MIRROR_BASE_URL) hkUrl else cnUrl
+            val candidate = semVer to OplAppReleaseInfo(
+                tag = pointer.releaseTag,
+                version = formatVersion(semVer),
+                assetName = EXPECTED_ASSET,
+                downloadUrl = downloadUrl,
+                sizeBytes = 0L,
+                expectedSha256 = pointer.apkSha256,
+                notes = "",
+                prerelease = pointer.prerelease,
+                fallbackDownloadUrl = altMirror,
+                sourceLabel = label,
+                alternateDownloadUrls = listOf(ghUrl),
+            )
+            return ChannelCarrierResult(candidate = candidate, isRollbackPin = pointer.isRollbackPin)
+        }
+        if (lastErr != null) throw lastErr
+        return null
     }
 
     private fun checkViaFeeds(
@@ -365,6 +395,11 @@ class OplAppUpdater(
                         }.getOrNull()
                     }
             }
+            val extraAlternates = listOf(
+                "$CN_MIRROR_BASE_URL/app-releases/$tag/$EXPECTED_ASSET",
+                "$MIRROR_BASE_URL/app-releases/$tag/$EXPECTED_ASSET",
+                "https://github.com/$REPO/releases/download/$tag/$EXPECTED_ASSET",
+            ).filter { it != downloadUrl && it != fallbackUrl }
             return FeedCheckResult(
                 latestTagSeen = latestSeen,
                 candidate = semVer to OplAppReleaseInfo(
@@ -378,6 +413,7 @@ class OplAppUpdater(
                     prerelease = semVer.isPrerelease,
                     fallbackDownloadUrl = fallbackUrl,
                     sourceLabel = sourceLabel,
+                    alternateDownloadUrls = extraAlternates,
                 ),
                 authoritativeComplete = true,
             )
@@ -411,7 +447,7 @@ class OplAppUpdater(
             if (expectedSha == null) {
                 part.delete()
             }
-            val urls = listOfNotNull(release.downloadUrl, release.fallbackDownloadUrl).distinct()
+            val urls = (listOfNotNull(release.downloadUrl, release.fallbackDownloadUrl) + release.alternateDownloadUrls).distinct()
             val resolvedSha = downloadApkAcrossSources(
                 urls = urls,
                 part = part,
@@ -820,8 +856,10 @@ class OplAppUpdater(
 
     companion object {
         internal const val REPO = "gaofeng21cn/one-person-lab-app"
+        internal const val CN_MIRROR_BASE_URL = "https://dl.medopl.cn"
         internal const val MIRROR_BASE_URL = "https://dl.medopl.com"
         internal const val EXPECTED_ASSET = "OnePersonLab-Android-arm64.apk"
+        private const val SOURCE_CN_MIRROR = "dl.medopl.cn (广州边缘加速)"
         private const val SOURCE_MIRROR = "dl.medopl.com (香港边缘加速)"
         private const val SOURCE_GITHUB = "GitHub Releases"
         private val CHECKSUM_ASSETS = listOf("Android-SHA256SUMS.txt", "SHA256SUMS.txt")
@@ -838,6 +876,7 @@ class OplAppUpdater(
             "github.com",
             "objects.githubusercontent.com",
             "release-assets.githubusercontent.com",
+            "dl.medopl.cn",
             "dl.medopl.com",
         )
 
@@ -920,12 +959,14 @@ class OplAppUpdater(
             }.toSet()
         }
 
-        internal fun sourceLabelForUrl(rawUrl: String): String =
-            if (runCatching { URI(rawUrl).host?.equals("dl.medopl.com", ignoreCase = true) }.getOrNull() == true) {
-                SOURCE_MIRROR
-            } else {
-                SOURCE_GITHUB
+        internal fun sourceLabelForUrl(rawUrl: String): String {
+            val host = runCatching { URI(rawUrl).host }.getOrNull()
+            return when {
+                host.equals("dl.medopl.cn", ignoreCase = true) -> SOURCE_CN_MIRROR
+                host.equals("dl.medopl.com", ignoreCase = true) -> SOURCE_MIRROR
+                else -> SOURCE_GITHUB
             }
+        }
 
         internal fun requireAllowlistedHttpsUrl(rawUrl: String) {
             val uri = URI(rawUrl)

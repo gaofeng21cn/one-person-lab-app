@@ -351,7 +351,6 @@ class AndroidLocalRuntimeManager(context: Context) {
                         "OPL_AGY_RUNTIME_SOURCE" to "opl_managed_current",
                         "OPL_AGY_BIN" to "/opt/agy/bin/agy",
                         "OPL_FULL_RUNTIME_HOME" to "/opt/opl/full-seed",
-                        "OPL_MIRROR_BASE_URL" to "https://dl.medopl.com",
                         "OPL_STUDIO_MANAGED_UPDATES" to "1",
                         "OPL_HEADLESS_ALLOW_SELF_RESTART" to "1",
                         "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT" to "1",

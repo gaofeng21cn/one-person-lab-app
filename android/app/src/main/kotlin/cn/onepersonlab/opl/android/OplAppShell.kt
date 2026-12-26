@@ -795,7 +795,7 @@ private fun MinimalRuntimeBootstrapScreen(
                         snapshot.status == LocalRuntimeStatus.VERIFIED ->
                             "已安装已验签运行环境 v${snapshot.version}，准备启动全屏工作台。"
                         snapshot.status == LocalRuntimeStatus.FAILED -> snapshot.detail
-                        else -> "首次使用将自动并发测速并从最快节点（dl.medopl.com 或 GitHub Releases）下载已签名完整运行环境（内置 OPL App Core、Codex、原生 Antigravity、8 个官方能力包（7 个领域智能体 + 媒体目录）、rtk / uv / officecli），Zstd 压缩、支持断点续传与慢速自动切源，开箱即用。"
+                        else -> "首次使用将自动并发测速并从最快节点（dl.medopl.cn / dl.medopl.com 或 GitHub Releases）下载已签名完整运行环境（内置 OPL App Core、Codex、原生 Antigravity、8 个官方能力包（7 个领域智能体 + 媒体目录）、rtk / uv / officecli），Zstd 压缩、支持断点续传与慢速自动切源，开箱即用。"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -809,7 +809,7 @@ private fun MinimalRuntimeBootstrapScreen(
                         text = if (runtimeCandidate != null) {
                             "多源测速：${runtimeCandidate.sourceLabel} / GitHub 自动择优 · 慢速切换 · Zstd 流式验签"
                         } else {
-                            "通道策略：dl.medopl.com 与 GitHub Releases 并行测速择优 · 限速自动切源"
+                            "通道策略：dl.medopl.cn / dl.medopl.com 与 GitHub Releases 并行测速择优 · 限速自动切源"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
