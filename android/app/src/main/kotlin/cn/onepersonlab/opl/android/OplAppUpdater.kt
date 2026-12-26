@@ -299,7 +299,7 @@ class OplAppUpdater(
     ): ChannelCarrierResult? {
         var lastErr: Throwable? = null
         for ((base, label) in listOf(CN_MIRROR_BASE_URL to SOURCE_CN_MIRROR, MIRROR_BASE_URL to SOURCE_MIRROR)) {
-            val manifestBytes = runCatching {
+            val manifestResult = runCatching {
                 fetchAllowlistedBytes(
                     url = "$base/channels/${channel.id}/manifest.json",
                     accept = "application/json",
@@ -307,10 +307,12 @@ class OplAppUpdater(
                     limitBytes = MAX_WEB_BYTES,
                     errorPrefix = "读取更新通道快照失败",
                 )
-            }.getOrElse { err ->
-                lastErr = err
+            }
+            if (manifestResult.isFailure) {
+                lastErr = manifestResult.exceptionOrNull()
                 continue
             }
+            val manifestBytes = manifestResult.getOrThrow()
             val pointer = OplUpdateChannelStore.parseAndroidCarrierPointer(manifestBytes, channel) ?: return null
             if (pointer.apkAsset != EXPECTED_ASSET) return null
             val semVer = OplSemVer.parse(pointer.displayVersion) ?: OplSemVer.parse(pointer.releaseTag) ?: return null
