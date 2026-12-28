@@ -628,7 +628,7 @@ jobs:
       - name: Save Full runtime layer cache on hosted runner
         if: ${{ runner.environment == 'github-hosted' && steps.restore_full_runtime_cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .opl-full-runtime-cache
           key: full-runtime-cache-${{ runner.os }}-${{ runner.arch }}-${{ needs.prepare.outputs.framework_ref }}-${{ hashFiles('one-person-lab-app/contracts/app-software-catalog-source.json') }}
@@ -1897,7 +1897,7 @@ jobs:
       - name: Restore Linux DMG & rcodesign toolchain cache
         id: linux_macos_tools_cache
         if: ${{ runner.os == 'Linux' }}
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/opl-linux-macos-tools
           key: opl-linux-macos-tools-rcodesign-0.29.0-libdmg-fa1f1561cad0
@@ -2205,7 +2205,7 @@ jobs:
       - name: Restore Full runtime layer cache on hosted runner
         id: restore_full_runtime_cache
         if: ${{ runner.environment == 'github-hosted' }}
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .opl-full-runtime-cache
           key: full-runtime-cache-${{ runner.os }}-${{ runner.arch }}-${{ needs.prepare.outputs.framework_ref }}-${{ hashFiles('one-person-lab-app/contracts/app-software-catalog-source.json') }}
@@ -2388,7 +2388,7 @@ jobs:
       - name: Save Full runtime layer cache on hosted runner
         if: ${{ runner.environment == 'github-hosted' && steps.restore_full_runtime_cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .opl-full-runtime-cache
           key: full-runtime-cache-${{ runner.os }}-${{ runner.arch }}-${{ needs.prepare.outputs.framework_ref }}-${{ hashFiles('one-person-lab-app/contracts/app-software-catalog-source.json') }}
