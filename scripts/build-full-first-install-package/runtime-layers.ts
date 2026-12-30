@@ -20,7 +20,7 @@ import {
   copyTreeFiltered,
 } from './filesystem.ts';
 import { readGitHead } from './git.ts';
-import { catalogPackageSeed, copyCatalogPackageSeed } from './catalog-package-seed.ts';
+import { catalogPackageSeed, copyCatalogPackageSeed, oplAutocastAssetsPackageSeed } from './catalog-package-seed.ts';
 import { catalogV2SeedInputs, stageCatalogV2Seeds } from './catalog-v2-seeds.ts';
 import { materializeSelectedLocalComponentSeeds } from './local-component-seeds.ts';
 import { stageOfficialSoftwareCatalog } from '../official-software-catalog.mjs';
@@ -510,7 +510,9 @@ export function buildDomainLayer(layerRoot, options) {
   copyCatalogPackageSeed(options.macMediaAssetsRoot, path.join(layerRoot, 'modules', 'mac-media-assets'));
   copyTreeFiltered(options.macRoot, path.join(layerRoot, 'modules', 'med-autocast'), 'modules/med-autocast');
   copyTreeFiltered(options.oplAutocastRoot, path.join(layerRoot, 'modules', 'opl-autocast'), 'modules/opl-autocast');
-  copyTreeFiltered(options.oplAutocastAssetsRoot, path.join(layerRoot, 'modules', 'opl-autocast-assets'), 'modules/opl-autocast-assets');
+  if (!oplAutocastAssetsPackageSeed(options.oplAutocastAssetsRoot)?.usesSourceArchive) {
+    copyTreeFiltered(options.oplAutocastAssetsRoot, path.join(layerRoot, 'modules', 'opl-autocast-assets'), 'modules/opl-autocast-assets');
+  }
   copyTreeFiltered(options.masRoot, path.join(layerRoot, 'modules', 'mas'), 'modules/mas');
   copyTreeFiltered(
     options.masScholarSkillsRoot,
@@ -537,6 +539,9 @@ export function writeDomainMarkers(runtimeRoot, options, packagedAt) {
     ['opl-autocast', options.oplAutocastRoot],
     ['opl-autocast-assets', options.oplAutocastAssetsRoot],
   ]) {
+    if (repoName === 'opl-autocast-assets' && !fs.existsSync(path.join(runtimeRoot, 'modules', repoName))) {
+      continue;
+    }
     writePackagedModuleMarker(path.join(runtimeRoot, 'modules', repoName), buildPackagedModuleMarker({
       moduleId: repoName, repoName, sourcePath, headSha: readGitHead(sourcePath), packagedAt,
     }));
@@ -729,6 +734,7 @@ export function buildRuntimeLayerImplementationHash(layerId: FullRuntimeCacheLay
       copyTreeFiltered,
       catalogPackageSeed,
       copyCatalogPackageSeed,
+      oplAutocastAssetsPackageSeed,
       materializeSelectedLocalComponentSeeds,
       buildDomainLayer,
     ],

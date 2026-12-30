@@ -119,7 +119,8 @@ export async function prepareRuntime(options, sources, sourceResolutions = {}) {
   const frameworkApiVersion = fullFrameworkApiVersion(framework);
   assertOplRuntimeProductionDependencies(framework);
   writeDomainMarkers(runtimeRoot, options, packagedAt);
-  const mediaSeedBytes = await verifyCatalogV2Seeds(runtimeRoot, selectedPackageSet.packages);
+  const v2SeedSizes = new Map<string, number>();
+  const mediaSeedBytes = await verifyCatalogV2Seeds(runtimeRoot, selectedPackageSet.packages, v2SeedSizes);
   assertPackagedCatalogSeedPayloadsComplete(runtimeRoot, selectedPackageSet.packages);
   const nativeTrust = ensureFullRuntimeNativeTrust(runtimeRoot);
   const flowCapabilityAssembly = assertMaterializedFlowCapabilityBuildLock(runtimeRoot);
@@ -147,7 +148,11 @@ export async function prepareRuntime(options, sources, sourceResolutions = {}) {
     } : {}),
     med_autocast: { source_path: options.macRoot, git_commit: readGitHead(options.macRoot), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'modules', 'med-autocast')) },
     opl_autocast: { source_path: options.oplAutocastRoot, git_commit: readGitHead(options.oplAutocastRoot), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'modules', 'opl-autocast')) },
-    opl_autocast_assets: { source_path: options.oplAutocastAssetsRoot, git_commit: readGitHead(options.oplAutocastAssetsRoot), size_bytes: directorySizeBytes(path.join(runtimeRoot, 'modules', 'opl-autocast-assets')) },
+    opl_autocast_assets: {
+      source_path: options.oplAutocastAssetsRoot,
+      git_commit: readGitHead(options.oplAutocastAssetsRoot),
+      size_bytes: v2SeedSizes.get('opl-autocast-assets') ?? directorySizeBytes(path.join(runtimeRoot, 'modules', 'opl-autocast-assets')),
+    },
     opl: {
       source_path: options.frameworkRoot, git_commit: readGitHead(options.frameworkRoot), size_bytes: directorySizeBytes(framework),
       ...(frameworkApiVersion === '2.0' ? {

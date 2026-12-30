@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { catalogPackageSeed } from './catalog-package-seed.ts';
+import { catalogPackageSeed, oplAutocastAssetsPackageSeed } from './catalog-package-seed.ts';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -47,12 +47,15 @@ function buildLayerImplementationInput(layerId: FullRuntimeCacheLayerId) {
 
 function domainSourceFingerprints(options) {
   const catalog = catalogPackageSeed(options.macMediaAssetsRoot);
+  const autocastAssets = oplAutocastAssetsPackageSeed(options.oplAutocastAssetsRoot);
   return {
     ...(catalog ? { [catalog.packageId]: catalog.digest.replace(/^sha256:/, '') } : {}),
     mas: directoryFingerprint(options.masRoot, 'modules/mas'),
     'med-autocast': directoryFingerprint(options.macRoot, 'modules/med-autocast'),
     'opl-autocast': directoryFingerprint(options.oplAutocastRoot, 'modules/opl-autocast'),
-    'opl-autocast-assets': directoryFingerprint(options.oplAutocastAssetsRoot, 'modules/opl-autocast-assets'),
+    'opl-autocast-assets': autocastAssets?.usesSourceArchive
+      ? autocastAssets.digest.replace(/^sha256:/, '')
+      : directoryFingerprint(options.oplAutocastAssetsRoot, 'modules/opl-autocast-assets'),
     mag: directoryFingerprint(options.magRoot, 'modules/mag'),
     rca: directoryFingerprint(options.rcaRoot, 'modules/rca'),
     oma: directoryFingerprint(options.metaAgentRoot, 'modules/meta-agent'),

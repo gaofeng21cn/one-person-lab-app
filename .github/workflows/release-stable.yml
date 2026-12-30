@@ -1653,6 +1653,7 @@ jobs:
               echo "OPL_FULL_SHELL_REF=${{ needs.prepare.outputs.shell_ref }}"
               echo "OPL_FULL_ARTIFACT_APP_SHA=${{ needs.prepare.outputs.app_ref }}"
               echo "OPL_FULL_DSH_COMPOSITION_FINGERPRINT=${{ needs.prepare.outputs.composition_fingerprint }}"
+              echo "OPL_DSH_COMPOSITION_FINGERPRINT=${{ needs.prepare.outputs.composition_fingerprint }}"
             } >> "$GITHUB_ENV"
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
@@ -1761,6 +1762,7 @@ jobs:
             echo "OPL_FULL_SHELL_REF=$OPL_FULL_SHELL_REF"
             echo "OPL_FULL_ARTIFACT_APP_SHA=$OPL_FULL_ARTIFACT_APP_SHA"
             echo "OPL_FULL_DSH_COMPOSITION_FINGERPRINT=${OPL_FULL_DSH_COMPOSITION_FINGERPRINT:-}"
+            echo "OPL_DSH_COMPOSITION_FINGERPRINT=${OPL_FULL_DSH_COMPOSITION_FINGERPRINT:-}"
           } >> "$GITHUB_ENV"
           echo "available=true" >> "$GITHUB_OUTPUT"
 
@@ -1856,12 +1858,25 @@ jobs:
             git -C mac-media-assets fetch --quiet --depth 1 --filter=blob:none origin '${{ steps.full_inputs.outputs.mac-media-assets }}'
             git -C mac-media-assets checkout -q FETCH_HEAD
           }
+          checkout_sparse_descriptor() {
+            local org_repo="$1" dest="$2" ref="$3"
+            : "${ref:?Missing resolved source ref for $org_repo}"
+            local fw_origin
+            fw_origin="$(git -C one-person-lab remote get-url origin)"
+            rm -rf "$dest"
+            git init -q "$dest"
+            git -C "$dest" remote add origin "${fw_origin%/*/*}/${org_repo}.git"
+            git -C "$dest" config core.sparseCheckout true
+            printf '%s\n' '/opl-package.json' > "$dest/.git/info/sparse-checkout"
+            git -C "$dest" fetch --quiet --depth 1 --filter=blob:none origin "$ref"
+            git -C "$dest" checkout -q FETCH_HEAD
+          }
           pids=()
           checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.mas }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/med-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/med-autocast" med-autocast '${{ steps.full_inputs.outputs.med-autocast }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/opl-autocast" opl-autocast '${{ steps.full_inputs.outputs.opl-autocast }}' & pids+=($!)
-          checkout_repo "${OPL_FAMILY_OWNER}/opl-autocast-assets" opl-autocast-assets '${{ steps.full_inputs.outputs.opl-autocast-assets }}' & pids+=($!)
+          checkout_sparse_descriptor "${OPL_FAMILY_OWNER}/opl-autocast-assets" opl-autocast-assets '${{ steps.full_inputs.outputs.opl-autocast-assets }}' & pids+=($!)
           checkout_mac_media & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.mag }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/opl-slideforge" redcube-ai '${{ steps.full_inputs.outputs.rca }}' & pids+=($!)
@@ -2223,6 +2238,7 @@ jobs:
           OPL_FULL_SHELL_REF: ${{ needs.prepare.outputs.shell_ref }}
           OPL_FULL_ARTIFACT_APP_SHA: ${{ needs.prepare.outputs.app_ref }}
           OPL_FULL_DSH_COMPOSITION_FINGERPRINT: ${{ needs.prepare.outputs.composition_fingerprint }}
+          OPL_DSH_COMPOSITION_FINGERPRINT: ${{ needs.prepare.outputs.composition_fingerprint }}
           OPL_REQUIRE_MACOS_GATEKEEPER: 'true'
           OPL_MAC_STRICT_SIGNING_CHECKS: 'true'
           CSC_NAME: ${{ secrets.IDENTITY }}
@@ -3315,12 +3331,25 @@ jobs:
             git -C mac-media-assets fetch --quiet --depth 1 --filter=blob:none origin '${{ steps.full_inputs.outputs.mac-media-assets }}'
             git -C mac-media-assets checkout -q FETCH_HEAD
           }
+          checkout_sparse_descriptor() {
+            local org_repo="$1" dest="$2" ref="$3"
+            : "${ref:?Missing resolved source ref for $org_repo}"
+            local fw_origin
+            fw_origin="$(git -C one-person-lab remote get-url origin)"
+            rm -rf "$dest"
+            git init -q "$dest"
+            git -C "$dest" remote add origin "${fw_origin%/*/*}/${org_repo}.git"
+            git -C "$dest" config core.sparseCheckout true
+            printf '%s\n' '/opl-package.json' > "$dest/.git/info/sparse-checkout"
+            git -C "$dest" fetch --quiet --depth 1 --filter=blob:none origin "$ref"
+            git -C "$dest" checkout -q FETCH_HEAD
+          }
           pids=()
           checkout_repo "${OPL_FAMILY_OWNER}/med-autoscience" med-autoscience '${{ steps.full_inputs.outputs.mas }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/med-scholar-skills" mas-scholar-skills '${{ steps.full_inputs.outputs.mas-scholar-skills }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/med-autocast" med-autocast '${{ steps.full_inputs.outputs.med-autocast }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/opl-autocast" opl-autocast '${{ steps.full_inputs.outputs.opl-autocast }}' & pids+=($!)
-          checkout_repo "${OPL_FAMILY_OWNER}/opl-autocast-assets" opl-autocast-assets '${{ steps.full_inputs.outputs.opl-autocast-assets }}' & pids+=($!)
+          checkout_sparse_descriptor "${OPL_FAMILY_OWNER}/opl-autocast-assets" opl-autocast-assets '${{ steps.full_inputs.outputs.opl-autocast-assets }}' & pids+=($!)
           checkout_mac_media & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/med-autogrant" med-autogrant '${{ steps.full_inputs.outputs.mag }}' & pids+=($!)
           checkout_repo "${OPL_FAMILY_OWNER}/opl-slideforge" redcube-ai '${{ steps.full_inputs.outputs.rca }}' & pids+=($!)

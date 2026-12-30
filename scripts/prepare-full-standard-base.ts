@@ -74,7 +74,7 @@ export function expectedPrebuiltStandardBase(env = process.env): PrebuiltStandar
     shellSha: env.OPL_FULL_SHELL_REF || '',
     frameworkSha: env.OPL_FULL_FRAMEWORK_REF || '',
     shellFingerprint: env.OPL_SHELL_FINGERPRINT || '',
-    compositionFingerprint: env.OPL_DSH_COMPOSITION_FINGERPRINT || '',
+    compositionFingerprint: env.OPL_DSH_COMPOSITION_FINGERPRINT || env.OPL_FULL_DSH_COMPOSITION_FINGERPRINT || '',
   };
 }
 
