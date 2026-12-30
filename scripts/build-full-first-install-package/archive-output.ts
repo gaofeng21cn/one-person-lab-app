@@ -102,23 +102,45 @@ function fsyncFile(filePath: string) {
   }
 }
 
-export function createTarZst(archivePath, cwd, entries = ['.'], options: { level?: number } = {}) {
+export function createTarZst(
+  archivePath,
+  cwd,
+  entries = ['.'],
+  options: { level?: number; long?: number } = {},
+) {
   fs.mkdirSync(path.dirname(archivePath), { recursive: true });
   const suffix = `${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}`;
   const tarPath = `${archivePath}.${suffix}.tar`;
   const tmpArchivePath = `${archivePath}.${suffix}.tmp`;
-  const levelArgs = typeof options.level === 'number' && Number.isFinite(options.level)
-    ? [`-${Math.trunc(options.level)}`]
-    : [];
+  const hasExplicitOptions = options.level !== undefined || options.long !== undefined;
+  const level = typeof options.level === 'number' && Number.isFinite(options.level)
+    ? Math.trunc(options.level)
+    : 19;
+  const longWindow = typeof options.long === 'number' && Number.isFinite(options.long)
+    ? Math.trunc(options.long)
+    : (hasExplicitOptions ? 0 : 27);
+  const zstdArgs = [
+    '-q',
+    '-T0',
+    `-${level}`,
+    ...(longWindow > 0 ? [`--long=${longWindow}`] : []),
+  ];
   try {
     run('tar', ['-cf', tarPath, '-C', cwd, ...entries], {
       env: { ...process.env, COPYFILE_DISABLE: '1' },
     });
     const zstdPath = findExecutable('zstd');
     if (zstdPath) {
-      run(zstdPath, ['-q', '-T0', ...levelArgs, '-f', tarPath, '-o', tmpArchivePath]);
+      run(zstdPath, [...zstdArgs, '-f', tarPath, '-o', tmpArchivePath]);
     } else {
-      fs.writeFileSync(tmpArchivePath, zlib.zstdCompressSync(fs.readFileSync(tarPath)));
+      const params: Record<number, number> = {
+        [zlib.constants.ZSTD_c_compressionLevel]: level,
+      };
+      if (longWindow > 0) {
+        params[zlib.constants.ZSTD_c_enableLongDistanceMatching] = 1;
+        params[zlib.constants.ZSTD_c_windowLog] = longWindow;
+      }
+      fs.writeFileSync(tmpArchivePath, zlib.zstdCompressSync(fs.readFileSync(tarPath), { params }));
     }
     fsyncFile(tmpArchivePath);
     fs.renameSync(tmpArchivePath, archivePath);
@@ -129,7 +151,7 @@ export function createTarZst(archivePath, cwd, entries = ['.'], options: { level
 }
 
 export function archiveLayer(sourceRoot, archivePath) {
-  createTarZst(archivePath, sourceRoot, ['.']);
+  createTarZst(archivePath, sourceRoot, ['.'], { level: 3, long: 0 });
 }
 
 export function extractLayer(archivePath, targetRoot) {
@@ -197,7 +219,7 @@ export function syncOfflineSeedToBuiltApp(runtimeRoot, manifest, builtAppPath) {
   fs.mkdirSync(path.join(appPayloadRoot, 'manifest'), { recursive: true });
 
   const seedPath = path.join(appPayloadRoot, FULL_OFFLINE_SEED_FILENAME);
-  createTarZst(seedPath, runtimeRoot, ['.'], { level: 15 });
+  createTarZst(seedPath, runtimeRoot, ['.'], { level: 19, long: 27 });
   const sizeBytes = fs.statSync(seedPath).size;
   const sha256 = fileSha256(seedPath);
   const updatedManifest = {

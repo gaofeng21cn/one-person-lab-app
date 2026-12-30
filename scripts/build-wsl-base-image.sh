@@ -33,7 +33,7 @@ docker exec "$CONTAINER_NAME" /bin/bash -euo pipefail -c '
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends \
-  ca-certificates curl git ffmpeg python3 build-essential unzip libatomic1 sudo
+  ca-certificates curl git ffmpeg python3 build-essential unzip zstd libatomic1 sudo
 install -d -m 0755 /etc/apt/keyrings
 curl --fail --location --connect-timeout 20 --max-time 120 --retry 3 \
   https://cli.github.com/packages/githubcli-archive-keyring.gpg \
@@ -55,7 +55,7 @@ rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* /tmp/* /var/tmp/*
 
 docker stop "$CONTAINER_NAME" >/dev/null
 docker export "$CONTAINER_NAME" -o "$ROOTFS_TAR"
-zstd -q -19 -T0 -f "$ROOTFS_TAR" -o "$ARCHIVE_PATH"
+zstd -q -19 --long=27 -T0 -f "$ROOTFS_TAR" -o "$ARCHIVE_PATH"
 rm -f "$ROOTFS_TAR"
 
 SHA256="$(sha256sum "$ARCHIVE_PATH" | awk '{print $1}')"
@@ -76,6 +76,7 @@ cat > "$MANIFEST_PATH" <<EOF
     "python3",
     "build-essential",
     "unzip",
+    "zstd",
     "libatomic1",
     "gh"
   ]

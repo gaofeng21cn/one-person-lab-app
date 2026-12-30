@@ -150,7 +150,7 @@ class OplAppUpdaterTest {
             assertNotNull("Root package.json must be readable from :app unit tests", rootPkg)
             val pkgVer = Regex(""""version"\s*:\s*"([^"]+)"""").find(rootPkg!!.readText())?.groupValues?.getOrNull(1)
             assertEquals(pkgVer, BuildConfig.VERSION_NAME)
-            assertEquals(1_000_099, BuildConfig.VERSION_CODE)
+            assertEquals(1_010_099, BuildConfig.VERSION_CODE)
         }
     }
 

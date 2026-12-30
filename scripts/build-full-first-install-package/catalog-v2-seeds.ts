@@ -101,7 +101,11 @@ export async function stageCatalogV2Seeds(runtimeRoot: string, indexPath: string
   }
 }
 
-export async function verifyCatalogV2Seeds(runtimeRoot: string, selected: readonly SelectedPackage[]) {
+export async function verifyCatalogV2Seeds(
+  runtimeRoot: string,
+  selected: readonly SelectedPackage[],
+  sizesOut?: Map<string, number>,
+) {
   const indexPath = path.join(runtimeRoot, 'opl', 'catalog-seed', 'catalog-index.json');
   if (!fs.existsSync(indexPath)) return null;
   const inputs = catalogV2SeedInputs(readOfficialSoftwareCatalog(fs.readFileSync(indexPath)), selected);
@@ -119,9 +123,10 @@ export async function verifyCatalogV2Seeds(runtimeRoot: string, selected: readon
       if (staged.manifest.identity.version !== release.version) {
         throw new Error(`Full v2 seed resolved a different version for ${packageId}.`);
       }
+      const size = directorySizeBytes(staged.source.path);
+      sizesOut?.set(packageId, size);
       if (packageId === mediaPolicy.package_id) {
         const storage = JSON.parse(fs.readFileSync(path.join(staged.source.path, 'catalog', 'media-storage.json'), 'utf8'));
-        const size = directorySizeBytes(staged.source.path);
         if (storage.profile !== mediaPolicy.default_profile || size > mediaPolicy.max_unpacked_bytes) {
           throw new Error('Full v2 catalog media seed does not fit the declared catalog profile and byte budget.');
         }

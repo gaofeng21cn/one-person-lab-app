@@ -54,3 +54,23 @@ export function copyCatalogPackageSeed(root:string|undefined,destination:string)
   fs.mkdirSync(path.dirname(ownerTarget),{recursive:true});fs.copyFileSync(ownerManifest,ownerTarget);
   return seed;
 }
+
+export function oplAutocastAssetsPackageSeed(root: string | undefined) {
+  if (!root) return null;
+  const descriptorPath = path.join(root, 'opl-package.json');
+  if (!fs.existsSync(descriptorPath)) return null;
+  const descriptor = JSON.parse(fs.readFileSync(descriptorPath, 'utf8'));
+  if (descriptor.schema_version !== 'opl.package.v2') return null;
+  if (descriptor.identity?.id !== 'opl-autocast-assets') {
+    throw new Error(`Full opl-autocast-assets v2 descriptor identity drifted: ${String(descriptor.identity?.id)}.`);
+  }
+  return {
+    packageId: 'opl-autocast-assets' as const,
+    digest: 'sha256:' + crypto.createHash('sha256').update(fs.readFileSync(descriptorPath)).digest('hex'),
+    bytes: 0,
+    files: [] as never[],
+    descriptorPath,
+    usesSourceArchive: true as const,
+  };
+}
+

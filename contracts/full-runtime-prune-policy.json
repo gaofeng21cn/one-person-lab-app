@@ -161,6 +161,7 @@
     "protected_payloads": [
       "Contents/Resources/opl-full-runtime",
       "Contents/Resources/opl-studio-runtime",
+      "Contents/Resources/opl-fleet-bridge",
       "Contents/Resources/app.asar",
       "Contents/Resources/app.asar.unpacked",
       "Contents/Frameworks/Electron Framework.framework"

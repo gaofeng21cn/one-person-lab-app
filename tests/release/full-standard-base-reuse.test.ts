@@ -65,6 +65,17 @@ test('expectedPrebuiltStandardBase maps environment variables faithfully', () =>
     shellFingerprint: 'fp-1',
     compositionFingerprint: '',
   });
+
+  const mappedFullEnv = expectedPrebuiltStandardBase({
+    OPL_RELEASE_VERSION: '1.0.12',
+    OPL_UPDATER_VERSION: '26.12.3000',
+    OPL_FULL_ARTIFACT_APP_SHA: SHA_A,
+    OPL_FULL_SHELL_REF: SHA_B,
+    OPL_FULL_FRAMEWORK_REF: SHA_C,
+    OPL_SHELL_FINGERPRINT: 'fp-shell',
+    OPL_FULL_DSH_COMPOSITION_FINGERPRINT: 'sha256:full-comp-fp',
+  });
+  assert.equal(mappedFullEnv.compositionFingerprint, 'sha256:full-comp-fp');
 });
 
 test('materializePrebuiltStandardZip rejects missing files, cohort mismatch, filename mismatch, and SHA tamper', () => {
@@ -186,6 +197,52 @@ test('materializePrebuiltStandardZip unpacks verified macOS .app bundle and enfo
   } finally {
     if (previousStrict === undefined) delete process.env.OPL_MAC_STRICT_SIGNING_CHECKS;
     else process.env.OPL_MAC_STRICT_SIGNING_CHECKS = previousStrict;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('oplAutocastAssetsPackageSeed skips duplicate modules/opl-autocast-assets when v2 descriptor is present and createTarZst supports -19 --long=27', async () => {
+  const { oplAutocastAssetsPackageSeed } = await import('../../scripts/build-full-first-install-package/catalog-package-seed.ts');
+  const { createTarZst, extractLayer } = await import('../../scripts/build-full-first-install-package/archive-output.ts');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-autocast-assets-v2-dedup-'));
+  try {
+    const v1Dir = path.join(root, 'v1-assets');
+    fs.mkdirSync(v1Dir, { recursive: true });
+    fs.writeFileSync(path.join(v1Dir, 'README.md'), '# legacy v1\n');
+    assert.equal(oplAutocastAssetsPackageSeed(v1Dir), null);
+
+    const v2Dir = path.join(root, 'v2-assets');
+    fs.mkdirSync(v2Dir, { recursive: true });
+    fs.writeFileSync(path.join(v2Dir, 'opl-package.json'), JSON.stringify({
+      schema_version: 'opl.package.v2',
+      identity: { id: 'opl-autocast-assets', version: '1.4.1' },
+    }, null, 2));
+    const seed = oplAutocastAssetsPackageSeed(v2Dir);
+    assert.equal(seed?.packageId, 'opl-autocast-assets');
+    assert.equal(seed?.usesSourceArchive, true);
+    assert.match(seed?.digest ?? '', /^sha256:[0-9a-f]{64}$/);
+
+    const badDir = path.join(root, 'bad-assets');
+    fs.mkdirSync(badDir, { recursive: true });
+    fs.writeFileSync(path.join(badDir, 'opl-package.json'), JSON.stringify({
+      schema_version: 'opl.package.v2',
+      identity: { id: 'unexpected-id', version: '1.0.0' },
+    }));
+    assert.throws(() => oplAutocastAssetsPackageSeed(badDir), /identity drifted/);
+
+    const payloadDir = path.join(root, 'payload');
+    const outDir = path.join(root, 'unpacked');
+    const archiveFile = path.join(root, 'seed.tar.zst');
+    fs.mkdirSync(payloadDir, { recursive: true });
+    const repeated = 'offline-out-of-the-box-zero-degradation-block\n'.repeat(2048);
+    fs.writeFileSync(path.join(payloadDir, 'a.txt'), repeated);
+    fs.writeFileSync(path.join(payloadDir, 'b.txt'), repeated);
+    createTarZst(archiveFile, payloadDir, ['.'], { level: 19, long: 27 });
+    assert.equal(fs.statSync(archiveFile).size > 0, true);
+    extractLayer(archiveFile, outDir);
+    assert.equal(fs.readFileSync(path.join(outDir, 'a.txt'), 'utf8'), repeated);
+    assert.equal(fs.readFileSync(path.join(outDir, 'b.txt'), 'utf8'), repeated);
+  } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

@@ -110,10 +110,19 @@ __OPL_TEST_ZSTD_EOF__
     process.env.PATH = `${bin}${path.delimiter}${previousPath ?? ''}`;
     const mockedOut = path.join(root, 'mocked.tar.zst');
     createTarZst(mockedOut, src, ['hello.txt'], { level: 15 });
-    const recorded = JSON.parse(fs.readFileSync(argsLog, 'utf8').trim()) as string[];
+    const recordedLines = fs.readFileSync(argsLog, 'utf8').trim().split('\n');
+    const recorded = JSON.parse(recordedLines[0]!) as string[];
     assert.equal(recorded.includes('-T0'), true);
     assert.equal(recorded.includes('-15'), true);
     assert.equal(recorded.some((flag) => flag.startsWith('--long')), false);
+
+    const defaultOut = path.join(root, 'default.tar.zst');
+    createTarZst(defaultOut, src, ['hello.txt']);
+    const afterDefaultLines = fs.readFileSync(argsLog, 'utf8').trim().split('\n');
+    const defaultRecorded = JSON.parse(afterDefaultLines[1]!) as string[];
+    assert.equal(defaultRecorded.includes('-T0'), true);
+    assert.equal(defaultRecorded.includes('-19'), true);
+    assert.equal(defaultRecorded.includes('--long=27'), true);
   } finally {
     if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath;
     fs.rmSync(root, { recursive: true, force: true });

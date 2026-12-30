@@ -324,6 +324,52 @@ class AndroidRuntimeArtifactVerifierTest {
         }
     }
 
+    @Test
+    fun singlePassVerifyAndExtractSupportsLongDistanceZstdLevel19Window27Archives() {
+        val repeatedPayload = ("opl-android-headless-runtime-long-window-27-block\n".repeat(4096)).toByteArray()
+        val entries = arrayOf(
+            entry("usr/", DIRECTORY),
+            entry("usr/local/", DIRECTORY),
+            entry("usr/local/bin/", DIRECTORY),
+            entry("usr/local/bin/opl-android-studio", REGULAR_FILE, repeatedPayload),
+            entry("usr/local/bin/node", REGULAR_FILE, repeatedPayload),
+            entry("opt/", DIRECTORY),
+            entry("opt/codex/", DIRECTORY),
+            entry("opt/codex/bin/", DIRECTORY),
+            entry("opt/codex/bin/codex", REGULAR_FILE, "codex-l19-w27".toByteArray()),
+        )
+        val uncompressed = buildTarBytes(*entries)
+        val compressedOut = ByteArrayOutputStream()
+        ZstdOutputStream(compressedOut).apply {
+            setLevel(19)
+            setLong(27)
+        }.use { it.write(uncompressed) }
+        val compressedBytes = compressedOut.toByteArray()
+        val sha256 = MessageDigest.getInstance("SHA-256").digest(compressedBytes)
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val validManifest = testManifest(uncompressed.size.toLong()).copy(
+            artifactName = "opl-studio-android-1.0.12-linux-arm64.tar.zst",
+            artifactBytes = compressedBytes.size.toLong(),
+            artifactSha256 = sha256,
+        )
+        val archiveFile = File.createTempFile("runtime-l19-w27-", ".tar.zst")
+        val destination = File.createTempFile("runtime-l19-w27-out-", "").apply { delete() }
+        try {
+            archiveFile.writeBytes(compressedBytes)
+            val result = AndroidRuntimeArtifactVerifier.verifyAndExtractManifest(
+                validManifest,
+                archiveFile,
+                destination,
+            )
+            assertEquals(validManifest, result)
+            assertEquals(repeatedPayload.size, File(destination, "usr/local/bin/opl-android-studio").readBytes().size)
+            assertEquals("codex-l19-w27", File(destination, "opt/codex/bin/codex").readText())
+        } finally {
+            archiveFile.delete()
+            destination.deleteRecursively()
+        }
+    }
+
     private fun fixture(name: String): ByteArray =
         javaClass.getResourceAsStream("/runtime-v0.1.19/$name")!!.use { it.readBytes() }
 
