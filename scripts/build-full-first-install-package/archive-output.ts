@@ -112,12 +112,13 @@ export function createTarZst(
   const suffix = `${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}`;
   const tarPath = `${archivePath}.${suffix}.tar`;
   const tmpArchivePath = `${archivePath}.${suffix}.tmp`;
+  const hasExplicitOptions = options.level !== undefined || options.long !== undefined;
   const level = typeof options.level === 'number' && Number.isFinite(options.level)
     ? Math.trunc(options.level)
     : 19;
   const longWindow = typeof options.long === 'number' && Number.isFinite(options.long)
     ? Math.trunc(options.long)
-    : 27;
+    : (hasExplicitOptions ? 0 : 27);
   const zstdArgs = [
     '-q',
     '-T0',

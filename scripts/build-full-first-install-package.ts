@@ -5,7 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { materializeStudioOfficialProfileResources } from './studio-official-profile-resources.ts';
-import { prepareFleetBridgePayload, syncFleetBridgePayload } from './prepare-fleet-bridge-payload.ts';
+import {
+  prepareFleetBridgePayload,
+  syncFleetBridgePayload,
+  verifyFleetBridgePayload,
+} from './prepare-fleet-bridge-payload.ts';
 import { syncAppProductProfileToShell } from './app-product-profile.ts';
 import { resolveActiveShellPaths } from './app-shell-adapter.ts';
 import {
@@ -370,6 +374,10 @@ async function main() {
     timing.metadata.dmg_compression_level = process.env.ELECTRON_BUILDER_COMPRESSION_LEVEL;
     const builtApp = reusedStandardApp ?? findBuiltApp(options.guiRoot);
     syncFleetBridgePayload(builtApp, fleetBridgePayload);
+    verifyFleetBridgePayload(
+      path.join(builtApp, 'Contents', 'Resources'),
+      process.env.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD === 'true',
+    );
     const syncedSeed = syncOfflineSeedToBuiltApp(
       prepared.runtimeRoot,
       prepared.manifest,

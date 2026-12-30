@@ -350,7 +350,7 @@ jobs:
     environment: release-stable
     timeout-minutes: 60
     env:
-      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'false' }}
+      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'true' }}
     steps:
       - name: Checkout App repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -424,7 +424,7 @@ jobs:
               --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
               --platform darwin \
               --output-dir fleet-bridge-mac \
-              --cache-dir "$fleet_cache_dir" || true
+              --cache-dir "$fleet_cache_dir"
             if [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst" ] && [ -f "fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json" ]; then
               export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst"
               export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json"
@@ -926,7 +926,7 @@ jobs:
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_WINDOWS_X64_RUNNER_LABELS || '["windows-latest"]') }}
     timeout-minutes: 60
     env:
-      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'false' }}
+      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'true' }}
     steps:
       - name: Checkout App repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -975,7 +975,7 @@ jobs:
             node --experimental-strip-types scripts/fetch-fleet-bridge-embedded.ts \
               --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
               --platform win32 \
-              --output-dir fleet-bridge-win || true
+              --output-dir fleet-bridge-win
             if [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip" ] && [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json" ]; then
               export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip"
               export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json"
@@ -1551,7 +1551,7 @@ jobs:
     environment: release-stable
     timeout-minutes: 120
     env:
-      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'false' }}
+      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'true' }}
     steps:
       - name: Checkout App, Studio, and Framework
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2303,7 +2303,7 @@ jobs:
               --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
               --platform darwin \
               --output-dir "$RUNNER_TEMP/fleet-bridge-mac" \
-              --cache-dir "$fleet_cache_dir" || true
+              --cache-dir "$fleet_cache_dir"
             if [ -f "$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst" ] && [ -f "$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json" ]; then
               export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.tar.zst"
               export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$RUNNER_TEMP/fleet-bridge-mac/OPL-Fleet-Bridge-Embedded.manifest.json"
@@ -3716,7 +3716,7 @@ jobs:
     runs-on: ${{ fromJSON(vars.OPL_RELEASE_WINDOWS_X64_RUNNER_LABELS || '["windows-latest"]') }}
     timeout-minutes: 60
     env:
-      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'false' }}
+      OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD: ${{ vars.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD || 'true' }}
     steps:
       - name: Checkout App repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -3765,7 +3765,7 @@ jobs:
             node --experimental-strip-types scripts/fetch-fleet-bridge-embedded.ts \
               --repo "${OPL_FAMILY_OWNER}/opl-fleet-bridge" \
               --platform win32 \
-              --output-dir fleet-bridge-win || true
+              --output-dir fleet-bridge-win
             if [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip" ] && [ -f "fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json" ]; then
               export OPL_FLEET_BRIDGE_EMBEDDED_ARCHIVE="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.zip"
               export OPL_FLEET_BRIDGE_EMBEDDED_MANIFEST="$(pwd)/fleet-bridge-win/OPL-Fleet-Bridge-Windows-Embedded.manifest.json"

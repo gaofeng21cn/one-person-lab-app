@@ -32,24 +32,24 @@ import {
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-test('v1.0.0 Standard GA SemVer binds four-in-one display, updater, bundle, and tag identities', () => {
+test('v1.1.0 Standard GA SemVer binds four-in-one display, updater, bundle, and tag identities', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8')) as { version: string };
-  assert.equal(pkg.version, '1.0.0');
+  assert.equal(pkg.version, '1.1.0');
 
-  assert.deepEqual(resolveReleaseVersionIdentity('stable', '1.0.0'), {
+  assert.deepEqual(resolveReleaseVersionIdentity('stable', '1.1.0'), {
     channel: 'stable',
-    displayVersion: '1.0.0',
-    updaterVersion: '1.0.0',
-    tag: 'v1.0.0',
+    displayVersion: '1.1.0',
+    updaterVersion: '1.1.0',
+    tag: 'v1.1.0',
     revision: 0,
     legacyMachineVersion: false,
   });
-  assert.equal(encodeStableMachineVersion('1.0.0'), '1.0.0');
-  assert.doesNotThrow(() => assertReleaseVersionNotFuture('stable', '1.0.0', '2026-12-05'));
-  assert.doesNotThrow(() => assertUpdaterVersionMatchesDisplay('stable', '1.0.0', '1.0.0'));
+  assert.equal(encodeStableMachineVersion('1.1.0'), '1.1.0');
+  assert.doesNotThrow(() => assertReleaseVersionNotFuture('stable', '1.1.0', '2026-12-30'));
+  assert.doesNotThrow(() => assertUpdaterVersionMatchesDisplay('stable', '1.1.0', '1.1.0'));
   assert.deepEqual(resolveOplBuildVersions({}), {
-    displayVersion: '1.0.0',
-    updaterVersion: '1.0.0',
+    displayVersion: '1.1.0',
+    updaterVersion: '1.1.0',
   });
 });
 

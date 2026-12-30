@@ -223,6 +223,12 @@ test('Fleet Bridge integration stays open and lock-free across contracts, workfl
     const wfText = fs.readFileSync(path.join(appRoot, '.github', 'workflows', wf), 'utf8');
     assert.doesNotMatch(wfText, /--lock-file/);
     assert.match(wfText, /scripts\/fetch-fleet-bridge-embedded\.ts/);
+    assert.match(
+      wfText,
+      /OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD:\s*\$\{\{\s*vars\.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD\s*\|\|\s*'true'\s*\}\}/,
+    );
+    assert.doesNotMatch(wfText, /OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD:\s*\$\{\{\s*vars\.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD\s*\|\|\s*'false'\s*\}\}/);
+    assert.doesNotMatch(wfText, /fetch-fleet-bridge-embedded\.ts[\s\S]{0,240}?\|\|\s*true/);
   }
   const installerText = fs.readFileSync(path.join(appRoot, 'install.sh'), 'utf8');
   const fnBlock = /install_fleet_bridge\(\)\s*\([\s\S]*?\n\)/.exec(installerText)?.[0] ?? '';

@@ -393,6 +393,10 @@ function main() {
     ...(values.tag ? { tag: values.tag } : {}),
   });
   process.stdout.write(`${JSON.stringify(result)}\n`);
+  if (result.status === 'unavailable' && process.env.OPL_REQUIRE_FLEET_BRIDGE_PAYLOAD === 'true') {
+    console.error(`Required Fleet Bridge payload is unavailable: ${result.reason}`);
+    process.exitCode = 1;
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
