@@ -49,7 +49,7 @@
 - 确认仓库能使用适合目标操作系统和架构的 GitHub 托管 Runner。评估队列、相同制品的实际传输时间和托管池的计费条件。 [GitHub 托管 Runner](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners)
 - **职责切分**：
   - **控制面 / 测试 / Docker 构建 / Linux & Windows 编译 / 摘要封印 / GitHub Release 写入**：全部默认使用 GitHub 托管池（如 `ubuntu-latest`、`windows-latest`），允许通过仓库变量覆盖。
-  - **macOS 构建、Developer ID 签名与 Apple 公证**：**默认直接选 `macos-latest`**（即使线上存在在线自托管 macOS Runner 也不主动抢占本地带宽）；仅当托管池发生已知网络故障或需要大盘应急时，才显式配置仓库变量 `OPL_MACOS_RELEASE_RUNNER=opl-release-macos-arm64`（见 [macos-release-runner.ts](../../../scripts/macos-release-runner.ts)）或 `OPL_FULL_BUILD_RUNNER=macos-15-xlarge` 切入自有池。
+  - **macOS 构建、Developer ID 签名与 Apple 公证**：**默认直接选 `macos-latest`**（即使线上存在在线自托管 macOS Runner 也不主动抢占本地带宽）；仅当托管池发生已知网络故障或需要大盘应急时，才显式配置仓库变量 `OPL_MACOS_RELEASE_RUNNER=opl-release-macos-arm64`（见 [release-stable.yml](../../../.github/workflows/release-stable.yml)）或 `OPL_FULL_BUILD_RUNNER=macos-15-xlarge` 切入自有池。
   - **硬件虚拟化门禁（Tart clean-VM）**：专用标签（如 `["self-hosted", "macOS", "ARM64", "opl-cert-mac-tart"]`）**只运行必须真机虚拟化的 Clean-VM 任务**，不兼职前端/npm 预热或常规编译，做到单向下行拉取包体、零 GB 级上行。
 
 ### 标准 2：远端 `actions/cache` 与自托管本地盘严格隔离
@@ -60,7 +60,7 @@
   continue-on-error: true
   timeout-minutes: 5
   ```
-- **自托管节点改用本机持久化目录 + 内容寻址校验**：利用 Runner 常驻硬盘的 `${{ runner.tool_cache }}` 或固定只读目录暂存已按 `sha256` 校验过的外部 tarball / runtime 资产（详见 [opl-first-run-vm.yml](../../../.github/workflows/opl-first-run-vm.yml)），命中即 `0 秒` 复用，彻底绕开远端 Cache 上传下载。
+- **自托管节点改用本机持久化目录 + 内容寻址校验**：利用 Runner 常驻硬盘的 `${{ runner.tool_cache }}` 或固定只读目录暂存已按 `sha256` 校验过的外部 tarball / runtime 资产（详见 [ci.yml](../../../.github/workflows/ci.yml)），命中即 `0 秒` 复用，彻底绕开远端 Cache 上传下载。
 - **`setup-bun` / `setup-node` 关闭自托管远端缓存**：参考 `no-cache: ${{ runner.environment == 'self-hosted' }}`。
 
 ### 标准 3：已压缩制品上传选用 `compression-level: 0`
@@ -98,7 +98,7 @@
    <string>--dns-result-order=ipv4first</string>
    ```
    变更后执行 `plutil -lint` 校验并通过 `launchctl bootout` / `launchctl bootstrap` 重载生效。
-2. **显式传递临时钥匙串路径**（规避无桌面解锁或锁屏态下 `default keychain locked`）：凡是把凭据写入独立 `--keychain "$RUNNER_TEMP/opl-build.keychain-db"` 的步骤，调用 `xcrun notarytool submit/wait/info --keychain-profile ...` 时必须同步显式传入 `--keychain`（参见 [notarize-macos-dmg.ts](../../../scripts/notarize-macos-dmg.ts) 与 [_build-reusable.yml](../../../.github/workflows/_build-reusable.yml)）。
+2. **显式传递临时钥匙串路径**（规避无桌面解锁或锁屏态下 `default keychain locked`）：凡是把凭据写入独立 `--keychain "$RUNNER_TEMP/opl-build.keychain-db"` 的步骤，调用 `xcrun notarytool submit/wait/info --keychain-profile ...` 时必须同步显式传入 `--keychain`（参见 [notarize-macos-dmg.ts](../../../scripts/notarize-macos-dmg.ts) 与 [release-stable.yml](../../../.github/workflows/release-stable.yml)）。
 3. **标签隔离**：日常自托管 VM 测试机器只挂 `["self-hosted", "macOS", "ARM64", "opl-cert-mac-tart"]`，不额外挂载重型编译池标签，除非明确要开启本地容灾构建。
 
 ### 标准 6：开发机兼任自托管节点的本地优先与 24/7 宿主机基线

@@ -240,7 +240,7 @@ been refreshed.
 
 ## Standalone workflow
 
-[`docker-webui-clean-vm.yml`](../../../.github/workflows/docker-webui-clean-vm.yml)
+[`release-webui.yml`](../../../.github/workflows/release-webui.yml)
 is a manual diagnostic producer with read-only repository permissions. Choose
 `platform=linux` on a clean hosted Ubuntu runner, or `platform=windows` on a
 disposable self-hosted Windows machine with Docker Desktop and WSL 2. Bind an

@@ -52,9 +52,9 @@ The page is a coordinator and projection surface; it does not
 become a second Package registry, updater, credential store, or knowledge base.
 
 The machine contract is
-[`contracts/app-gui-product-contract.json#pages.app_management`](../../../contracts/app-gui-product-contract.json)
+[`contracts/app-gui-product-contract.json#pages.app_management`](../../../contracts/app-product-profile.json)
 and its page-state entry is
-[`contracts/app-page-state-matrix.json#pages[id=app_management]`](../../../contracts/app-page-state-matrix.json).
+[`contracts/app-page-state-matrix.json#pages[id=app_management]`](../../../contracts/app-product-profile.json).
 Software and Updates are primary sections. Software Sources is a management entry.
 The routes remain addressable with `?section=applications`, `?section=updates`,
 `?section=sources`, and the compatibility redirect `?section=resources`. Desktop branded

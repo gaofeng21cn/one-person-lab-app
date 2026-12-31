@@ -85,7 +85,7 @@ recovery obligations are closed.
 ## Updater Qualification
 
 The current Windows updater qualification entry is
-[`windows-updater-upgrade-vm-preflight.yml`](../../../../.github/workflows/windows-updater-upgrade-vm-preflight.yml).
+[`release-stable.yml`](../../../../.github/workflows/release-stable.yml).
 Its policy is owned by
 [`app-release-channel.json`](../../../../contracts/app-release-channel.json),
 under `release_platform_matrix.desktop_platform_additive_follower.windows_x64_updater_assets.upgrade_vm_qualification`.

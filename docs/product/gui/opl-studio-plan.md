@@ -150,7 +150,7 @@ Codex 原生线程、Framework runtime/Package/credentials、Workspace source �
 ## Canonical References
 
 - [`app-product-profile.json`](../../../contracts/app-product-profile.json) 的 `delivery_topology`
-- [`app-gui-product-contract.json`](../../../contracts/app-gui-product-contract.json) 的 `ui_composition`
+- [`app-gui-product-contract.json`](../../../contracts/app-product-profile.json) 的 `ui_composition`
 - [`app-shell-adapter.json`](../../../contracts/app-shell-adapter.json) 的 candidate、carrier evidence 与 Application Host adapter 合同
 - [`app-release-channel.json`](../../../contracts/app-release-channel.json) 的 shell transition policy
 - [`gui-shell-candidates.md`](gui-shell-candidates.md) 的 active/candidate selection

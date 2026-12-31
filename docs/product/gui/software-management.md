@@ -2,7 +2,7 @@
 
 Owner: `one-person-lab-app`
 State: `active`
-Machine contract: [`pages.app_management`](../../../contracts/app-gui-product-contract.json)
+Machine contract: [`pages.app_management`](../../../contracts/app-product-profile.json)
 
 软件中心让用户直接回答四个问题：有哪些软件、如何开始使用、已经装了什么、哪些可以更新。
 MiniApp 的管理与工作入口按

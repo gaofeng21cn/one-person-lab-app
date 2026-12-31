@@ -30,7 +30,7 @@ OPL App 严格执行**“同源构建、同摘要晋升（Build Once, Promote Sa
 npm test
 npm run typecheck:release
 npm run validate:workflows
-OPL_APP_SHELL_ROOT=/Users/gaofeng/workspace/opl-studio npm run test:release
+OPL_APP_SHELL_ROOT=../opl-studio npm run test:release
 ```
 
 说明：

@@ -2,7 +2,7 @@
 
 Owner: `one-person-lab-app`
 State: `active`
-Contracts: [`opl-app-contributions.schema.json`](../../../contracts/opl-app-contributions.schema.json), [`app-plugin-composition-taxonomy.json`](../../../contracts/app-plugin-composition-taxonomy.json), [`app-gui-product-contract.json`](../../../contracts/app-gui-product-contract.json)
+Contracts: [`opl-app-contributions.schema.json`](../../../contracts/opl-app-contributions.schema.json), [`app-plugin-composition-taxonomy.json`](../../../contracts/app-plugin-composition-taxonomy.json), [`app-gui-product-contract.json`](../../../contracts/app-product-profile.json)
 
 本文件定义 OPL App 理想形态的唯一设计宪法、插件 UI 与设置接入三级规范、软件中心统一心智模型，以及分阶段演进与验收标准。已有边界与分层见 [DSH 插件与 OPL 设置归属](dsh-plugin-and-settings-map.md)、[OPL App 插件组合与仓库边界](plugin-composition-map.md)、[软件中心](software-management.md) 与 [分层更新模型](../managed-update-three-layer.md)。
 

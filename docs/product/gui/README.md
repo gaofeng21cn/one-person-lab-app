@@ -26,7 +26,7 @@ State: `active`
 | --- | --- | --- |
 | Agent 原生应用与 MiniApp | [Framework 标准](https://github.com/gaofeng21cn/one-person-lab/blob/main/docs/policies/agent-native-app-policy.md) · [App 宿主](../../mcp-apps/SPEC.md) · [MiniApp 管理与工作台](miniapp-management.md) · [OPL Apps family 视觉契约](../../../contracts/opl-apps-miniapp-visual-contract.json) | Framework 持有共用技术标准；App 持有导航、人机交接与 UI 验收 |
 | MiniApp 管理与工作台 | [MiniApp 管理与工作台](miniapp-management.md) | App 持有 MiniApp 身份、管理入口、切换入口和运行面边界；Studio 负责实现 |
-| 软件中心 | [软件管理](software-management.md) · [Settings Control Center](settings-control-center.md#application-management-surface) · [`app_management` product contract](../../../contracts/app-gui-product-contract.json) | App 统一编排 Package、更新与资料与连接 projection；各 owner 保持生命周期、知识和凭证真相 |
+| 软件中心 | [软件管理](software-management.md) · [Settings Control Center](settings-control-center.md#application-management-surface) · [`app_management` product contract](../../../contracts/app-product-profile.json) | App 统一编排 Package、更新与资料与连接 projection；各 owner 保持生命周期、知识和凭证真相 |
 | Settings | [Control Center](settings-control-center.md) | [Active gaps](../../active/app-ideal-state-gap-plan.md) |
 | Runtime | [动态任务中心](runtime-overview-redesign.md) | [Package migration](../../active/opl-package-platform-composition-migration.md) |
 | 首次启动 | [First-run setup](first-run-setup-workspace.md) | [Conformance](shell-conformance-matrix.md) |
@@ -51,5 +51,5 @@ Runtime 专题及 `app-runtime-bridge.json`。
 
 Contract、Source、Pixel、Install、Release 分别回答不同问题。旧像素与安装 evidence 只证明
 它们记录的 cohort，不通过改 SHA、文案或时间变成当前证据（历史记录留存于 Git 历史）。
-当前视觉基线以 [`app-gui-visual-reference-cohort.json`](../../../contracts/app-gui-visual-reference-cohort.json) 为准。
+当前视觉基线以 [`app-gui-visual-source-cohort.json`](../../../contracts/app-gui-visual-source-cohort.json) 为准。
 维护生命周期见 [文档治理](../../docs_portfolio_consolidation.md)。

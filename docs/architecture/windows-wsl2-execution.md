@@ -5,7 +5,7 @@ Purpose: explain the current Windows desktop execution boundary and its owners.
 State: active reference.
 
 The Windows desktop execution boundary is active in
-[`app-windows-wsl2-execution.json`](../../contracts/app-windows-wsl2-execution.json).
+[`app-windows-bootstrap-pins.json`](../../contracts/app-windows-bootstrap-pins.json).
 Windows runs Electron, provisioning and explicit host integration. A dedicated
 `OPL-Linux` WSL2 distribution runs the Studio Node Host, Codex and Framework. The earlier
 exploration and proposed phases have been superseded by this contract and the

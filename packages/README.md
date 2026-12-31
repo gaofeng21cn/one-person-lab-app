@@ -1,33 +1,13 @@
-# App-Owned Packages
+# App-Owned Packages & External Capability Boundaries
 
-This directory contains independently installable capability Packages whose
-source owner is One Person Lab App. It is not the complete list of plugins used
-by the application. The App marketplace publishes these local source subtrees
-through [its native carrier manifest](../.agents/plugins/marketplace.json).
+Following OPL Portfolio domain consolidation (`opl.package.v2`), independently installable capability Packages live in their dedicated domain owner repositories rather than in-tree source subtrees under `packages/`.
 
-The current Package is [OPL Channel Weixin](opl-channel-weixin/README.md).
-Its [Package descriptor](opl-channel-weixin/opl-package.json) defines its
-entrypoint, contributions, carrier and ownership boundary.
+- **Software Center Admission & Catalog Source**: [`../contracts/app-software-catalog-source.json`](../contracts/app-software-catalog-source.json)
+- **Plugin & Extension Composition Taxonomy**: [`../contracts/app-plugin-composition-taxonomy.json`](../contracts/app-plugin-composition-taxonomy.json)
+- **Unified Product Profile**: [`../contracts/app-product-profile.json`](../contracts/app-product-profile.json)
 
-This is the current App-owned Package source in this repository. It is not the only independent Package source in OPL: Framework descriptors point to domain owner repositories. Those domain Packages are Framework capabilities, not DSH Host plugins.
-
-Other plugin implementations live with their owning component:
-
-| Component | Source location | Delivery |
+| Component | Source Location | Delivery |
 | --- | --- | --- |
-| Studio Host/Client plugins | `opl-studio/plugins/<plugin-id>/`; implementation in each package src/ | Published independently through the DSH plugin channel; resolved by the active profile and official `dsh.client` graph |
-| AppWebEntry boot shell | `opl-studio/src/main.tsx` and carrier files | Built into the App/Shell release |
-| DSH UI dependencies | Studio npm dependencies and pinned official vendor sources under `shells/opl-studio/vendor/deepseek-harness/` | Built into the App/Shell release |
-| Framework services | `one-person-lab/src/host/` and `one-person-lab/packages/` | Framework runtime |
-| Domain Agent/capability Packages | The corresponding domain repository and its declared plugin source subtree | The configured native Package carrier |
-
-Use the [plugin organization reference](../docs/product/gui/dsh-plugin-and-settings-map.md#0-源码安装位置与开发归口)
-for physical installation paths and development routing. The active Shell
-checkout is selected by [the App Shell contract](../contracts/app-shell-adapter.json),
-not by the presence of a sibling checkout.
-
-Add a Package here only when App owns the capability itself. Keep domain logic
-in its domain repository and Shell adapters in Studio. Each independently
-installable Package must use its owner-maintained descriptor and native carrier
-metadata; do not add an App-local copy of the global Package registry, installed
-versions or lifecycle state. Framework supplies those projections.
+| Domain & Utility Capability Packages (`opl.package.v2`) | Dedicated owner repositories registered in [`app-software-catalog-source.json`](../contracts/app-software-catalog-source.json) | Published as immutable GHCR OCI packages and projected into Software Center / Codex carrier |
+| Studio Host/Client Plugins | `opl-studio/plugins/<plugin-id>/` | Published through the Studio plugin channel and resolved by [`app-product-profile.json`](../contracts/app-product-profile.json) |
+| AppWebEntry Boot Shell | `opl-studio/src/main.tsx` and carrier files | Built directly into the 5-platform App/Shell release ([`app-five-platform-packaging-ssot.json`](../contracts/app-five-platform-packaging-ssot.json)) |

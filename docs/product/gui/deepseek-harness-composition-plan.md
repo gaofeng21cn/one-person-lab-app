@@ -166,7 +166,7 @@ Repository relationship、candidate role 和 adoption 只维护在
 ## Canonical References
 
 - [`app-product-profile.json`](../../../contracts/app-product-profile.json) 的 `delivery_topology`
-- [`app-gui-product-contract.json`](../../../contracts/app-gui-product-contract.json) 的 `ui_composition`
+- [`app-gui-product-contract.json`](../../../contracts/app-product-profile.json) 的 `ui_composition`
 - [`app-shell-adapter.json`](../../../contracts/app-shell-adapter.json) 的 `opl-studio` candidate 与 `application_host` adapter 合同
 - [`opl-studio-plan.md`](opl-studio-plan.md) 的产品角色、adoption 与仓库关系
 - [`gui-shell-candidates.md`](gui-shell-candidates.md) 的 active/candidate Shell 选择

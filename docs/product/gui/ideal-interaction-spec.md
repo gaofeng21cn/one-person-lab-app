@@ -319,8 +319,8 @@ owner，成功后的 readback 失败也不能重发已成功动作。确认必�
 安装更新仍在软件中心与设置运行维护对应入口，Base/Package lifecycle 由 Framework 与原生 carrier 持有，工作台不接管。
 上述是产品目标；知识管理、网站管理与真人 ASR 的完成度仍须各 owner 的真实路径证据。
 机器边界与状态验收复用
-[`package_app_contributions`](../../../contracts/app-gui-product-contract.json#framework_surfaces)
-和 [`package_contribution`](../../../contracts/app-page-state-matrix.json)，不另立功能真源。
+[`package_app_contributions`](../../../contracts/app-product-profile.json#framework_surfaces)
+和 [`package_contribution`](../../../contracts/app-product-profile.json)，不另立功能真源。
 
 ## Environment Floating Details 与 Advanced Surfaces
 

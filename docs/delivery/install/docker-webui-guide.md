@@ -14,7 +14,7 @@ Markdown, or smoke gate runbook.
 
 ## SSOT Roles
 
-- Machine policy: [`../../../contracts/app-install-exposure-policy.json`](../../../contracts/app-install-exposure-policy.json)
+- Machine policy: [`../../../contracts/app-five-platform-packaging-ssot.json`](../../../contracts/app-five-platform-packaging-ssot.json)
   owns installer surface, data mounts, Access key transport, startup diagnostics, and
   false-ready boundaries.
 - Operator guide: this file owns the maintainer-facing install route and points
