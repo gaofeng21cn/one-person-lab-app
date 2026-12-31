@@ -87,6 +87,8 @@ concurrency:
   group: opl-stable-release-${{ inputs.targets || 'all' }}
   cancel-in-progress: false
 
+
+env:
   BUN_INSTALL_REGISTRY: https://registry.npmjs.org/
 
 jobs:
