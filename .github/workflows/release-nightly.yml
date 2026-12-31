@@ -36,8 +36,6 @@ permissions:
   contents: read
   actions: read
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 concurrency:
   group: ${{ github.event_name == 'schedule' && vars.OPL_RELEASE_CENTRAL_DAILY == 'true' && format('opl-nightly-skipped-{0}', github.run_id) || 'opl-standard-nightly' }}
@@ -464,3 +462,4 @@ jobs:
           path: ${{ runner.temp }}/release-receipt.json
           overwrite: true
           if-no-files-found: error
+          retention-days: 14

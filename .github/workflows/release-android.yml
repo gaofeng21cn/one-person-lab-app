@@ -117,8 +117,6 @@ concurrency:
   group: opl-android-release-${{ inputs.version || github.ref }}
   cancel-in-progress: false
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   build-android:
@@ -227,6 +225,7 @@ jobs:
             android/app/build/outputs/apk/release/Android-SHA256SUMS.txt
           if-no-files-found: warn
 
+          retention-days: 14
   build-android-runtime:
     name: Build, Smoke & Sign Linux ARM64 Zstd Runtime
     if: ${{ !inputs.prebuilt_in_current_run && (inputs.source_run_id || '') == '' && (inputs.build_runtime || inputs.targets == 'runtime') && ((inputs.targets || 'all') == 'all' || inputs.targets == 'runtime') }}
@@ -428,6 +427,7 @@ jobs:
             android-runtime-out/opl-studio-android-*-linux-arm64.tar.zst.json.sig
           if-no-files-found: warn
 
+          retention-days: 14
   publish-android:
     name: Publish Android APK & Signed Runtime to GitHub Release
     needs: [build-android, build-android-runtime]
