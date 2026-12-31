@@ -34,14 +34,27 @@ import {
 
 const appRoot = path.resolve(import.meta.dirname, '..', '..', '..');
 
+let cachedDevRepoTemplate: string | null = null;
+test.after(() => {
+  if (cachedDevRepoTemplate) {
+    fs.rmSync(cachedDevRepoTemplate, { recursive: true, force: true });
+    cachedDevRepoTemplate = null;
+  }
+});
+
 function createDevelopmentRepo() {
+  if (!cachedDevRepoTemplate) {
+    const seed = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-manual-source-seed-'));
+    execFileSync('git', ['init', '-q', '--initial-branch=main'], { cwd: seed });
+    execFileSync('git', ['config', 'user.name', 'OPL Test'], { cwd: seed });
+    execFileSync('git', ['config', 'user.email', 'opl-test@example.invalid'], { cwd: seed });
+    fs.writeFileSync(path.join(seed, 'source.txt'), 'initial\n');
+    execFileSync('git', ['add', 'source.txt'], { cwd: seed });
+    execFileSync('git', ['commit', '-q', '-m', 'initial'], { cwd: seed });
+    cachedDevRepoTemplate = seed;
+  }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-manual-source-snapshot-'));
-  execFileSync('git', ['init', '--initial-branch=main'], { cwd: root });
-  execFileSync('git', ['config', 'user.name', 'OPL Test'], { cwd: root });
-  execFileSync('git', ['config', 'user.email', 'opl-test@example.invalid'], { cwd: root });
-  fs.writeFileSync(path.join(root, 'source.txt'), 'initial\n');
-  execFileSync('git', ['add', 'source.txt'], { cwd: root });
-  execFileSync('git', ['commit', '-m', 'initial'], { cwd: root });
+  fs.cpSync(cachedDevRepoTemplate, root, { recursive: true });
   return root;
 }
 
