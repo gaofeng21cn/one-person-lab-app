@@ -42,7 +42,7 @@ test('validateWorkflows rejects Bash 4+ case-modification expansions incompatibl
   try {
     fs.mkdirSync(path.join(tmpDir, '.github', 'workflows'), { recursive: true });
     fs.copyFileSync(path.join(appRoot, '.opl-release.json'), path.join(tmpDir, '.opl-release.json'));
-    for (const name of ['ci.yml', 'release-nightly.yml', 'release-webui.yml', 'release-android.yml']) {
+    for (const name of ['ci.yml', 'release-nightly.yml', 'release-webui.yml', 'release-android.yml', 'cleanup-pr-caches.yml', 'dependabot-auto-merge.yml']) {
       fs.writeFileSync(path.join(tmpDir, '.github', 'workflows', name), 'name: stub\non: workflow_dispatch\njobs: {}\n');
     }
     fs.writeFileSync(
