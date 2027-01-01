@@ -20,7 +20,7 @@ concurrency:
 jobs:
   validate:
     name: Source, types, and workflow validation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
       - name: Checkout App repo
@@ -45,7 +45,7 @@ jobs:
 
   release-tests:
     name: Release and integration tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
       - name: Checkout App repo
