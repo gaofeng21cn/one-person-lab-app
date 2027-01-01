@@ -447,7 +447,10 @@ class AndroidLocalRuntimeManager(context: Context) {
     )
 
     @Synchronized
-    fun stop(): LocalRuntimeSnapshot {
+    fun stop(expectedGeneration: Long? = null): LocalRuntimeSnapshot {
+        if (expectedGeneration != null && expectedGeneration != instanceGeneration) {
+            return current
+        }
         stoppingByUser = true
         val running = process
         if (running != null) instanceGeneration++

@@ -138,6 +138,7 @@ class OplAppUpdater(
     private data class ChannelCarrierResult(
         val candidate: Pair<OplSemVer, OplAppReleaseInfo>,
         val isRollbackPin: Boolean,
+        val channelEpoch: Long? = null,
     )
 
     private data class FeedCheckResult(
@@ -161,10 +162,18 @@ class OplAppUpdater(
         if (channel != null) {
             val channelResult = runCatching { checkViaChannelManifest(channel) }.getOrNull()
             if (channelResult != null) {
-                succeededAny = true
-                latestTagSeen = channelResult.candidate.second.tag
-                best = channelResult.candidate
-                channelRollbackPinned = channelResult.isRollbackPin
+                channelResult.channelEpoch?.let { epoch -> OplUpdateChannelStore.recordEpoch(appContext, channel, epoch) }
+                val candidate = channelResult.candidate
+                val isNewer = if (channelResult.isRollbackPin) {
+                    candidate.second.expectedSha256 != null && formatVersion(candidate.first) != currentVersionName
+                } else {
+                    isCandidateNewer(currentSemVer, currentVersionName, candidate.first, candidate.second.tag)
+                }
+                return if (isNewer) {
+                    OplAppUpdateCheckResult.UpdateAvailable(currentVersionName, candidate.second)
+                } else {
+                    OplAppUpdateCheckResult.UpToDate(currentVersionName, candidate.second.tag)
+                }
             }
         }
 
@@ -297,7 +306,9 @@ class OplAppUpdater(
     private fun checkViaChannelManifest(
         channel: OplUpdateChannel,
     ): ChannelCarrierResult? {
+        val minEpoch = OplUpdateChannelStore.readEpoch(appContext, channel)
         var lastErr: Throwable? = null
+        var bestResult: ChannelCarrierResult? = null
         for ((base, label) in listOf(CN_MIRROR_BASE_URL to SOURCE_CN_MIRROR, MIRROR_BASE_URL to SOURCE_MIRROR)) {
             val manifestResult = runCatching {
                 fetchAllowlistedBytes(
@@ -313,9 +324,9 @@ class OplAppUpdater(
                 continue
             }
             val manifestBytes = manifestResult.getOrThrow()
-            val pointer = OplUpdateChannelStore.parseAndroidCarrierPointer(manifestBytes, channel) ?: return null
-            if (pointer.apkAsset != EXPECTED_ASSET) return null
-            val semVer = OplSemVer.parse(pointer.displayVersion) ?: OplSemVer.parse(pointer.releaseTag) ?: return null
+            val pointer = OplUpdateChannelStore.parseAndroidCarrierPointer(manifestBytes, channel, minEpoch) ?: continue
+            if (pointer.apkAsset != EXPECTED_ASSET) continue
+            val semVer = OplSemVer.parse(pointer.displayVersion) ?: OplSemVer.parse(pointer.releaseTag) ?: continue
             val cnUrl = "$CN_MIRROR_BASE_URL${pointer.mirrorBasePath}/${pointer.apkAsset}"
             val hkUrl = "$MIRROR_BASE_URL${pointer.mirrorBasePath}/${pointer.apkAsset}"
             val ghUrl = "https://github.com/$REPO/releases/download/${pointer.releaseTag}/${pointer.apkAsset}"
@@ -335,8 +346,16 @@ class OplAppUpdater(
                 sourceLabel = label,
                 alternateDownloadUrls = listOf(ghUrl),
             )
-            return ChannelCarrierResult(candidate = candidate, isRollbackPin = pointer.isRollbackPin)
+            val result = ChannelCarrierResult(
+                candidate = candidate,
+                isRollbackPin = pointer.isRollbackPin,
+                channelEpoch = pointer.channelEpoch,
+            )
+            if (bestResult == null || (result.channelEpoch ?: -1L) > (bestResult.channelEpoch ?: -1L)) {
+                bestResult = result
+            }
         }
+        if (bestResult != null) return bestResult
         if (lastErr != null) throw lastErr
         return null
     }

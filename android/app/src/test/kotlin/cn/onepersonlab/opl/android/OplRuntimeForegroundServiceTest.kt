@@ -176,5 +176,39 @@ class OplRuntimeForegroundServiceTest {
         // Explicit startId takes precedence; startId == 0 falls back to latestStartId for stopSelfResult.
         assertEquals(7, OplRuntimeForegroundService.resolveStopStartId(0, 7))
         assertEquals(5, OplRuntimeForegroundService.resolveStopStartId(5, 7))
+
+        // INV-S02-06: health-failure stop must be fenced by generation, finishing, and transferActive.
+        assertTrue(
+            OplRuntimeForegroundService.shouldStopAfterHealthFailure(
+                expectedGeneration = gen2,
+                activeGeneration = gen2,
+                finishing = false,
+                transferActive = false,
+            ),
+        )
+        assertFalse(
+            OplRuntimeForegroundService.shouldStopAfterHealthFailure(
+                expectedGeneration = gen1,
+                activeGeneration = gen2,
+                finishing = false,
+                transferActive = false,
+            ),
+        )
+        assertFalse(
+            OplRuntimeForegroundService.shouldStopAfterHealthFailure(
+                expectedGeneration = gen2,
+                activeGeneration = gen2,
+                finishing = false,
+                transferActive = true,
+            ),
+        )
+        assertFalse(
+            OplRuntimeForegroundService.shouldStopAfterHealthFailure(
+                expectedGeneration = gen2,
+                activeGeneration = gen2,
+                finishing = true,
+                transferActive = false,
+            ),
+        )
     }
 }

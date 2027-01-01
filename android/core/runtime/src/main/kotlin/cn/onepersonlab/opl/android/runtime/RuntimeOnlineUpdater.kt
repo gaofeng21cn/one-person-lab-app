@@ -64,37 +64,36 @@ object RuntimeOnlineUpdater {
     private data class ChannelRuntimeResult(
         val candidate: RuntimeOnlineCandidate,
         val isRollbackPin: Boolean,
+        val channelEpoch: Long? = null,
     )
 
     internal fun pickPreferredCandidate(
         channelCandidate: RuntimeOnlineCandidate?,
         mirrorCandidate: RuntimeOnlineCandidate?,
-        isChannelRollbackPin: Boolean = false,
+        @Suppress("UNUSED_PARAMETER") isChannelRollbackPin: Boolean = false,
     ): RuntimeOnlineCandidate? {
-        if (channelCandidate != null && isChannelRollbackPin) return channelCandidate
-        if (channelCandidate == null) return mirrorCandidate
-        if (mirrorCandidate == null) return channelCandidate
-        return if (compareStudioVersion(mirrorCandidate.manifest.studioVersion, channelCandidate.manifest.studioVersion) > 0) {
-            mirrorCandidate
-        } else {
-            channelCandidate
-        }
+        // An authoritative channel manifest decision must never be overridden by Atom/HTML feeds.
+        if (channelCandidate != null) return channelCandidate
+        return mirrorCandidate
     }
 
     fun checkLatest(
         currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
         channel: OplUpdateChannel = OplUpdateChannel.CANARY,
+        minChannelEpoch: Long = 0L,
+        onChannelEpochObserved: ((Long) -> Unit)? = null,
     ): RuntimeOnlineCandidate? {
-        val channelResult = runCatching { checkChannelManifest(currentActive, channel) }.getOrNull()
-        if (channelResult != null && channelResult.isRollbackPin) {
+        val channelResult = runCatching { checkChannelManifest(currentActive, channel, minChannelEpoch) }.getOrNull()
+        if (channelResult != null) {
+            channelResult.channelEpoch?.let { epoch -> onChannelEpochObserved?.invoke(epoch) }
             return channelResult.candidate
         }
 
         val mirrorResult = runCatching { checkPrimaryMirror(currentActive, channel.includePrereleases) }
         val bestEdge = pickPreferredCandidate(
-            channelCandidate = channelResult?.candidate,
+            channelCandidate = null,
             mirrorCandidate = mirrorResult.getOrNull(),
-            isChannelRollbackPin = channelResult?.isRollbackPin == true,
+            isChannelRollbackPin = false,
         )
         if (bestEdge != null) return bestEdge
 
@@ -155,7 +154,9 @@ object RuntimeOnlineUpdater {
     private fun checkChannelManifest(
         currentActive: AndroidRuntimeArtifactVerifier.Manifest?,
         channel: OplUpdateChannel,
+        minChannelEpoch: Long = 0L,
     ): ChannelRuntimeResult? {
+        var bestResult: ChannelRuntimeResult? = null
         for ((base, label) in listOf(CN_MIRROR_BASE_URL to SOURCE_CN_MIRROR, MIRROR_BASE_URL to SOURCE_MIRROR)) {
             val manifestBytes = runCatching {
                 fetchBytes(
@@ -164,7 +165,7 @@ object RuntimeOnlineUpdater {
                     accept = "application/json",
                 )
             }.getOrNull() ?: continue
-            val pointer = OplUpdateChannelStore.parseAndroidRuntimePointer(manifestBytes, channel) ?: return null
+            val pointer = OplUpdateChannelStore.parseAndroidRuntimePointer(manifestBytes, channel, minChannelEpoch) ?: continue
             val mirrorBase = "$base${pointer.mirrorBasePath}"
             val altMirrorBase = "${if (base == CN_MIRROR_BASE_URL) MIRROR_BASE_URL else CN_MIRROR_BASE_URL}${pointer.mirrorBasePath}"
             val fallbackBase = githubReleaseDownloadBase(PRIMARY_REPO, pointer.releaseTag)
@@ -181,11 +182,18 @@ object RuntimeOnlineUpdater {
                 alternateArchiveUrls = listOf("$fallbackBase/${pointer.archiveAsset}"),
             ) ?: continue
             if (!candidate.manifest.artifactSha256.equals(pointer.archiveSha256, ignoreCase = true)) {
-                return null
+                continue
             }
-            return ChannelRuntimeResult(candidate = candidate, isRollbackPin = pointer.isRollbackPin)
+            val result = ChannelRuntimeResult(
+                candidate = candidate,
+                isRollbackPin = pointer.isRollbackPin,
+                channelEpoch = pointer.channelEpoch,
+            )
+            if (bestResult == null || (result.channelEpoch ?: -1L) > (bestResult.channelEpoch ?: -1L)) {
+                bestResult = result
+            }
         }
-        return null
+        return bestResult
     }
 
     private fun githubReleaseDownloadBase(repo: String, tag: String): String =

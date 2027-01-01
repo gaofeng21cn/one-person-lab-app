@@ -42,6 +42,7 @@ data class AndroidCarrierChannelPointer(
     val mirrorBasePath: String,
     val prerelease: Boolean,
     val isRollbackPin: Boolean = false,
+    val channelEpoch: Long? = null,
 )
 
 data class AndroidRuntimeChannelPointer(
@@ -57,11 +58,13 @@ data class AndroidRuntimeChannelPointer(
     val mirrorBasePath: String,
     val prerelease: Boolean,
     val isRollbackPin: Boolean = false,
+    val channelEpoch: Long? = null,
 )
 
 object OplUpdateChannelStore {
     private const val PREFS_NAME = "opl_update_prefs"
     private const val KEY_CHANNEL = "update_channel"
+    private const val KEY_EPOCH_PREFIX = "channel_epoch_"
     private const val MANIFEST_SCHEMA = "opl_channel_manifest.v1"
     private const val MAX_CHANNEL_MANIFEST_BYTES = 256 * 1024
     private val HEX64_RE = Regex("^[0-9a-f]{64}$")
@@ -86,6 +89,40 @@ object OplUpdateChannelStore {
         }
     }
 
+    fun readEpoch(context: Context, channel: OplUpdateChannel): Long = runCatching {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong("$KEY_EPOCH_PREFIX${channel.id}", 0L)
+            .coerceAtLeast(0L)
+    }.getOrDefault(0L)
+
+    fun recordEpoch(context: Context, channel: OplUpdateChannel, epoch: Long) {
+        if (epoch < 0L) return
+        runCatching {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val current = prefs.getLong("$KEY_EPOCH_PREFIX${channel.id}", 0L)
+            if (epoch > current) {
+                prefs.edit().putLong("$KEY_EPOCH_PREFIX${channel.id}", epoch).apply()
+            }
+        }
+    }
+
+    fun isEpochAcceptable(incomingEpoch: Long?, localEpoch: Long): Boolean {
+        if (incomingEpoch == null) {
+            // Allow legacy manifests only before any channel_epoch has been observed locally.
+            return localEpoch <= 0L
+        }
+        if (incomingEpoch < 0L) return false
+        return incomingEpoch >= localEpoch
+    }
+
+    private fun parseChannelEpoch(root: JsonValue.Object): Long? {
+        val raw = root["channel_epoch"] ?: return null
+        val decimal = (raw as? JsonValue.Number)?.value ?: return -1L
+        val parsed = runCatching { decimal.longValueExact() }.getOrElse { return -1L }
+        return parsed.takeIf { it >= 0L } ?: -1L
+    }
+
     fun normalizeSha256Hex(raw: String?): String? {
         val trimmed = raw?.trim()?.lowercase(Locale.ROOT) ?: return null
         val hex = trimmed.removePrefix("sha256:")
@@ -95,10 +132,13 @@ object OplUpdateChannelStore {
     fun parseAndroidCarrierPointer(
         manifestBytes: ByteArray,
         requestedChannel: OplUpdateChannel,
+        minEpoch: Long = 0L,
     ): AndroidCarrierChannelPointer? = runCatching {
         val root = JsonCodec.decode(manifestBytes, MAX_CHANNEL_MANIFEST_BYTES)
         if (root["schema"]?.string != MANIFEST_SCHEMA) return null
         val snapshotId = root["snapshot_id"]?.string?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val channelEpoch = parseChannelEpoch(root as JsonValue.Object)
+        if (!isEpochAcceptable(channelEpoch, minEpoch)) return null
         val isRollbackPin = !root["rolled_back_from"]?.string?.trim().isNullOrEmpty()
         val carrier = root["android_carrier"] as? JsonValue.Object ?: return null
         val displayVersion = carrier["display_version"]?.string?.trim()?.takeIf { it.isNotEmpty() } ?: return null
@@ -118,16 +158,20 @@ object OplUpdateChannelStore {
             mirrorBasePath = mirrorBasePath.trimEnd('/'),
             prerelease = prerelease,
             isRollbackPin = isRollbackPin,
+            channelEpoch = channelEpoch,
         )
     }.getOrNull()
 
     fun parseAndroidRuntimePointer(
         manifestBytes: ByteArray,
         requestedChannel: OplUpdateChannel,
+        minEpoch: Long = 0L,
     ): AndroidRuntimeChannelPointer? = runCatching {
         val root = JsonCodec.decode(manifestBytes, MAX_CHANNEL_MANIFEST_BYTES)
         if (root["schema"]?.string != MANIFEST_SCHEMA) return null
         val snapshotId = root["snapshot_id"]?.string?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val channelEpoch = parseChannelEpoch(root as JsonValue.Object)
+        if (!isEpochAcceptable(channelEpoch, minEpoch)) return null
         val isRollbackPin = !root["rolled_back_from"]?.string?.trim().isNullOrEmpty()
         val runtime = root["android_runtime"] as? JsonValue.Object ?: return null
         val studioVersion = runtime["studio_version"]?.string?.trim()?.takeIf { it.isNotEmpty() } ?: return null
@@ -155,6 +199,7 @@ object OplUpdateChannelStore {
             mirrorBasePath = mirrorBasePath.trimEnd('/'),
             prerelease = prerelease,
             isRollbackPin = isRollbackPin,
+            channelEpoch = channelEpoch,
         )
     }.getOrNull()
 }
