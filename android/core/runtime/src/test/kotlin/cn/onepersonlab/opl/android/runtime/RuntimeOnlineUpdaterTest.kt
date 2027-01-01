@@ -519,4 +519,79 @@ class RuntimeOnlineUpdaterTest {
             staging.deleteRecursively()
         }
     }
+
+    @Test
+    fun enforcesChannelEpochMonotonicityAndPreventsFeedOverride() {
+        val sha = "e".repeat(64)
+        val epoch3 = """
+            {
+              "schema": "opl_channel_manifest.v1",
+              "channel": "stable",
+              "channel_epoch": 3,
+              "snapshot_id": "s3",
+              "android_runtime": {
+                "studio_version": "1.0.3",
+                "release_tag": "v1.0.3",
+                "archive_asset": "opl-studio-android-1.0.3-linux-arm64.tar.zst",
+                "archive_sha256": "sha256:$sha",
+                "manifest_asset": "opl-studio-android-1.0.3-linux-arm64.tar.zst.json",
+                "signature_asset": "opl-studio-android-1.0.3-linux-arm64.tar.zst.json.sig",
+                "mirror_base_path": "/app-releases/v1.0.3",
+                "prerelease": false
+              }
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val legacyNoEpoch = """
+            {
+              "schema": "opl_channel_manifest.v1",
+              "channel": "stable",
+              "snapshot_id": "s0",
+              "android_runtime": {
+                "studio_version": "1.0.0",
+                "release_tag": "v1.0.0",
+                "archive_asset": "opl-studio-android-1.0.0-linux-arm64.tar.zst",
+                "archive_sha256": "sha256:$sha",
+                "manifest_asset": "opl-studio-android-1.0.0-linux-arm64.tar.zst.json",
+                "signature_asset": "opl-studio-android-1.0.0-linux-arm64.tar.zst.json.sig",
+                "mirror_base_path": "/app-releases/v1.0.0",
+                "prerelease": false
+              }
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        assertEquals(3L, OplUpdateChannelStore.parseAndroidRuntimePointer(epoch3, OplUpdateChannel.STABLE, minEpoch = 3L)?.channelEpoch)
+        // Stale epoch (< localEpoch=4) must be rejected.
+        assertEquals(null, OplUpdateChannelStore.parseAndroidRuntimePointer(epoch3, OplUpdateChannel.STABLE, minEpoch = 4L))
+        // Legacy manifest without channel_epoch is allowed before any epoch is observed, rejected afterwards.
+        assertTrue(OplUpdateChannelStore.parseAndroidRuntimePointer(legacyNoEpoch, OplUpdateChannel.STABLE, minEpoch = 0L) != null)
+        assertEquals(null, OplUpdateChannelStore.parseAndroidRuntimePointer(legacyNoEpoch, OplUpdateChannel.STABLE, minEpoch = 4L))
+
+        val dummyManifest = AndroidRuntimeArtifactVerifier.Manifest(
+            artifactName = "a.tar.zst",
+            artifactBytes = 10L,
+            artifactSha256 = sha,
+            rootfsBytes = 20L,
+            studioVersion = "1.0.3",
+            studioCommit = "0000000",
+            appCommit = "0000000",
+            frameworkCommit = "0000000",
+            codexVersion = "0.0.0",
+            entrypoint = "/bin/sh",
+        )
+        val channelCand = RuntimeOnlineCandidate(
+            tag = "v1.0.3",
+            manifest = dummyManifest,
+            manifestBytes = ByteArray(0),
+            signatureBytes = ByteArray(0),
+            archiveUrl = "https://dl.medopl.cn/app-releases/v1.0.3/a.tar.zst",
+            alreadyInstalled = false,
+        )
+        val feedCand = channelCand.copy(
+            tag = "v9.9.9",
+            manifest = dummyManifest.copy(studioVersion = "9.9.9"),
+        )
+        // Authoritative channel decision must never be overridden by a higher-version Atom/HTML feed candidate.
+        assertEquals("1.0.3", RuntimeOnlineUpdater.pickPreferredCandidate(channelCand, feedCand, isChannelRollbackPin = false)?.manifest?.studioVersion)
+        assertEquals("9.9.9", RuntimeOnlineUpdater.pickPreferredCandidate(null, feedCand)?.manifest?.studioVersion)
+    }
 }

@@ -263,16 +263,29 @@ class OplRuntimeForegroundService : Service() {
             updateNotification("本机内核响应较慢，正在重试健康检查（$failures/3）…")
             return
         }
-        if (!shouldHonorAsyncFinish(expectedGen, activeGeneration)) return
+        if (!shouldStopAfterHealthFailure(expectedGen, activeGeneration, finishing, transferActive)) return
+        val expectedManagerGen = manager.instanceGeneration()
         runCatching { manager.health(publishFailure = true) }
-        stopRuntimeSynchronously()
+        if (!shouldStopAfterHealthFailure(expectedGen, activeGeneration, finishing, transferActive)) return
+        stopRuntimeSynchronously(
+            expectedServiceGeneration = expectedGen,
+            expectedManagerGeneration = expectedManagerGen,
+            requireHealthCheckState = true,
+        )
+        if (!shouldHonorAsyncFinish(expectedGen, activeGeneration)) return
         runCatching { manager.refresh() }
         runOnUiThread { finishForegroundService(expectedStartId, expectedGen) }
     }
 
-    private fun stopRuntimeSynchronously() {
+    private fun stopRuntimeSynchronously(
+        expectedServiceGeneration: Long? = null,
+        expectedManagerGeneration: Long? = null,
+        requireHealthCheckState: Boolean = false,
+    ) {
+        if (!shouldHonorAsyncFinish(expectedServiceGeneration, activeGeneration)) return
+        if (requireHealthCheckState && (finishing || transferActive)) return
         releaseLocks()
-        runCatching { LocalRuntimeOwner.manager(this).stop() }
+        runCatching { LocalRuntimeOwner.manager(this).stop(expectedManagerGeneration) }
     }
 
     @Synchronized
@@ -381,6 +394,13 @@ class OplRuntimeForegroundService : Service() {
 
         internal fun shouldHonorAsyncFinish(expectedGeneration: Long?, activeGeneration: Long): Boolean =
             expectedGeneration == null || (expectedGeneration > 0L && expectedGeneration == activeGeneration)
+
+        internal fun shouldStopAfterHealthFailure(
+            expectedGeneration: Long,
+            activeGeneration: Long,
+            finishing: Boolean,
+            transferActive: Boolean,
+        ): Boolean = !finishing && !transferActive && shouldHonorAsyncFinish(expectedGeneration, activeGeneration)
 
         internal fun resolveStopStartId(explicitStartId: Int, latestStartId: Int): Int =
             if (explicitStartId > 0) explicitStartId else latestStartId

@@ -245,7 +245,15 @@ internal fun OplAppShell(
     suspend fun checkRuntimeUpdates(silentIfCurrent: Boolean, channelOverride: OplUpdateChannel = updateChannel) {
         runtimeMessage = if (silentIfCurrent) null else "正在按${channelOverride.titleZh}检查运行环境更新…"
         val found = withContext(Dispatchers.IO) {
-            runCatching { RuntimeOnlineUpdater.checkLatest(runtimeManager.activeManifest(), channelOverride) }.getOrNull()
+            val minEpoch = OplUpdateChannelStore.readEpoch(context, channelOverride)
+            runCatching {
+                RuntimeOnlineUpdater.checkLatest(
+                    runtimeManager.activeManifest(),
+                    channelOverride,
+                    minChannelEpoch = minEpoch,
+                    onChannelEpochObserved = { epoch -> OplUpdateChannelStore.recordEpoch(context, channelOverride, epoch) },
+                )
+            }.getOrNull()
         }
         runtimeCandidate = found
         val activeRuntimeVer = runtimeManager.activeManifest()?.studioVersion
@@ -259,7 +267,15 @@ internal fun OplAppShell(
     suspend fun installOnlineRuntime() {
         if (runtimeProgress != null || starting) return
         val candidate = runtimeCandidate ?: withContext(Dispatchers.IO) {
-            runCatching { RuntimeOnlineUpdater.checkLatest(runtimeManager.activeManifest(), updateChannel) }.getOrNull()
+            val minEpoch = OplUpdateChannelStore.readEpoch(context, updateChannel)
+            runCatching {
+                RuntimeOnlineUpdater.checkLatest(
+                    runtimeManager.activeManifest(),
+                    updateChannel,
+                    minChannelEpoch = minEpoch,
+                    onChannelEpochObserved = { epoch -> OplUpdateChannelStore.recordEpoch(context, updateChannel, epoch) },
+                )
+            }.getOrNull()
         }.also { runtimeCandidate = it }
         if (candidate == null) {
             runtimeMessage = "未能获取已签名运行环境，请检查网络或使用本地导入。"

@@ -246,6 +246,11 @@ class RuntimeInstallStoreTest {
         assertEquals(rootfsPrev, rolled?.rootfs)
         assertEquals(slotPrev.name, File(root, "active").readText().trim())
         assertEquals(slotA.name, File(root, "previous").readText().trim())
+        // Authoritative single-file atomic pointer JSON is written on rollback.
+        val pointersJson = File(root, "pointers.json").readText(Charsets.UTF_8)
+        assertTrue(pointersJson.contains("\"active\":\"${slotPrev.name}\""))
+        assertTrue(pointersJson.contains("\"previous\":\"${slotA.name}\""))
+        assertTrue(pointersJson.contains("opl_runtime_pointers.v1"))
     }
 
     private fun withStore(block: (File, RuntimeInstallStore) -> Unit) {

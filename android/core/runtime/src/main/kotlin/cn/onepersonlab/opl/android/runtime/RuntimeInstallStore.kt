@@ -51,32 +51,33 @@ class RuntimeInstallStore(private val directory: File) {
 
             // Keep the serving directory intact until the complete new copy has its own pointer.
             Files.move(staging.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            val priorPreviousName = readPointer(PREVIOUS_POINTER)
+            val priorPointers = readPointers()
+            val priorPreviousName = priorPointers.previous
             val shouldRecordPrevious = previousActiveName != null &&
                 previousActiveName != target.name &&
                 !previousActiveName.startsWith("$version@")
+            val nextPreviousName = if (shouldRecordPrevious) previousActiveName else priorPreviousName?.takeIf { it != target.name }
             try {
-                if (shouldRecordPrevious) {
-                    writePointer(PREVIOUS_POINTER, previousActiveName!!)
-                }
                 beforeActivePointerSwitchHook?.invoke(target.name)
-                writePointer(ACTIVE_POINTER, target.name)
+                writePointers(active = target.name, previous = nextPreviousName)
             } catch (error: Throwable) {
-                runCatching {
-                    if (previousActiveName != null) {
-                        writePointer(ACTIVE_POINTER, previousActiveName)
-                    } else {
-                        Files.deleteIfExists(File(directory, ACTIVE_POINTER).toPath())
+                val afterError = runCatching { readPointers() }.getOrNull()
+                if (afterError == null || afterError.active != target.name) {
+                    if (afterError == null || afterError.active != previousActiveName || afterError.previous != priorPreviousName) {
+                        runCatching {
+                            if (previousActiveName != null || priorPreviousName != null) {
+                                writePointers(active = previousActiveName, previous = priorPreviousName)
+                            } else {
+                                deletePointerFiles()
+                            }
+                        }
+                    }
+                    // Only delete target when we have positively verified neither pointer references it.
+                    val verified = runCatching { readPointers() }.getOrNull()
+                    if (verified != null && verified.active != target.name && verified.previous != target.name) {
+                        deleteRuntimeTree(target.toPath())
                     }
                 }
-                runCatching {
-                    if (priorPreviousName != null) {
-                        writePointer(PREVIOUS_POINTER, priorPreviousName)
-                    } else {
-                        Files.deleteIfExists(File(directory, PREVIOUS_POINTER).toPath())
-                    }
-                }
-                deleteRuntimeTree(target.toPath())
                 throw error
             }
         } finally {
@@ -85,8 +86,9 @@ class RuntimeInstallStore(private val directory: File) {
 
         // Reap duplicate copies of this release and any older versions beyond active + previous.
         try {
-            val activeName = target.name
-            val previousName = readPointer(PREVIOUS_POINTER)
+            val committedPointers = readPointers()
+            val activeName = committedPointers.active ?: target.name
+            val previousName = committedPointers.previous
             val legacyName = "runtime-${parsed.studioVersion}-${parsed.artifactSha256.take(16)}"
             for (file in entries()) {
                 if (file == target) continue
@@ -109,35 +111,31 @@ class RuntimeInstallStore(private val directory: File) {
 
     fun active(): InstalledRuntime? = synchronized(lock) {
         if (!requireStoreDirectory()) return null
-        val version = readPointer(ACTIVE_POINTER) ?: return null
+        val version = readPointers().active ?: return null
         return loadRuntime(version, "Runtime active pointer is invalid")
     }
 
     fun previousVersion(): String? = synchronized(lock) {
         if (!requireStoreDirectory()) return null
-        val version = readPointer(PREVIOUS_POINTER) ?: return null
+        val version = readPointers().previous ?: return null
         return runCatching { loadRuntime(version, "Runtime previous pointer is invalid").manifest.studioVersion }.getOrNull()
     }
 
     fun rollback(): InstalledRuntime? = synchronized(lock) {
         if (!requireStoreDirectory()) return null
-        val currentName = readPointer(ACTIVE_POINTER)
-        val prevName = readPointer(PREVIOUS_POINTER) ?: return null
+        val currentPointers = readPointers()
+        val currentName = currentPointers.active
+        val prevName = currentPointers.previous ?: return null
         val previousRuntime = loadRuntime(prevName, "Runtime previous pointer is invalid")
-        writePointer(ACTIVE_POINTER, prevName)
-        if (currentName != null && currentName != prevName && VERSION.matches(currentName)) {
-            writePointer(PREVIOUS_POINTER, currentName)
-        } else {
-            Files.deleteIfExists(File(directory, PREVIOUS_POINTER).toPath())
-        }
+        val nextPrevious = currentName?.takeIf { it != prevName && VERSION.matches(it) }
+        writePointers(active = prevName, previous = nextPrevious)
         return previousRuntime
     }
 
     fun uninstall() = synchronized(lock) {
         if (!requireStoreDirectory()) return
         val owned = entries().filter { VERSION.matches(it.name) || TEMPORARY.matches(it.name) }
-        Files.deleteIfExists(File(directory, ACTIVE_POINTER).toPath())
-        Files.deleteIfExists(File(directory, PREVIOUS_POINTER).toPath())
+        deletePointerFiles()
         for (file in owned) deleteRuntimeTree(file.toPath())
     }
 
@@ -175,8 +173,27 @@ class RuntimeInstallStore(private val directory: File) {
         return readMetadata(pointer, POINTER_LIMIT).toString(Charsets.US_ASCII).removeSuffix("\n")
     }
 
+    private data class RuntimePointers(
+        val active: String?,
+        val previous: String?,
+    )
+
+    private fun readPointers(): RuntimePointers {
+        val jsonPointer = File(directory, POINTERS_FILE)
+        if (Files.exists(jsonPointer.toPath(), NOFOLLOW_LINKS)) {
+            val raw = readMetadata(jsonPointer, POINTERS_JSON_LIMIT)
+            val obj = JsonCodec.decode(raw, POINTERS_JSON_LIMIT)
+            val active = obj["active"]?.string?.takeIf { it.isNotBlank() }
+            val previous = obj["previous"]?.string?.takeIf { it.isNotBlank() && it != active }
+            return RuntimePointers(active = active, previous = previous)
+        }
+        val active = readPointer(ACTIVE_POINTER)
+        val previous = readPointer(PREVIOUS_POINTER)?.takeIf { it != active }
+        return RuntimePointers(active = active, previous = previous)
+    }
+
     private fun readValidActiveName(): String? {
-        val name = readPointer(ACTIVE_POINTER) ?: return null
+        val name = readPointers().active ?: return null
         if (!VERSION.matches(name)) return null
         val target = File(directory, name)
         return name.takeIf { Files.isDirectory(target.toPath(), NOFOLLOW_LINKS) }
@@ -204,6 +221,59 @@ class RuntimeInstallStore(private val directory: File) {
         FileOutputStream(file).use { output ->
             output.write(bytes)
             output.fd.sync()
+        }
+    }
+
+    private fun escapeJsonString(raw: String): String =
+        raw.replace("\\", "\\\\").replace("\"", "\\\"")
+
+    private fun writePointers(active: String?, previous: String?) {
+        val normalizedPrevious = previous?.takeIf { it != active }
+        val fields = buildList {
+            add("\"schema\":\"opl_runtime_pointers.v1\"")
+            if (active != null) add("\"active\":\"${escapeJsonString(active)}\"")
+            if (normalizedPrevious != null) add("\"previous\":\"${escapeJsonString(normalizedPrevious)}\"")
+        }
+        val payload = "{${fields.joinToString(",")}}\n".toByteArray(Charsets.UTF_8)
+        val temporary = File(directory, ".pointers-${UUID.randomUUID()}")
+        try {
+            FileOutputStream(temporary).use {
+                it.write(payload)
+                it.fd.sync()
+            }
+            Files.move(
+                temporary.toPath(),
+                File(directory, POINTERS_FILE).toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+            fsyncDirectory(directory.toPath())
+        } finally {
+            Files.deleteIfExists(temporary.toPath())
+        }
+        // Best-effort mirror to legacy single-pointer files for older readers; pointers.json is authoritative.
+        runCatching {
+            if (active != null) writePointer(ACTIVE_POINTER, active)
+            else Files.deleteIfExists(File(directory, ACTIVE_POINTER).toPath())
+        }
+        runCatching {
+            if (normalizedPrevious != null) writePointer(PREVIOUS_POINTER, normalizedPrevious)
+            else Files.deleteIfExists(File(directory, PREVIOUS_POINTER).toPath())
+        }
+    }
+
+    private fun deletePointerFiles() {
+        Files.deleteIfExists(File(directory, POINTERS_FILE).toPath())
+        Files.deleteIfExists(File(directory, ACTIVE_POINTER).toPath())
+        Files.deleteIfExists(File(directory, PREVIOUS_POINTER).toPath())
+        runCatching { fsyncDirectory(directory.toPath()) }
+    }
+
+    private fun fsyncDirectory(dir: Path) {
+        runCatching {
+            java.nio.channels.FileChannel.open(dir, java.nio.file.StandardOpenOption.READ).use { channel ->
+                channel.force(true)
+            }
         }
     }
 
@@ -257,14 +327,16 @@ class RuntimeInstallStore(private val directory: File) {
     private companion object {
         // The import activity and the service share a process and construct separate stores.
         val lock = Any()
+        const val POINTERS_FILE = "pointers.json"
         const val ACTIVE_POINTER = "active"
         const val PREVIOUS_POINTER = "previous"
         const val MANIFEST_LIMIT = 64 * 1024
         const val SIGNATURE_LIMIT = 16 * 1024
         const val POINTER_LIMIT = 256
+        const val POINTERS_JSON_LIMIT = 1024
         const val UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
         val VERSION = Regex("runtime-([0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?)-(?:([0-9a-f]{16})|([0-9a-f]{64})@$UUID_PATTERN)")
-        val TEMPORARY = Regex("\\.(?:active|staging)-$UUID_PATTERN")
+        val TEMPORARY = Regex("\\.(?:active|pointers|staging)-$UUID_PATTERN")
     }
 }
 
