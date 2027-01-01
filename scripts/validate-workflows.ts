@@ -116,6 +116,8 @@ export function validateWorkflows(repoRoot = path.resolve(path.dirname(fileURLTo
     'release-nightly.yml',
     'release-webui.yml',
     'release-android.yml',
+    'cleanup-pr-caches.yml',
+    'dependabot-auto-merge.yml',
   ]);
   const actualWorkflows = new Set(fs.readdirSync(wfDir).filter((n) => n.endsWith('.yml') || n.endsWith('.yaml')));
   for (const name of expectedWorkflows) {
