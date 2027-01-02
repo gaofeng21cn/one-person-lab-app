@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,13 +5,10 @@ import zlib from 'node:zlib';
 import { assertPinnedArchive, withVerifiedPinnedArchive } from './archive-output.ts';
 import { copySingleFile, directorySizeBytes, requirePath } from './filesystem.ts';
 import { findExecutable, run, runCapture } from './process.ts';
+import { fileSha256 as sha256OfFile } from '../release-file-helpers.ts';
 
 export const FULL_AGY_OFFLINE_SEED_SCHEMA = 'opl_full_agy_offline_seed.v1';
 export const AGY_OPLPACK_MANIFEST_SCHEMA = 'opl_agy_oplpack_manifest.v1';
-
-function sha256OfFile(filePath: string): string {
-  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
-}
 
 function packDirectoryAsTarZst(sourceDir: string, archivePath: string, entries: string[] = ['.']) {
   fs.mkdirSync(path.dirname(archivePath), { recursive: true });

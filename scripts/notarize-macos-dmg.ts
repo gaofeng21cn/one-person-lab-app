@@ -11,6 +11,7 @@ import {
   isRcodesignConfigured,
   notarizeDmgWithRcodesign,
 } from './build-full-first-install-package/rcodesign-signer.ts';
+import { fileSha256 as sha256 } from './release-file-helpers.ts';
 
 type CommandResult = ReturnType<typeof spawnSync>;
 
@@ -262,10 +263,6 @@ function configuredNotarizationInfoPollMaxMs(): number | undefined {
 
 function commandTimedOut(error: unknown): boolean {
   return error instanceof Error && (error as NodeJS.ErrnoException).code === 'ETIMEDOUT';
-}
-
-function sha256(filePath: string): string {
-  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
 }
 
 function findSingleApp(root: string): string {

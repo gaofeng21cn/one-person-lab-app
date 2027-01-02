@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +7,7 @@ import { copySingleFile } from './filesystem.ts';
 import { commandOutput } from './process.ts';
 import { isMachOFile } from './macho-inspect.ts';
 import { isCrossTargetMacosBuild } from './rcodesign-signer.ts';
+import { fileSha256 as sha256File } from '../release-file-helpers.ts';
 
 export const FLOW_CAPABILITY_BUILD_LOCK_RELATIVE_PATH =
   'capability-locks/opl-flow-capability-build-lock.json';
@@ -32,10 +32,6 @@ export const FULL_CARRIER_ADAPTERS = {
 } as const;
 
 type FullCapabilityRef = keyof typeof FULL_CARRIER_ADAPTERS;
-
-function sha256File(filePath: string) {
-  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
-}
 
 function copyDirectoryPreservingSymlinks(sourceRoot: string, targetRoot: string) {
   fs.mkdirSync(targetRoot, { recursive: true });

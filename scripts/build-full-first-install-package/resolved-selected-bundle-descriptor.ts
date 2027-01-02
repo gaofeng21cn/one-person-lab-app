@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileSha256 } from '../release-file-helpers.ts';
 
 type DescriptorMode = '100644' | '100755';
 
@@ -279,7 +280,7 @@ function skillEntryPlans(packageEntry: DescriptorPackage) {
 }
 
 function sha256(filePath: string) {
-  return `sha256:${crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex')}`;
+  return `sha256:${fileSha256(filePath)}`;
 }
 
 function modeForFile(filePath: string): DescriptorMode {
