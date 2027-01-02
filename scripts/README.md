@@ -43,8 +43,7 @@ The [testing guide](../docs/testing/README.md) owns check selection and evidence
 | Write / validate evidence manifest | `npm run release:evidence:manifest -- <arguments>`, `npm run release:evidence:validate -- <arguments>` |
 | Prepare release notes / check provider | `npm run release:notes:prepare -- <arguments>`, `npm run release:notes:probe-ai` |
 | Explain Actions timing | `npm run release:actions-timing -- <arguments>` |
-| Inspect Full size / pruning | `npm run release:full:size -- <arguments>`, `npm run release:full:prune-audit -- <arguments>` |
-| Plan WebUI GHCR cleanup | `npm run release:cleanup-webui-ghcr -- <arguments>` |
+| Inspect Full pruning | `npm run release:full:prune-audit -- <arguments>` |
 
 The [release guide](../docs/delivery/release/README.md) is the sole operational
 reference for admission, dispatch, recovery and public readback. The
