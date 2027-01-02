@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 import { ensurePackagedRuntimeFilesOwnerWritable } from '../../../scripts/build-full-first-install-package/archive-output.ts';
+import { directorySizeBytes } from '../../../scripts/build-full-first-install-package/filesystem.ts';
 import { createPosixModeTempRoot } from '../native-posix-temp.ts';
 
 test('Full payload staging makes regular files owner-writable without changing executable bits', () => {
@@ -32,5 +34,22 @@ test('Full payload staging makes regular files owner-writable without changing e
     });
   } finally {
     fs.rmSync(runtimeRoot, { recursive: true, force: true });
+  }
+});
+
+test('directory size counts a nested directory symlink once without following it', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opl-directory-size-symlink-'));
+  try {
+    const file = path.join(root, 'real', 'sub', 'f');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'abc', 'utf8');
+    fs.mkdirSync(path.join(root, 'plain'), { recursive: true });
+    const link = path.join(root, 'plain', 'link');
+    fs.symlinkSync('../real', link);
+
+    assert.equal(fs.lstatSync(link).size, 7);
+    assert.equal(directorySizeBytes(root), 10);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
