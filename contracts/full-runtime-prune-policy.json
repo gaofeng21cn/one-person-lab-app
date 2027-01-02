@@ -69,9 +69,6 @@
       ".tsbuildinfo"
     ],
     "excluded_path_patterns": [
-      "^hermes\\/(?:web|ui|frontend)(?:\\/|$)",
-      "^hermes\\/tests?(?:\\/|$)",
-      "^hermes\\/.*(?:voice|tts|telegram|discord|slack|matrix|dingtalk|feishu)",
       "^modules\\/[^/]+\\/(?:\\.local|\\.venv)(?:\\/|$)",
       "^modules\\/[^/]+\\/node_modules(?:\\/|$)",
       "^modules\\/[^/]+\\/tests?(?:\\/|$)",

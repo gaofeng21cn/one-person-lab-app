@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +7,7 @@ import {
   extractMachOEmbeddedCodeSignature,
   isMachOFile,
 } from './macho-inspect.ts';
+import { fileSha256 as sha256File } from '../release-file-helpers.ts';
 
 type CaptureResult = Pick<SpawnSyncReturns<string>, 'status' | 'stdout' | 'stderr' | 'error'>;
 export type CommandCapture = (command: string, args: string[], options?: { timeout?: number }) => CaptureResult;
@@ -52,22 +52,6 @@ function defaultRunCapture(command: string, args: string[], options: { timeout?:
 function writeSecretFile(filePath: string, content: string | Buffer): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, content, { mode: 0o600 });
-}
-
-function sha256File(filePath: string): string {
-  const hash = crypto.createHash('sha256');
-  const buf = Buffer.allocUnsafe(8 * 1024 * 1024);
-  const fd = fs.openSync(filePath, 'r');
-  try {
-    let read = 0;
-    do {
-      read = fs.readSync(fd, buf, 0, buf.length, null);
-      if (read > 0) hash.update(buf.subarray(0, read));
-    } while (read > 0);
-  } finally {
-    fs.closeSync(fd);
-  }
-  return hash.digest('hex');
 }
 
 function sleepMs(ms: number): void {
